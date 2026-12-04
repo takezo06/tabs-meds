@@ -1,14 +1,14 @@
-import type { RegisterResponse } from '@tabs-meds/shared'
+import { canonicalTimeZone, nextFireAfter, validateRules } from '@tabs-meds/shared'
+import type { PutRulesResponse, RegisterResponse } from '@tabs-meds/shared'
 import { Hono } from 'hono'
 import { hashToken, newToken } from '../crypto/token'
-import { deleteDevice, insertOrReplaceDevice, updateSubscription } from '../db/devices'
+import { deleteDevice, insertOrReplaceDevice, storedNextFireAt, updateRules, updateSubscription } from '../db/devices'
 import type { DeviceRow } from '../db/devices'
 import type { Env } from '../env'
 import { requireDevice } from '../http/auth'
 import { readJson } from '../http/body'
 import { apiError } from '../http/errors'
 import { parseSubscription } from '../http/subscription'
-import { canonicalTimeZone } from '../http/timezone'
 import { snoozes } from './snoozes'
 
 export const devices = new Hono<{ Bindings: Env; Variables: { device: DeviceRow } }>()
@@ -51,6 +51,37 @@ devices.use('/:id/*', requireDevice)
 
 // Snooze routes. Mounted after the line above, so they are authenticated too.
 devices.route('/:id/snoozes', snoozes)
+
+// Replaces all of the phone's rules. A `revision` at or below the stored one is ignored with 200,
+// so outbox replays are safe.
+devices.put('/:id/rules', async (c) => {
+  const body = await readJson<Record<string, unknown>>(c, ['revision', 'timeZone', 'rules'])
+  if (body instanceof Response) return body
+
+  const { revision } = body
+  if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 1) {
+    return apiError(c, 400, 'invalid_body', 'revision must be an integer of at least 1.')
+  }
+  const timeZone = canonicalTimeZone(body.timeZone)
+  if (!timeZone) return apiError(c, 400, 'invalid_body', 'The time zone is not a valid IANA time zone.')
+  if (body.rules === undefined) return apiError(c, 400, 'invalid_body', 'rules is required.')
+  const validated = validateRules(body.rules)
+  if (!validated.ok) return apiError(c, 400, 'invalid_rules', validated.message)
+
+  const nowMs = Date.now()
+  const nextFireAt = nextFireAfter(validated.rules, timeZone, nowMs)
+  const updated = await updateRules(c.env.DB, c.var.device.id, {
+    revision,
+    timeZone,
+    rulesJson: JSON.stringify(validated.rules),
+    nextFireAt,
+    nowMs,
+  })
+
+  // Ignored: answer with what is stored, read fresh because another PUT may have won the race.
+  const response: PutRulesResponse = { nextFireAt: updated ? nextFireAt : await storedNextFireAt(c.env.DB, c.var.device.id) }
+  return c.json(response)
+})
 
 // The browser rotated the push subscription.
 devices.put('/:id/subscription', async (c) => {

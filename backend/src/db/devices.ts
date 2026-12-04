@@ -60,6 +60,31 @@ export async function updateSubscription(db: D1Database, id: string, sub: PushSu
   ])
 }
 
+/**
+ * Replaces the phone's rules, time zone and next fire time, but only when `revision` is higher than
+ * the stored one. The check is part of the UPDATE, so two PUTs racing each other cannot leave an
+ * older revision in place. Returns whether anything was updated.
+ */
+export async function updateRules(
+  db: D1Database,
+  id: string,
+  r: { revision: number; timeZone: string; rulesJson: string; nextFireAt: number | null; nowMs: number },
+): Promise<boolean> {
+  const result = await db
+    .prepare(
+      'UPDATE devices SET time_zone = ?, rules_json = ?, rules_revision = ?, next_fire_at = ?, last_seen_at = ? WHERE id = ? AND rules_revision < ?',
+    )
+    .bind(r.timeZone, r.rulesJson, r.revision, r.nextFireAt, r.nowMs, id, r.revision)
+    .run()
+  return result.meta.changes > 0
+}
+
+/** The phone's stored `next_fire_at`; null when nothing is scheduled (or the phone is gone). */
+export async function storedNextFireAt(db: D1Database, id: string): Promise<number | null> {
+  const row = await db.prepare('SELECT next_fire_at FROM devices WHERE id = ?').bind(id).first<{ next_fire_at: number | null }>()
+  return row?.next_fire_at ?? null
+}
+
 /** Deletes the phone and its snoozes in one batch. */
 export async function deleteDevice(db: D1Database, id: string): Promise<void> {
   await db.batch([
