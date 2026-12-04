@@ -1,0 +1,54 @@
+import type { RegisterResponse } from '@tabs-meds/shared'
+import { Hono } from 'hono'
+import { hashToken, newToken } from '../crypto/token'
+import { insertOrReplaceDevice } from '../db/devices'
+import type { DeviceRow } from '../db/devices'
+import type { Env } from '../env'
+import { requireDevice } from '../http/auth'
+import { readJson } from '../http/body'
+import { apiError } from '../http/errors'
+import { parseSubscription } from '../http/subscription'
+import { isValidTimeZone } from '../http/timezone'
+
+export const devices = new Hono<{ Bindings: Env; Variables: { device: DeviceRow } }>()
+
+// Registration is the only unauthenticated route here. It is limited per IP by the Rate Limiting
+// binding; no address is stored.
+devices.post('/', async (c) => {
+  const { success } = await c.env.REGISTER_LIMITER.limit({ key: c.req.header('CF-Connecting-IP') ?? 'unknown' })
+  if (!success) return apiError(c, 429, 'rate_limited', 'Too many registrations. Try again in a minute.')
+
+  const body = await readJson<Record<string, unknown>>(c, ['subscription', 'timeZone'])
+  if (body instanceof Response) return body
+
+  const subscription = parseSubscription(body.subscription)
+  if (!subscription) return apiError(c, 400, 'invalid_body', 'The push subscription is not valid.')
+  const timeZone = body.timeZone
+  if (typeof timeZone !== 'string' || !isValidTimeZone(timeZone)) {
+    return apiError(c, 400, 'invalid_body', 'The time zone is not a valid IANA time zone.')
+  }
+
+  const deviceId = crypto.randomUUID()
+  const token = newToken()
+  await insertOrReplaceDevice(c.env.DB, {
+    id: deviceId,
+    tokenHash: await hashToken(token),
+    endpoint: subscription.endpoint,
+    p256dh: subscription.keys.p256dh,
+    auth: subscription.keys.auth,
+    timeZone,
+    nowMs: Date.now(),
+  })
+
+  // The token is shown once; keep it out of every cache.
+  c.header('Cache-Control', 'no-store')
+  const response: RegisterResponse = { deviceId, token }
+  return c.json(response, 201)
+})
+
+// Everything below `/:id` needs the phone's token.
+devices.use('/:id', requireDevice)
+devices.use('/:id/*', requireDevice)
+
+// Placeholder: Task C2 replaces this body.
+devices.put('/:id/subscription', (c) => c.body(null, 204))
