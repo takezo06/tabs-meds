@@ -1,5 +1,13 @@
 import { nextFireAfter, type TimeRule } from '@tabs-meds/shared'
-import { countDue, devicesByIds, dueDevices, recordPingStatements, removesDevice, type DeviceRow } from '../db/devices'
+import {
+  countDue,
+  deleteDueSnoozesStatements,
+  devicesByIds,
+  dueDevices,
+  recordPingStatements,
+  removesDevice,
+  type DeviceRow,
+} from '../db/devices'
 import { deleteSnoozeStatements, dueSnoozes } from '../db/snoozes'
 import type { Env } from '../env'
 import { fromBase64Url, toBase64Url } from '../push/base64url'
@@ -7,6 +15,11 @@ import { sendPing, type FetchFn, type PingResult } from '../push/send'
 import { importVapidKeys, JwtCache, type VapidKeys } from '../push/vapid'
 
 const DEFAULT_BATCH_SIZE = 40
+/**
+ * The most phones one run may ping. The Free plan allows 50 subrequests per invocation; a run makes
+ * at most 5 D1 calls, and each ping is one more.
+ */
+const MAX_BATCH_SIZE = 45
 /** A due time older than this is not pinged: the reminder would only confuse (DESIGN.md 6.5). */
 const STALE_AFTER_MS = 60 * 60_000
 const PING_TIMEOUT_MS = 10_000
@@ -51,6 +64,13 @@ function errorName(err: unknown): string {
   return typeof name === 'string' ? name : 'Error'
 }
 
+/** `PUSH_BATCH_SIZE` as a whole number from 1 to `MAX_BATCH_SIZE`; missing, zero or not a finite number means 40. */
+function batchSizeOf(setting: string): number {
+  const n = Number(setting)
+  if (!Number.isFinite(n) || n === 0) return DEFAULT_BATCH_SIZE
+  return Math.min(MAX_BATCH_SIZE, Math.max(1, Math.floor(n)))
+}
+
 /** Everything due for one phone: its scheduled slot and/or its due snoozes. */
 interface DueItem {
   deviceId: string
@@ -91,7 +111,7 @@ export async function runSweep(env: Env, nowMs: number, fetchFn: FetchFn = fetch
     console.log(JSON.stringify({ sweep: { error: errorName(err) } }))
     return { due: 0, sent: 0, skippedStale: 0, deferred: 0, removed: 0 }
   }
-  const batchSize = Number(env.PUSH_BATCH_SIZE) || DEFAULT_BATCH_SIZE
+  const batchSize = batchSizeOf(env.PUSH_BATCH_SIZE)
   const db = env.DB
 
   // 1. Everything due, merged so that one phone is one item, oldest due time first, cut to the batch.
@@ -134,9 +154,21 @@ export async function runSweep(env: Env, nowMs: number, fetchFn: FetchFn = fetch
   const found = new Map((lookup.length > 0 ? await devicesByIds(db, lookup) : []).map((device) => [device.id, device]))
   const work: { item: DueItem; device: DeviceRow }[] = []
   for (const item of selected) {
-    // A phone deleted since the snoozes were read has no row; its snoozes went with it (ON DELETE CASCADE).
-    const device = item.device ?? found.get(item.deviceId)
-    if (device) work.push({ item, device })
+    if (item.device === null) {
+      // A phone deleted since the snoozes were read has no row; its snoozes went with it (ON DELETE CASCADE).
+      const device = found.get(item.deviceId)
+      if (!device) continue
+      item.device = device
+      // The slot query may have left this phone out (its limit), so its own slot can be due as well. Judge
+      // it by the row, not by which query returned it: the slot is one more due item, and the ping must
+      // move `next_fire_at` or the phone would be pinged again next minute.
+      if (device.next_fire_at !== null && device.next_fire_at <= nowMs) {
+        item.slotDue = true
+        item.earliest = Math.min(item.earliest, device.next_fire_at)
+        item.latest = Math.max(item.latest, device.next_fire_at)
+      }
+    }
+    work.push({ item, device: item.device })
   }
   counts.due = work.length
 
@@ -151,8 +183,11 @@ export async function runSweep(env: Env, nowMs: number, fetchFn: FetchFn = fetch
   )
 
   // 4. Record every outcome. A phone with a due slot moves to its next slot; a phone that is only
-  // snoozed keeps its (future) one. Handled snoozes are deleted with the phone's other writes.
+  // snoozed keeps its (future) one. A ping covers everything due for the phone, so every due snooze of a
+  // pinged phone is deleted, including ones the snooze query did not return. A stale phone deletes only
+  // the snoozes it loaded: an unloaded one may be fresh and still deserves its ping.
   const statements: D1PreparedStatement[] = []
+  const pinged: string[] = []
   work.forEach(({ item, device }, i) => {
     const result = results[i]
     if (result === 'stale') counts.skippedStale++
@@ -165,9 +200,11 @@ export async function runSweep(env: Env, nowMs: number, fetchFn: FetchFn = fetch
     }
     statements.push(
       ...recordPingStatements(db, device, { result, nextFireAt: item.slotDue ? nextSlot(device, nowMs) : undefined, nowMs }),
-      ...deleteSnoozeStatements(db, item.snoozeIds),
     )
+    if (result === 'stale') statements.push(...deleteSnoozeStatements(db, item.snoozeIds))
+    else pinged.push(device.id)
   })
+  statements.push(...deleteDueSnoozesStatements(db, pinged, nowMs))
   if (statements.length > 0) await db.batch(statements)
 
   // 5. What is still due waits for the next minute.

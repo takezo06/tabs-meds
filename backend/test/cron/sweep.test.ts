@@ -54,6 +54,21 @@ async function insertDevice(
   return id
 }
 
+/** `count` phones, each due a second earlier than the one before it (the first is due 1 s ago). One batch. */
+async function insertDueDevices(count: number): Promise<string[]> {
+  const ids = Array.from({ length: count }, () => crypto.randomUUID())
+  await env.DB.batch(
+    ids.map((id, i) =>
+      env.DB.prepare(
+        `INSERT INTO devices (id, token_hash, endpoint, p256dh, auth, time_zone, rules_json, rules_revision,
+                              next_fire_at, failure_count, created_at, last_seen_at)
+         VALUES (?, 'hash', ?, 'P', 'A', 'Asia/Manila', ?, 1, ?, 0, 0, 0)`,
+      ).bind(id, endpointOf(id), JSON.stringify(DAILY), NOW - (i + 1) * 1000),
+    ),
+  )
+  return ids
+}
+
 async function insertSnooze(deviceId: string, fireAt: number): Promise<string> {
   const id = crypto.randomUUID()
   await env.DB.prepare('INSERT INTO snoozes (id, device_id, fire_at) VALUES (?, ?, ?)').bind(id, deviceId, fireAt).run()
@@ -450,14 +465,142 @@ describe('runSweep: batching', () => {
     expect(second.calls.map((c) => c.url).sort()).toEqual(oldestFirst.slice(40).map(endpointOf).sort())
   })
 
-  it('PUSH_BATCH_SIZE sets the batch; an unusable value falls back to 40', async () => {
-    for (let i = 0; i < 41; i++) await insertDevice({ nextFireAt: NOW - (i + 1) * 1000 })
+  // The batch is an integer in [1, 45]: 5 D1 calls + 45 pings = 50, the Free plan's subrequest limit.
+  it.each([
+    ['2', 2],
+    ['2.7', 2],
+    ['-5', 1],
+    ['0.5', 1],
+    ['1000', 45],
+    ['45', 45],
+    ['abc', 40],
+    ['0', 40],
+    ['', 40],
+    ['Infinity', 40],
+  ])('PUSH_BATCH_SIZE %j sends %i of 50 due phones', async (setting, expected) => {
+    await insertDueDevices(50)
+    env.PUSH_BATCH_SIZE = setting
+    const ping = pings()
 
+    const counts = await runSweep(env, NOW, ping.fn)
+
+    expect(ping.calls).toHaveLength(expected)
+    expect(counts).toMatchObject({ due: expected, sent: expected, deferred: 50 - expected })
+  })
+
+  it('a missing PUSH_BATCH_SIZE falls back to 40', async () => {
+    await insertDueDevices(45)
+    const withoutBatchSize = { ...env, PUSH_BATCH_SIZE: undefined as unknown as string }
+
+    expect(await runSweep(withoutBatchSize, NOW, pings().fn)).toMatchObject({ sent: 40, deferred: 5 })
+  })
+
+  it('a phone fetched through its snooze whose own slot is also due is pinged once and its slot advances', async () => {
+    // Batch 1: the slot query returns A (smaller id), but D's older snooze wins the merge, so D is
+    // only found through the snooze. Its own slot is due too, so it must not stay due.
+    const a = await insertDevice({ id: 'a-device', nextFireAt: SLOT })
+    const d = await insertDevice({ id: 'd-device', nextFireAt: SLOT })
+    await insertSnooze(d, SLOT - 10_000)
+    env.PUSH_BATCH_SIZE = '1'
+    const first = pings()
+
+    const counts = await runSweep(env, NOW, first.fn)
+
+    expect(first.calls.map((c) => c.url)).toEqual([endpointOf(d)])
+    expect(counts).toEqual({ due: 1, sent: 1, skippedStale: 0, deferred: 1, removed: 0 }) // A is left
+    expect(await snoozeIds()).toEqual([])
+    expect((await mustGetDevice(d)).next_fire_at).toBe(NEXT_SLOT)
+
+    const second = pings()
+    await runSweep(env, NOW + MINUTE, second.fn)
+
+    expect(second.calls.map((c) => c.url)).toEqual([endpointOf(a)]) // D is not pinged a second time
+    expect((await mustGetDevice(d)).last_seen_at).toBe(NOW)
+  })
+
+  it('a phone found through a stale snooze is judged by its own fresh slot too: any fresh due item makes it a ping', async () => {
+    // Batch 1: the slot query returns A; D wins the merge with its 2 h old snooze, so it is only found
+    // through the snooze. Its own slot is 4 minutes old, which makes it a ping, not a stale skip.
+    await insertDevice({ id: 'a-device', nextFireAt: NOW - 5 * MINUTE })
+    const d = await insertDevice({ id: 'd-device', nextFireAt: NOW - 4 * MINUTE })
+    await insertSnooze(d, NOW - 2 * HOUR)
+    env.PUSH_BATCH_SIZE = '1'
+    const ping = pings()
+
+    const counts = await runSweep(env, NOW, ping.fn)
+
+    expect(ping.calls.map((c) => c.url)).toEqual([endpointOf(d)])
+    expect(counts).toMatchObject({ due: 1, sent: 1, skippedStale: 0 })
+    expect(await snoozeIds()).toEqual([])
+    expect((await mustGetDevice(d)).next_fire_at).toBe(NEXT_SLOT)
+  })
+
+  it('a slot-due phone with more due snoozes than the snooze query returns gets one ping, and none the next minute', async () => {
+    const id = await insertDevice({ nextFireAt: SLOT })
+    await insertSnooze(id, NOW - 30_000)
+    await insertSnooze(id, NOW - 20_000)
+    await insertSnooze(id, NOW - 10_000) // beyond the 2 rows dueSnoozes returns
     env.PUSH_BATCH_SIZE = '2'
-    expect(await runSweep(env, NOW, pings().fn)).toMatchObject({ sent: 2, deferred: 39 })
+    const first = pings()
 
-    env.PUSH_BATCH_SIZE = 'lots'
-    expect(await runSweep(env, NOW, pings().fn)).toMatchObject({ sent: 39, deferred: 0 })
+    const counts = await runSweep(env, NOW, first.fn)
+
+    expect(first.calls).toHaveLength(1)
+    expect(counts).toEqual({ due: 1, sent: 1, skippedStale: 0, deferred: 0, removed: 0 })
+    expect(await snoozeIds()).toEqual([])
+
+    const second = pings()
+    expect(await runSweep(env, NOW + MINUTE, second.fn)).toEqual(ALL_ZERO)
+    expect(second.calls).toHaveLength(0)
+  })
+
+  it('a snooze-only phone with more due snoozes than the snooze query returns is not pinged twice either', async () => {
+    const id = await insertDevice({ nextFireAt: NEXT_SLOT })
+    await insertSnooze(id, NOW - 30_000)
+    await insertSnooze(id, NOW - 20_000)
+    await insertSnooze(id, NOW - 10_000)
+    env.PUSH_BATCH_SIZE = '2'
+    const first = pings()
+
+    await runSweep(env, NOW, first.fn)
+
+    expect(first.calls).toHaveLength(1)
+    expect(await snoozeIds()).toEqual([])
+    const second = pings()
+    await runSweep(env, NOW + MINUTE, second.fn)
+    expect(second.calls).toHaveLength(0)
+  })
+
+  it('a stale phone deletes only the snoozes it loaded: an unloaded, fresh snooze still gets its ping', async () => {
+    const id = await insertDevice({ nextFireAt: NOW - 2 * HOUR })
+    await insertSnooze(id, NOW - 3 * HOUR)
+    await insertSnooze(id, NOW - 150 * MINUTE)
+    const fresh = await insertSnooze(id, NOW - 5 * MINUTE) // beyond the 2 rows dueSnoozes returns
+    env.PUSH_BATCH_SIZE = '2'
+    const first = pings()
+
+    const counts = await runSweep(env, NOW, first.fn)
+
+    expect(first.calls).toHaveLength(0)
+    expect(counts).toMatchObject({ due: 1, sent: 0, skippedStale: 1 })
+    expect(await snoozeIds()).toEqual([fresh])
+    expect((await mustGetDevice(id)).next_fire_at).toBe(NEXT_SLOT)
+
+    const second = pings()
+    await runSweep(env, NOW + MINUTE, second.fn)
+
+    expect(second.calls.map((c) => c.url)).toEqual([endpointOf(id)])
+    expect(await snoozeIds()).toEqual([])
+  })
+
+  it('a snooze that is not due yet survives the ping, also when the due ones are deleted by phone', async () => {
+    const id = await insertDevice({ nextFireAt: SLOT })
+    const later = await insertSnooze(id, NOW + MINUTE)
+    await insertSnooze(id, NOW)
+
+    await runSweep(env, NOW, pings().fn)
+
+    expect(await snoozeIds()).toEqual([later])
   })
 
   it('merges slot-due and snooze-due devices oldest first; deferred counts a snooze-only device that was cut', async () => {
@@ -586,6 +729,40 @@ describe('runSweep: a rules or subscription change while pings are in flight', (
     const id = await insertDevice()
 
     expect(recordPingStatements(env.DB, await mustGetDevice(id), { result: 'stale', nowMs: NOW })).toEqual([])
+  })
+
+  it('recordPingStatements: a failure is added in SQL, so a reset that landed meanwhile is not overwritten', async () => {
+    const id = await insertDevice({ failureCount: 8 })
+    const read = await mustGetDevice(id)
+    const rotated = 'https://fcm.googleapis.com/fcm/send/rotated'
+    await updateSubscription(env.DB, id, { endpoint: rotated, keys: { p256dh: 'P2', auth: 'A2' } }, NOW) // failure_count -> 0
+
+    await env.DB.batch(recordPingStatements(env.DB, read, { result: 'retry', nextFireAt: NEXT_SLOT, nowMs: NOW }))
+
+    expect(await mustGetDevice(id)).toMatchObject({ failure_count: 1, endpoint: rotated })
+  })
+
+  it('recordPingStatements: two writers working from the same read both count their failure', async () => {
+    const id = await insertDevice({ failureCount: 2 })
+    const read = await mustGetDevice(id)
+
+    await env.DB.batch(recordPingStatements(env.DB, read, { result: 'retry', nowMs: NOW }))
+    await env.DB.batch(recordPingStatements(env.DB, read, { result: 'retry', nowMs: NOW }))
+
+    expect((await mustGetDevice(id)).failure_count).toBe(4)
+  })
+
+  it('a failed ping on an endpoint that was rotated meanwhile leaves the reset count (plus this failure) in place', async () => {
+    const id = await insertDevice({ failureCount: 8 })
+    const rotated = 'https://fcm.googleapis.com/fcm/send/rotated'
+    const rotateWhilePinging: FetchFn = async () => {
+      await updateSubscription(env.DB, id, { endpoint: rotated, keys: { p256dh: 'P2', auth: 'A2' } }, NOW)
+      return new Response(null, { status: 500 })
+    }
+
+    await runSweep(env, NOW, rotateWhilePinging)
+
+    expect(await mustGetDevice(id)).toMatchObject({ failure_count: 1, endpoint: rotated })
   })
 
   it('a phone whose subscription was rotated while its old endpoint answered 410 is kept, and still due on the new endpoint', async () => {

@@ -160,10 +160,31 @@ export function deleteDeviceStatements(db: D1Database, id: string, endpoint: str
 }
 
 /**
+ * The statements that delete every snooze due at `nowMs` or earlier for these phones, for the sweep's
+ * single batch: one ping covers everything due for a phone, including due snoozes the sweep did not
+ * load (the snooze query is limited). Snoozes that are not due yet are left alone. `MAX_IDS_PER_STATEMENT`
+ * minus one phones per statement (`nowMs` takes a parameter too); none for an empty list.
+ */
+export function deleteDueSnoozesStatements(db: D1Database, deviceIds: string[], nowMs: number): D1PreparedStatement[] {
+  const perStatement = MAX_IDS_PER_STATEMENT - 1
+  const statements: D1PreparedStatement[] = []
+  for (let i = 0; i < deviceIds.length; i += perStatement) {
+    const chunk = deviceIds.slice(i, i + perStatement)
+    statements.push(
+      db.prepare(`DELETE FROM snoozes WHERE fire_at <= ? AND device_id IN (${chunk.map(() => '?').join(', ')})`).bind(nowMs, ...chunk),
+    )
+  }
+  return statements
+}
+
+/**
  * The statements that record one sweep outcome for a phone, for the sweep's single batch. `device` is
  * the row as the sweep read it.
- * - `gone`, or a retry that is the 10th failure in a row: delete the phone (see `removesDevice`).
- * - `ok`: `failure_count = 0` and `last_seen_at = nowMs`. `retry`: one more failure. `stale`: neither.
+ * - `gone`, or a retry that is the 10th failure in a row: delete the phone (see `removesDevice`, which
+ *   decides from the failure count that was read).
+ * - `ok`: `failure_count = 0` and `last_seen_at = nowMs`. `retry`: `failure_count = failure_count + 1`,
+ *   added in SQL so that a reset that landed while the ping was in flight (a subscription rotation) is
+ *   not overwritten and overlapping runs both count. `stale`: neither.
  * - `nextFireAt` (when not undefined; null means nothing left to schedule) is stored only while
  *   `rules_revision` is still the one the sweep read, so a rules PUT that landed while the ping was in
  *   flight keeps its own `next_fire_at`.
@@ -181,8 +202,7 @@ export function recordPingStatements(
     sets.push('failure_count = 0', 'last_seen_at = ?')
     values.push(r.nowMs)
   } else if (r.result === 'retry') {
-    sets.push('failure_count = ?')
-    values.push(device.failure_count + 1)
+    sets.push('failure_count = failure_count + 1')
   }
   if (r.nextFireAt !== undefined) {
     sets.push('next_fire_at = CASE WHEN rules_revision = ? THEN ? ELSE next_fire_at END')
