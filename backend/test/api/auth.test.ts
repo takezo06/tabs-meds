@@ -129,8 +129,9 @@ describe('the bare device id path', () => {
     })
 
     it('on a path below the id', async () => {
+      // A route that only authenticates: PUT .../subscription also writes last_seen_at itself.
       const { deviceId, token } = await register()
-      expect((await putSubscription(deviceId, bearer(token))).status).toBe(204)
+      await SELF.fetch(`https://api.test/v1/devices/${deviceId}/nothing-here`, { headers: { authorization: bearer(token) } })
       expect(await touches(deviceId)).toBe(1)
     })
   })

@@ -5,6 +5,7 @@ import { cors } from 'hono/cors'
 import type { Env } from './env'
 import { apiError } from './http/errors'
 import { devices } from './routes/devices'
+import { meta } from './routes/meta'
 
 export const app = new Hono<{ Bindings: Env }>()
 
@@ -31,5 +32,6 @@ app.use(
 
 app.get('/v1/health', (c) => c.json({ ok: true }))
 app.route('/v1/devices', devices)
+app.route('/v1', meta)
 
 app.notFound((c) => apiError(c, 404, 'not_found', 'Not found.'))

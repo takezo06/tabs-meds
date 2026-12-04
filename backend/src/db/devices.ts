@@ -1,3 +1,5 @@
+import type { PushSubscriptionJSON } from '@tabs-meds/shared'
+
 export interface DeviceRow {
   id: string
   token_hash: string
@@ -40,4 +42,27 @@ export async function findDevice(db: D1Database, id: string, tokenHash: string):
 /** Marks the phone as seen; the daily purge drops phones not seen for 180 days. */
 export async function touchDevice(db: D1Database, id: string, nowMs: number): Promise<void> {
   await db.prepare('UPDATE devices SET last_seen_at = ? WHERE id = ?').bind(nowMs, id).run()
+}
+
+/**
+ * Points the phone at a new push subscription (the browser rotated it). If another phone already
+ * holds the new endpoint, that phone and its snoozes are deleted first, the same "holding the
+ * endpoint is proof enough" rule as registration. One batch, so it is one transaction.
+ */
+export async function updateSubscription(db: D1Database, id: string, sub: PushSubscriptionJSON, nowMs: number): Promise<void> {
+  await db.batch([
+    db.prepare('DELETE FROM snoozes WHERE device_id IN (SELECT id FROM devices WHERE endpoint = ? AND id <> ?)').bind(sub.endpoint, id),
+    db.prepare('DELETE FROM devices WHERE endpoint = ? AND id <> ?').bind(sub.endpoint, id),
+    db
+      .prepare('UPDATE devices SET endpoint = ?, p256dh = ?, auth = ?, last_seen_at = ? WHERE id = ?')
+      .bind(sub.endpoint, sub.keys.p256dh, sub.keys.auth, nowMs, id),
+  ])
+}
+
+/** Deletes the phone and its snoozes in one batch. */
+export async function deleteDevice(db: D1Database, id: string): Promise<void> {
+  await db.batch([
+    db.prepare('DELETE FROM snoozes WHERE device_id = ?').bind(id),
+    db.prepare('DELETE FROM devices WHERE id = ?').bind(id),
+  ])
 }

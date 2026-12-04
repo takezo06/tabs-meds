@@ -1,7 +1,7 @@
 import type { RegisterResponse } from '@tabs-meds/shared'
 import { Hono } from 'hono'
 import { hashToken, newToken } from '../crypto/token'
-import { insertOrReplaceDevice } from '../db/devices'
+import { deleteDevice, insertOrReplaceDevice, updateSubscription } from '../db/devices'
 import type { DeviceRow } from '../db/devices'
 import type { Env } from '../env'
 import { requireDevice } from '../http/auth'
@@ -48,5 +48,20 @@ devices.post('/', async (c) => {
 // as well, so this one registration covers both; a second one for `/:id` would run the check twice.
 devices.use('/:id/*', requireDevice)
 
-// Placeholder: Task C2 replaces this body.
-devices.put('/:id/subscription', (c) => c.body(null, 204))
+// The browser rotated the push subscription.
+devices.put('/:id/subscription', async (c) => {
+  const body = await readJson<Record<string, unknown>>(c, ['subscription'])
+  if (body instanceof Response) return body
+
+  const subscription = parseSubscription(body.subscription)
+  if (!subscription) return apiError(c, 400, 'invalid_body', 'The push subscription is not valid.')
+
+  await updateSubscription(c.env.DB, c.var.device.id, subscription, Date.now())
+  return c.body(null, 204)
+})
+
+// "Turn off reminders" / forget me.
+devices.delete('/:id', async (c) => {
+  await deleteDevice(c.env.DB, c.var.device.id)
+  return c.body(null, 204)
+})
