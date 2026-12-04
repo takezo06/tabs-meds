@@ -1,4 +1,5 @@
 import type { PushSubscriptionJSON } from '@tabs-meds/shared'
+import type { PingResult } from '../push/send'
 
 export interface DeviceRow {
   id: string
@@ -91,4 +92,102 @@ export async function deleteDevice(db: D1Database, id: string): Promise<void> {
     db.prepare('DELETE FROM snoozes WHERE device_id = ?').bind(id),
     db.prepare('DELETE FROM devices WHERE id = ?').bind(id),
   ])
+}
+
+// --- Minute sweep (DESIGN.md 6.5) ---------------------------------------------------------------
+
+/** The sweep deletes a phone on its 10th consecutive failed ping. */
+export const MAX_CONSECUTIVE_FAILURES = 10
+
+/** D1 allows 100 bound parameters per statement. */
+const MAX_IDS_PER_STATEMENT = 100
+
+/** Phones whose scheduled time has come (`next_fire_at <= nowMs`), oldest first, at most `limit`. */
+export async function dueDevices(db: D1Database, nowMs: number, limit: number): Promise<DeviceRow[]> {
+  const { results } = await db
+    .prepare('SELECT * FROM devices WHERE next_fire_at <= ? ORDER BY next_fire_at ASC, id ASC LIMIT ?')
+    .bind(nowMs, limit)
+    .all<DeviceRow>()
+  return results
+}
+
+/**
+ * How many phones are due: those with `next_fire_at <= nowMs` or a snooze with `fire_at <= nowMs`,
+ * each phone counted once. A UNION of two index lookups, so it reads only the due rows.
+ */
+export async function countDue(db: D1Database, nowMs: number): Promise<number> {
+  const row = await db
+    .prepare(
+      `SELECT COUNT(*) AS n FROM (
+         SELECT id FROM devices WHERE next_fire_at <= ?
+         UNION
+         SELECT d.id FROM snoozes s JOIN devices d ON d.id = s.device_id WHERE s.fire_at <= ?
+       )`,
+    )
+    .bind(nowMs, nowMs)
+    .first<{ n: number }>()
+  return row?.n ?? 0
+}
+
+/** The phones with these ids (ids that no longer exist are simply absent), `MAX_IDS_PER_STATEMENT` per query. */
+export async function devicesByIds(db: D1Database, ids: string[]): Promise<DeviceRow[]> {
+  const chunks: string[][] = []
+  for (let i = 0; i < ids.length; i += MAX_IDS_PER_STATEMENT) chunks.push(ids.slice(i, i + MAX_IDS_PER_STATEMENT))
+  const found = await Promise.all(
+    chunks.map(
+      async (chunk) =>
+        (await db.prepare(`SELECT * FROM devices WHERE id IN (${chunk.map(() => '?').join(', ')})`).bind(...chunk).all<DeviceRow>()).results,
+    ),
+  )
+  return found.flat()
+}
+
+/** Whether this ping result removes the phone: its subscription is gone, or this was the 10th failure in a row. */
+export function removesDevice(result: PingResult | 'stale', failureCount: number): boolean {
+  return result === 'gone' || (result === 'retry' && failureCount + 1 >= MAX_CONSECUTIVE_FAILURES)
+}
+
+/**
+ * The statements that delete a phone and its snoozes, for the sweep's single batch. They only match
+ * while the phone still holds `endpoint`: if the browser rotated the subscription while the ping was
+ * in flight, the failure belongs to the old endpoint and the phone stays.
+ */
+export function deleteDeviceStatements(db: D1Database, id: string, endpoint: string): D1PreparedStatement[] {
+  return [
+    db.prepare('DELETE FROM snoozes WHERE device_id IN (SELECT id FROM devices WHERE id = ? AND endpoint = ?)').bind(id, endpoint),
+    db.prepare('DELETE FROM devices WHERE id = ? AND endpoint = ?').bind(id, endpoint),
+  ]
+}
+
+/**
+ * The statements that record one sweep outcome for a phone, for the sweep's single batch. `device` is
+ * the row as the sweep read it.
+ * - `gone`, or a retry that is the 10th failure in a row: delete the phone (see `removesDevice`).
+ * - `ok`: `failure_count = 0` and `last_seen_at = nowMs`. `retry`: one more failure. `stale`: neither.
+ * - `nextFireAt` (when not undefined; null means nothing left to schedule) is stored only while
+ *   `rules_revision` is still the one the sweep read, so a rules PUT that landed while the ping was in
+ *   flight keeps its own `next_fire_at`.
+ */
+export function recordPingStatements(
+  db: D1Database,
+  device: Pick<DeviceRow, 'id' | 'endpoint' | 'rules_revision' | 'failure_count'>,
+  r: { result: PingResult | 'stale'; nextFireAt?: number | null; nowMs: number },
+): D1PreparedStatement[] {
+  if (removesDevice(r.result, device.failure_count)) return deleteDeviceStatements(db, device.id, device.endpoint)
+
+  const sets: string[] = []
+  const values: (number | null)[] = []
+  if (r.result === 'ok') {
+    sets.push('failure_count = 0', 'last_seen_at = ?')
+    values.push(r.nowMs)
+  } else if (r.result === 'retry') {
+    sets.push('failure_count = ?')
+    values.push(device.failure_count + 1)
+  }
+  if (r.nextFireAt !== undefined) {
+    sets.push('next_fire_at = CASE WHEN rules_revision = ? THEN ? ELSE next_fire_at END')
+    values.push(device.rules_revision, r.nextFireAt)
+  }
+  if (sets.length === 0) return []
+  return [db.prepare(`UPDATE devices SET ${sets.join(', ')} WHERE id = ?`).bind(...values, device.id)]
 }
