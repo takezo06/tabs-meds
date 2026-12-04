@@ -8,7 +8,7 @@ Took it? Tabs knows. A calm, free, open-source medication reminder (PWA, mobile 
 |---|---|
 | [`frontend/`](frontend/) | The app people use (PWA) |
 | [`backend/`](backend/) | Cloudflare Worker for push reminders and, later, encrypted sync (M2) |
-| [`docs/`](docs/) | [BRAND.md](docs/BRAND.md) (brand and voice), [SPEC.md](docs/SPEC.md) (build decisions) |
+| [`docs/`](docs/) | [BRAND.md](docs/BRAND.md) (brand and voice), [DESIGN.md](docs/DESIGN.md) (decisions), [PLAN.md](docs/PLAN.md) (checklist), [design/](docs/design/) (final visual design) |
 
 ## Develop
 

@@ -1,7 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie'
 import type { DoseLog, Med, OutboxItem } from '../domain/types'
 
-// Local-first store. The device is the source of truth (docs/SPEC.md).
+// Local-first store. The device is the source of truth (docs/DESIGN.md).
 export const db = new Dexie('tabs-meds') as Dexie & {
   meds: EntityTable<Med, 'id'>
   doseLogs: EntityTable<DoseLog, 'id'>

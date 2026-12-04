@@ -1,4 +1,4 @@
-// One interface, three implementations (docs/SPEC.md "Offline and reminders"):
+// One interface, three implementations (docs/DESIGN.md "Offline and reminders"):
 // InAppNotifier (M1), WebPushNotifier (M2), NativeNotifier via Capacitor (M2, Android).
 export interface Reminder {
   medId: string

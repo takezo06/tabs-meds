@@ -31,7 +31,7 @@ Status: core brand direction decided (see "Decisions log"). Logo, exact final co
 | Primary color | Blue-teal `#0E6E8C` (light), about `#5BB8D4` (dark). Still to be checked against the status colors. |
 | Typeface | Atkinson Hyperlegible Next, one family for everything |
 | Status words | Taken, Due now, Later, Missed, Skipped |
-| Build decisions | See `SPEC.md` (stack, milestones, offline and reminders, screens) |
+| Build decisions | See `DESIGN.md` (stack, milestones, offline and reminders, screens) |
 
 ## The vision in a few lines
 
@@ -203,7 +203,7 @@ Icon requirements:
 
 ### PWA behavior
 - Works offline. Logging, Today and History never depend on signal or on having an account.
-- Reminders: web push needs a brief connection when the reminder arrives. The Android app (Capacitor) gives fully offline alarms. See `SPEC.md`.
+- Reminders: web push needs a brief connection when the reminder arrives. The Android app (Capacitor) gives fully offline alarms. See `DESIGN.md`.
 - Splash screen and theme color match the primary brand color.
 - Feels like a native app once installed.
 

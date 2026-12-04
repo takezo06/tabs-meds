@@ -1,0 +1,18 @@
+{
+  "sandbox": {
+    "enabled": true,
+    "autoAllowBashIfSandboxed": true,
+    "network": {
+      "allowedDomains": [
+        "registry.npmjs.org",
+        "github.com",
+        "*.githubusercontent.com",
+        "cdn.playwright.dev",
+        "playwright.download.prss.microsoft.com",
+        "*.cloudflare.com",
+        "*.workers.dev",
+        "www.gnu.org"
+      ]
+    }
+  }
+}

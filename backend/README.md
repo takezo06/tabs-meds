@@ -1,6 +1,6 @@
 # backend
 
-Cloudflare Worker for Tabs Meds. Arrives in **M2** (see `../docs/SPEC.md`).
+Cloudflare Worker for Tabs Meds. Arrives in **M2** (see `../docs/DESIGN.md`).
 
 Planned contents:
 

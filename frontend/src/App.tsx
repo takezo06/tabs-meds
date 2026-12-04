@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-// App shell only. Screens are filled in during M1 (see docs/SPEC.md).
+// App shell only. Screens are filled in during M1 (see docs/DESIGN.md).
 const TABS = [
   { id: 'today', label: 'Today', icon: 'M5 12l4 4 10-10' },
   { id: 'meds', label: 'Meds', icon: 'M7 17L17 7a3.5 3.5 0 0 0-5-5L2 12a3.5 3.5 0 0 0 5 5zM7 7l5 5' },
