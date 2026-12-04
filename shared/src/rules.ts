@@ -15,6 +15,8 @@ export type TimeRule =
 export const LIMITS = {
   maxRules: 50,
   maxTimesPerRule: 24,
+  minEveryHours: 1,
+  maxEveryHours: 24,
   maxPendingSnoozes: 20,
   snoozeMinAheadMs: 60_000,
   snoozeMaxAheadMs: 86_400_000,
