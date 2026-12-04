@@ -8,7 +8,7 @@ import { requireDevice } from '../http/auth'
 import { readJson } from '../http/body'
 import { apiError } from '../http/errors'
 import { parseSubscription } from '../http/subscription'
-import { isValidTimeZone } from '../http/timezone'
+import { canonicalTimeZone } from '../http/timezone'
 
 export const devices = new Hono<{ Bindings: Env; Variables: { device: DeviceRow } }>()
 
@@ -23,10 +23,8 @@ devices.post('/', async (c) => {
 
   const subscription = parseSubscription(body.subscription)
   if (!subscription) return apiError(c, 400, 'invalid_body', 'The push subscription is not valid.')
-  const timeZone = body.timeZone
-  if (typeof timeZone !== 'string' || !isValidTimeZone(timeZone)) {
-    return apiError(c, 400, 'invalid_body', 'The time zone is not a valid IANA time zone.')
-  }
+  const timeZone = canonicalTimeZone(body.timeZone)
+  if (!timeZone) return apiError(c, 400, 'invalid_body', 'The time zone is not a valid IANA time zone.')
 
   const deviceId = crypto.randomUUID()
   const token = newToken()
@@ -46,8 +44,8 @@ devices.post('/', async (c) => {
   return c.json(response, 201)
 })
 
-// Everything below `/:id` needs the phone's token.
-devices.use('/:id', requireDevice)
+// Everything under `/:id` needs the phone's token. In Hono, `/:id/*` matches the bare `/:id` path
+// as well, so this one registration covers both; a second one for `/:id` would run the check twice.
 devices.use('/:id/*', requireDevice)
 
 // Placeholder: Task C2 replaces this body.

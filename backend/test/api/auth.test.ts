@@ -1,6 +1,6 @@
 import { env, SELF } from 'cloudflare:test'
 import type { ApiError } from '@tabs-meds/shared'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { register } from '../helpers/register'
 
 // PUT /v1/devices/:id/subscription is the protected route used here. Task C2 gives it a real body;
@@ -86,6 +86,53 @@ describe('token auth', () => {
     await putSubscription(deviceId, bearer(token))
     const touched = await env.DB.prepare('SELECT last_seen_at FROM devices WHERE id = ?').bind(deviceId).first<{ last_seen_at: number }>()
     expect(touched?.last_seen_at).toBeGreaterThanOrEqual(before)
+  })
+})
+
+// Routes at the bare `/v1/devices/:id` (Task C2's DELETE) are protected and authenticate once.
+describe('the bare device id path', () => {
+  const bare = (id: string, method: string, authorization?: string) =>
+    SELF.fetch(`https://api.test/v1/devices/${id}`, { method, headers: authorization ? { authorization } : {} })
+
+  it.each(['DELETE', 'GET'])('%s without a token -> 401 unauthorized', async (method) => {
+    const { deviceId } = await register()
+    await expectError(await bare(deviceId, method), 401, 'unauthorized')
+  })
+
+  it.each(['DELETE', 'GET'])("%s with another phone's token -> 404 not_found", async (method) => {
+    const mine = await register()
+    const theirs = await register()
+    await expectError(await bare(theirs.deviceId, method, bearer(mine.token)), 404, 'not_found')
+  })
+
+  describe('last_seen_at is written once per request', () => {
+    // A trigger logs every write to devices.last_seen_at, so a second run of requireDevice shows.
+    beforeEach(async () => {
+      await env.DB.batch([
+        env.DB.prepare('CREATE TABLE touch_log (device_id TEXT NOT NULL)'),
+        env.DB.prepare(
+          'CREATE TRIGGER touch_log_insert AFTER UPDATE OF last_seen_at ON devices BEGIN INSERT INTO touch_log (device_id) VALUES (NEW.id); END',
+        ),
+      ])
+    })
+    afterEach(async () => {
+      await env.DB.batch([env.DB.prepare('DROP TRIGGER IF EXISTS touch_log_insert'), env.DB.prepare('DROP TABLE IF EXISTS touch_log')])
+    })
+
+    const touches = async (deviceId: string) =>
+      (await env.DB.prepare('SELECT COUNT(*) AS n FROM touch_log WHERE device_id = ?').bind(deviceId).first<{ n: number }>())?.n
+
+    it('on the bare id path', async () => {
+      const { deviceId, token } = await register()
+      await bare(deviceId, 'GET', bearer(token))
+      expect(await touches(deviceId)).toBe(1)
+    })
+
+    it('on a path below the id', async () => {
+      const { deviceId, token } = await register()
+      expect((await putSubscription(deviceId, bearer(token))).status).toBe(204)
+      expect(await touches(deviceId)).toBe(1)
+    })
   })
 })
 

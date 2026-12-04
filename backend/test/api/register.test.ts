@@ -57,6 +57,17 @@ describe('POST /v1/devices', () => {
     expect(row?.created_at).toBe(row?.last_seen_at)
   })
 
+  it.each([
+    ['asia/manila', 'Asia/Manila'],
+    ['EUROPE/BERLIN', 'Europe/Berlin'],
+    ['utc', 'UTC'],
+    ['Asia/Manila', 'Asia/Manila'],
+  ])('stores the canonical name for time zone %s', async (timeZone, canonical) => {
+    const { deviceId } = await register({ timeZone })
+    const row = await env.DB.prepare('SELECT time_zone FROM devices WHERE id = ?').bind(deviceId).first<{ time_zone: string }>()
+    expect(row?.time_zone).toBe(canonical)
+  })
+
   it('stores only the token hash, never the token', async () => {
     const { deviceId, token } = await register()
     const row = await env.DB.prepare('SELECT token_hash FROM devices WHERE id = ?').bind(deviceId).first<{ token_hash: string }>()
@@ -90,6 +101,9 @@ describe('POST /v1/devices', () => {
 
   it.each<[string, Record<string, unknown>]>([
     ['bad time zone', { timeZone: 'Mars/Base' }],
+    ['fixed-offset time zone +08:00', { timeZone: '+08:00' }],
+    ['fixed-offset time zone -23:59', { timeZone: '-23:59' }],
+    ['time zone with a leading space', { timeZone: ' Asia/Manila' }],
     ['empty time zone', { timeZone: '' }],
     ['non-string time zone', { timeZone: 5 }],
     ['missing time zone', { timeZone: undefined }],
