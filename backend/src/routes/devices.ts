@@ -9,6 +9,7 @@ import { readJson } from '../http/body'
 import { apiError } from '../http/errors'
 import { parseSubscription } from '../http/subscription'
 import { canonicalTimeZone } from '../http/timezone'
+import { snoozes } from './snoozes'
 
 export const devices = new Hono<{ Bindings: Env; Variables: { device: DeviceRow } }>()
 
@@ -47,6 +48,9 @@ devices.post('/', async (c) => {
 // Everything under `/:id` needs the phone's token. In Hono, `/:id/*` matches the bare `/:id` path
 // as well, so this one registration covers both; a second one for `/:id` would run the check twice.
 devices.use('/:id/*', requireDevice)
+
+// Snooze routes. Mounted after the line above, so they are authenticated too.
+devices.route('/:id/snoozes', snoozes)
 
 // The browser rotated the push subscription.
 devices.put('/:id/subscription', async (c) => {
