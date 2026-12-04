@@ -51,7 +51,7 @@ Task 0 → 0b CI (lead) ───┬── Track A: shared schedule  A1 → A2 �
 
 - **Integration branch:** all work lands on `a2a-autonomous` (CI runs on every push to it). When the plan is finished, the lead opens one pull request from `a2a-autonomous` to `main` for the owner to review and merge.
   ```bash
-  git switch -c a2a-autonomous main
+  git switch a2a-autonomous   # already exists (created by the owner)
   ```
 - **Task 0 and 0b** are done first, by the lead, on `a2a-autonomous`. Task 0 fixes every shared name, type and file; Task 0b turns on CI.
 - **Tracks A, B and C** then run **at the same time**, each in its own git worktree and branch:
