@@ -13,6 +13,7 @@
     "test": "npm test --workspaces --if-present",
     "test:e2e": "npm run test:e2e -w frontend",
     "lint": "npm run lint -w frontend",
-    "deploy:backend": "npm run deploy -w backend"
+    "deploy:backend": "npm run deploy -w backend",
+    "typecheck": "npm run typecheck --workspaces --if-present"
   }
 }

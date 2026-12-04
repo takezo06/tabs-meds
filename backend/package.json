@@ -10,7 +10,9 @@
     "deploy": "wrangler deploy",
     "db:migrate:local": "wrangler d1 migrations apply tabs-meds --local",
     "db:migrate:remote": "wrangler d1 migrations apply tabs-meds --remote",
-    "vapid": "node scripts/generate-vapid.ts"
+    "vapid": "node scripts/generate-vapid.ts",
+    "typecheck": "tsc --noEmit -p .",
+    "check:bundle": "wrangler deploy --dry-run --outdir dist"
   },
   "dependencies": {
     "@tabs-meds/shared": "*",
