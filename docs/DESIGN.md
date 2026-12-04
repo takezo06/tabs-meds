@@ -40,7 +40,7 @@ A medication reminder whose core promise is **certainty**: every screen answers 
 | Local data | IndexedDB via Dexie; the device is the source of truth |
 | Backend | Cloudflare **Workers Free plan** only: Workers (API, router: Hono), Cron Triggers (every minute), D1. Pages hosts the frontend. No Vercel, Railway or Supabase. |
 | Hosting addresses | Free subdomains: `tabs-meds.pages.dev` (app) and `tabs-meds-api.<account>.workers.dev` (API). A custom domain is a launch decision. |
-| CI | GitHub Actions (free for public repos) |
+| CI | GitHub Actions (free for public repos): lint, typecheck, all unit tests, build, Worker bundle check and Playwright e2e on pushes to `main` and `a2a-autonomous` and on pull requests. No secrets and no deploy in CI. |
 | Shared | `shared/`: pure TypeScript schedule logic and API types, used by both the backend and (later) the frontend |
 | Tests | Vitest everywhere; `@cloudflare/vitest-pool-workers` for the Worker and D1; Playwright + axe for the frontend; Claude in Chrome for hands-on checks once the owner's sign-in works |
 | Dev setup | Claude Code sandbox on; parallel agents in git worktrees (PLAN.md) |
@@ -210,6 +210,6 @@ CREATE INDEX snoozes_fire ON snoozes(fire_at);
 
 - Logo final artwork (the kit's mark is final in direction; export to SVG and PNG at build time).
 - Final copy for onboarding, the permission screen, the account offer and recovery.
-- CI on GitHub Actions (free for public repos; not in M2a).
+
 - Launch decisions (not now): domain, app stores, trademark filing.
 - M3 E2EE design: a separate session.

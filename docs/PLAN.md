@@ -38,28 +38,37 @@
 
 ## How to run this plan with parallel agents
 
+**Prerequisites (owner, once):**
+- GitHub CLI, free: `sudo pacman -S github-cli`, then `gh auth login`. It is used to watch CI (`gh run watch`) and open the final pull request. Without it, check runs at `https://github.com/takezo06/tabs-meds/actions` and open the pull request in the browser.
+- Start the session inside `tabs-meds/` so `.claude/settings.json` (sandbox) loads.
+
 ```
-Task 0 (lead, on main) ──┬── Track A: shared schedule  A1 → A2 → A3 → A4 ──┐
+Task 0 → 0b CI (lead) ───┬── Track A: shared schedule  A1 → A2 → A3 → A4 ──┐
                          ├── Track B: push signing     B1 → B2             ├── Track D: sweep  D1 → D2 ── Task E
                          └── Track C: API              C1 → C2 → C3 ─ C4* ─┘
                                                        (*C4 starts after Track A is merged)
 ```
 
-- **Task 0** is done first, by the lead, on `main`. It fixes every shared name, type and file.
+- **Integration branch:** all work lands on `a2a-autonomous` (CI runs on every push to it). When the plan is finished, the lead opens one pull request from `a2a-autonomous` to `main` for the owner to review and merge.
+  ```bash
+  git switch -c a2a-autonomous main
+  ```
+- **Task 0 and 0b** are done first, by the lead, on `a2a-autonomous`. Task 0 fixes every shared name, type and file; Task 0b turns on CI.
 - **Tracks A, B and C** then run **at the same time**, each in its own git worktree and branch:
   ```bash
-  git worktree add .worktrees/track-a -b m2a/track-a
-  git worktree add .worktrees/track-b -b m2a/track-b
-  git worktree add .worktrees/track-c -b m2a/track-c
+  git worktree add .worktrees/track-a -b m2a/track-a a2a-autonomous
+  git worktree add .worktrees/track-b -b m2a/track-b a2a-autonomous
+  git worktree add .worktrees/track-c -b m2a/track-c a2a-autonomous
   (cd .worktrees/track-a && npm install)   # repeat for each worktree
   ```
   The tracks touch different files, so they don't conflict.
-- **Merge order:** A, then B, then C1–C3, each into `main` once its tests pass and it has been reviewed. C4 is done on top of `main` after A has merged. Then Track D, then Task E.
-- **Every task ends green:** `npm test` at the repo root must pass before a commit is merged.
+- **Merge order:** A, then B, then C1–C3, each into `a2a-autonomous` once its tests pass and it has been reviewed. Push after each merge so CI checks it. C4 is done on top of `a2a-autonomous` after A has merged. Then Track D, then Task E.
+- **Every task ends green:** `npm test` at the repo root must pass before a commit is merged, and CI must be green after each push.
+- **Finish:** after Task E, `gh pr create --base main --head a2a-autonomous` with a summary of what was built. The owner merges it; agents never merge into `main`.
 
 ---
 
-## Task 0: Workspace, contract and skeleton (lead, sequential)
+## Task 0: Workspace, contract and skeleton (lead, on `a2a-autonomous`)
 
 **Files:**
 - Modify: `package.json` (root): `workspaces: ["frontend", "shared", "backend"]`; add `"deploy:backend": "npm run deploy -w backend"`
@@ -193,6 +202,56 @@ Expected: PASS for `frontend`, `backend`; `shared` reports no test files (add `-
 git add package.json package-lock.json .gitignore shared backend
 git commit -m "chore(m2a): add shared and backend workspaces, API contract, D1 schema"
 ```
+
+---
+
+## Task 0b: GitHub Actions CI (lead, right after Task 0)
+
+GitHub Actions is free for public repositories. The owner created a placeholder at `.github/workflows/ci.yml`; this task edits it.
+
+**Files:**
+- Modify: `.github/workflows/ci.yml`
+- Modify: `package.json` (root): add `"typecheck": "npm run typecheck --workspaces --if-present"`
+- Modify: `shared/package.json`, `backend/package.json`: add `"typecheck": "tsc --noEmit -p ."`
+- Modify: `backend/package.json`: add `"check:bundle": "wrangler deploy --dry-run --outdir dist"` (bundles the Worker without a Cloudflare account)
+
+**What the workflow must do** (keep the placeholder's `permissions: contents: read`, `concurrency`, Node 22, npm cache, `npm ci`):
+
+| Trigger | Value |
+|---|---|
+| `push` | branches `main` and `a2a-autonomous` |
+| `pull_request` | all |
+| `workflow_dispatch` | yes |
+
+| Job | Steps | Notes |
+|---|---|---|
+| `check`: Lint, typecheck, unit tests, build | `npm run lint` → `npm run typecheck` → `npm test` → `npm run build` → `npm run check:bundle -w backend` | `npm test` runs all three workspaces. The backend tests run in local workerd (Miniflare) and need no Cloudflare account or secrets. |
+| `e2e`: Playwright | as in the placeholder (`npx playwright install --with-deps chromium` in `frontend/`, `npm run test:e2e`, upload the report on failure) | Unchanged |
+
+- No secrets, no deploy step and no Cloudflare credentials in CI. Deploying stays manual (Task E).
+- Use the latest major versions of `actions/checkout`, `actions/setup-node` and `actions/upload-artifact` at the time of writing the file.
+
+- [ ] **Step 1: Add the `typecheck` and `check:bundle` scripts and run them locally**
+
+Run: `npm run typecheck && npm run check:bundle -w backend`
+Expected: both exit 0 (`check:bundle` prints the bundle size)
+
+- [ ] **Step 2: Edit `.github/workflows/ci.yml` as above.** Validate the YAML: `npx --yes @action-validator/cli .github/workflows/ci.yml` (free, open source). Expected: no errors.
+
+- [ ] **Step 3: Run what CI runs, locally, in a clean install**
+
+Run: `rm -rf node_modules */node_modules && npm ci && npm run lint && npm run typecheck && npm test && npm run build && npm run check:bundle -w backend`
+Expected: all exit 0
+
+- [ ] **Step 4: Commit and push to `a2a-autonomous`, then watch the run**
+
+```bash
+git add .github/workflows/ci.yml package.json shared/package.json backend/package.json package-lock.json
+git commit -m "ci: lint, typecheck, unit tests, build, worker bundle and e2e on GitHub Actions"
+git push -u origin a2a-autonomous
+gh run watch --exit-status
+```
+Expected: both jobs green. If a job fails, fix it before any track starts.
 
 ---
 
