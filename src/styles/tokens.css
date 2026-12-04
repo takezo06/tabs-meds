@@ -1,0 +1,67 @@
+/* Design tokens. Values from BRAND.md and the brand kit mockups.
+   Final hex values are still open (BRAND.md "Open questions"): change them here only. */
+:root {
+  color-scheme: light dark;
+
+  --color-bg: #fafaf7;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f3f4f6;
+  --color-border: #e5e7eb;
+  --color-text: #1f2937;
+  --color-text-muted: #4b5563;
+  --color-primary: #0e6e8c;
+  --color-on-primary: #ffffff;
+
+  --color-taken-fg: #166534;
+  --color-taken-bg: #dcfce7;
+  --color-due-fg: #92400e;
+  --color-due-bg: #fef3c7;
+  --color-missed-fg: #b91c1c;
+  --color-missed-bg: #fee2e2;
+  --color-skipped-fg: #4b5563;
+  --color-skipped-bg: #f3f4f6;
+
+  --font-body: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
+  /* rem-based so the phone's font size setting is respected. Never lock text size. */
+  --text-base: 1.0625rem; /* about 17px at default */
+  --text-sm: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.625rem;
+  --text-2xl: 2.125rem;
+
+  --radius-sm: 4px;
+  --radius-md: 14px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+
+  --target-min: 48px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #0b1620;
+    --color-surface: #16212b;
+    --color-surface-muted: #1e2a35;
+    --color-border: #2a3743;
+    --color-text: #f3f4f6;
+    --color-text-muted: #c4c9d0;
+    --color-primary: #5bb8d4;
+    --color-on-primary: #0b1620;
+
+    --color-taken-fg: #4ade80;
+    --color-taken-bg: #12301f;
+    --color-due-fg: #fbbf24;
+    --color-due-bg: #33260b;
+    --color-missed-fg: #ff8a80;
+    --color-missed-bg: #2a1215;
+    --color-skipped-fg: #c4c9d0;
+    --color-skipped-bg: #1e2a35;
+  }
+}
