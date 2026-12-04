@@ -59,7 +59,7 @@ async function loadVapidKeys(env: Env): Promise<VapidKeys> {
 }
 
 /** The error's class name only: a message (a JSON.parse SyntaxError, say) can echo key bytes. */
-function errorName(err: unknown): string {
+export function errorName(err: unknown): string {
   const name = (err as { name?: unknown } | null)?.name
   return typeof name === 'string' ? name : 'Error'
 }
