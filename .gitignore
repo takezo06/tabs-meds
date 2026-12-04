@@ -32,3 +32,6 @@ playwright-report
 
 # Claude Code personal overrides
 .claude/settings.local.json
+
+# Parallel agent worktrees
+.worktrees/
