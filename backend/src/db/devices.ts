@@ -47,14 +47,15 @@ export async function touchDevice(db: D1Database, id: string, nowMs: number): Pr
 /**
  * Points the phone at a new push subscription (the browser rotated it). If another phone already
  * holds the new endpoint, that phone and its snoozes are deleted first, the same "holding the
- * endpoint is proof enough" rule as registration. One batch, so it is one transaction.
+ * endpoint is proof enough" rule as registration. `failure_count` is reset, because the failures
+ * belonged to the old endpoint. One batch, so it is one transaction.
  */
 export async function updateSubscription(db: D1Database, id: string, sub: PushSubscriptionJSON, nowMs: number): Promise<void> {
   await db.batch([
     db.prepare('DELETE FROM snoozes WHERE device_id IN (SELECT id FROM devices WHERE endpoint = ? AND id <> ?)').bind(sub.endpoint, id),
     db.prepare('DELETE FROM devices WHERE endpoint = ? AND id <> ?').bind(sub.endpoint, id),
     db
-      .prepare('UPDATE devices SET endpoint = ?, p256dh = ?, auth = ?, last_seen_at = ? WHERE id = ?')
+      .prepare('UPDATE devices SET endpoint = ?, p256dh = ?, auth = ?, failure_count = 0, last_seen_at = ? WHERE id = ?')
       .bind(sub.endpoint, sub.keys.p256dh, sub.keys.auth, nowMs, id),
   ])
 }

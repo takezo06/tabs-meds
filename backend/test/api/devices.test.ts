@@ -62,6 +62,17 @@ describe('PUT /v1/devices/:id/subscription', () => {
     expect((await deviceRow(deviceId))?.last_seen_at).toBeGreaterThanOrEqual(before)
   })
 
+  it('resets failure_count, since the failures belonged to the old endpoint', async () => {
+    const { deviceId, token } = await register()
+    await env.DB.prepare('UPDATE devices SET failure_count = 7 WHERE id = ?').bind(deviceId).run()
+    expect((await deviceRow(deviceId))?.failure_count).toBe(7)
+
+    const res = await putSubscription(deviceId, token, { subscription: sub('https://fcm.googleapis.com/fcm/send/rotated') })
+
+    expect(res.status).toBe(204)
+    expect((await deviceRow(deviceId))?.failure_count).toBe(0)
+  })
+
   it('keeps the same token and device id', async () => {
     const { deviceId, token } = await register()
     await putSubscription(deviceId, token, { subscription: sub('https://fcm.googleapis.com/fcm/send/rotated') })
