@@ -24,8 +24,12 @@ export async function createSnooze(
   if (inserted.meta.changes > 0) return 'created'
 
   // Nothing was inserted: either the id was already there, or the phone is at its limit.
-  const known = await db.prepare('SELECT 1 AS found FROM snoozes WHERE id = ?').bind(s.id).first()
-  return known ? 'exists' : 'limit'
+  return (await snoozeExists(db, s.id)) ? 'exists' : 'limit'
+}
+
+/** Whether a snooze with this id exists, for any phone. */
+export async function snoozeExists(db: D1Database, id: string): Promise<boolean> {
+  return (await db.prepare('SELECT 1 AS found FROM snoozes WHERE id = ?').bind(id).first()) !== null
 }
 
 /** Deletes one of this phone's snoozes. Another phone's snooze with the same id is not touched. */
@@ -46,13 +50,21 @@ export async function dueSnoozes(
   return results
 }
 
-/** Deletes snoozes by id (the sweep's cleanup). An empty list does not touch the database. */
-export async function deleteSnoozes(db: D1Database, ids: string[]): Promise<void> {
-  if (ids.length === 0) return
+/**
+ * The statements that delete snoozes by id, `MAX_IDS_PER_STATEMENT` ids each; none for an empty
+ * list. They are not run here, so the sweep can put them in the same `db.batch` as its other writes.
+ */
+export function deleteSnoozeStatements(db: D1Database, ids: string[]): D1PreparedStatement[] {
   const statements: D1PreparedStatement[] = []
   for (let i = 0; i < ids.length; i += MAX_IDS_PER_STATEMENT) {
     const chunk = ids.slice(i, i + MAX_IDS_PER_STATEMENT)
     statements.push(db.prepare(`DELETE FROM snoozes WHERE id IN (${chunk.map(() => '?').join(', ')})`).bind(...chunk))
   }
-  await db.batch(statements)
+  return statements
+}
+
+/** Deletes snoozes by id in one batch. An empty list does not touch the database. */
+export async function deleteSnoozes(db: D1Database, ids: string[]): Promise<void> {
+  const statements = deleteSnoozeStatements(db, ids)
+  if (statements.length > 0) await db.batch(statements)
 }

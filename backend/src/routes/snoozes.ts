@@ -1,6 +1,6 @@
 import { LIMITS } from '@tabs-meds/shared'
 import { Hono } from 'hono'
-import { createSnooze, deleteSnooze } from '../db/snoozes'
+import { createSnooze, deleteSnooze, snoozeExists } from '../db/snoozes'
 import type { DeviceRow } from '../db/devices'
 import type { Env } from '../env'
 import { readJson } from '../http/body'
@@ -27,12 +27,22 @@ snoozes.post('/', async (c) => {
   if (typeof snoozeId !== 'string' || !UUID.test(snoozeId)) {
     return apiError(c, 400, 'invalid_body', 'snoozeId must be a UUID.')
   }
-  if (typeof fireAt !== 'number' || !Number.isSafeInteger(fireAt) || !isFireAtInRange(fireAt, Date.now())) {
-    return apiError(c, 400, 'invalid_body', 'fireAt must be a whole number of milliseconds from 1 minute to 24 hours from now.')
+  if (typeof fireAt !== 'number' || !Number.isSafeInteger(fireAt)) {
+    return apiError(c, 400, 'invalid_body', 'fireAt must be a whole number of milliseconds.')
   }
 
   // Ids are stored lower-case, so one snooze cannot exist twice under two spellings.
-  const result = await createSnooze(c.env.DB, { id: snoozeId.toLowerCase(), deviceId: c.var.device.id, fireAt })
+  const id = snoozeId.toLowerCase()
+
+  // A replay comes first: an outbox may resend a request after its fireAt has drifted out of the
+  // range, and an id that already exists (any phone's, as in the limit case below) is a 200 that
+  // changes nothing. Only a new id has to be in range.
+  if (!isFireAtInRange(fireAt, Date.now())) {
+    if (await snoozeExists(c.env.DB, id)) return c.body(null, 200)
+    return apiError(c, 400, 'invalid_body', 'fireAt must be from 1 minute to 24 hours from now.')
+  }
+
+  const result = await createSnooze(c.env.DB, { id, deviceId: c.var.device.id, fireAt })
   if (result === 'limit') {
     return apiError(c, 400, 'invalid_body', `At most ${LIMITS.maxPendingSnoozes} snoozes can be pending.`)
   }
