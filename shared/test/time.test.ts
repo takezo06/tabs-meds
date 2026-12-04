@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { addDays, isValidTimeZone, localToUtc, weekdayOf, zonedParts } from '../src/time'
+import { addDays, canonicalTimeZone, isValidTimeZone, localToUtc, weekdayOf, zonedParts } from '../src/time'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -18,11 +18,76 @@ describe('isValidTimeZone', () => {
     expect(isValidTimeZone(8 as unknown as string)).toBe(false)
   })
 
+  it('rejects fixed-offset IDs, which are not IANA names', () => {
+    expect(isValidTimeZone('+08:00')).toBe(false)
+    expect(isValidTimeZone('-23:59')).toBe(false)
+    expect(isValidTimeZone('+0800')).toBe(false)
+  })
+
   it('does not throw and leaves nothing cached for an invalid zone', () => {
     expect(() => isValidTimeZone('Not/AZone')).not.toThrow()
     expect(isValidTimeZone('Not/AZone')).toBe(false)
     // a cached placeholder would make this resolve instead of throw
     expect(() => zonedParts(0, 'Not/AZone')).toThrow(RangeError)
+  })
+
+  it('never touches the formatter cache, so client input cannot grow it', () => {
+    const spy = vi.spyOn(Intl, 'DateTimeFormat')
+    const tz = 'Asia/Kathmandu' // not used by any other test, so it is cold here
+    expect(isValidTimeZone(tz)).toBe(true)
+    expect(spy).toHaveBeenCalledTimes(1) // a throwaway formatter
+    zonedParts(Date.UTC(2026, 5, 1), tz)
+    // had isValidTimeZone cached its formatter, this call would have reused it
+    expect(spy).toHaveBeenCalledTimes(2)
+    zonedParts(Date.UTC(2026, 5, 2), tz)
+    expect(spy).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('canonicalTimeZone', () => {
+  it('returns the canonical spelling whatever the letter case', () => {
+    expect(canonicalTimeZone('Asia/Manila')).toBe('Asia/Manila')
+    expect(canonicalTimeZone('asia/manila')).toBe('Asia/Manila')
+    expect(canonicalTimeZone('ASIA/MANILA')).toBe('Asia/Manila')
+    // every spelling of a zone maps to one name, whatever the engine calls it
+    const reference = canonicalTimeZone('America/Argentina/Buenos_Aires')
+    expect(reference).not.toBeNull()
+    expect(canonicalTimeZone('america/argentina/buenos_aires')).toBe(reference)
+    expect(canonicalTimeZone('AMERICA/ARGENTINA/BUENOS_AIRES')).toBe(reference)
+    expect(canonicalTimeZone('aMeRiCa/ArGeNtInA/bUeNoS_aIrEs')).toBe(reference)
+  })
+
+  it('accepts aliases and names that engines canonicalise differently', () => {
+    // V8 resolves Asia/Kolkata to Asia/Calcutta while Firefox clients send Asia/Kolkata
+    expect(canonicalTimeZone('Asia/Kolkata')).not.toBeNull()
+    expect(canonicalTimeZone('Asia/Calcutta')).not.toBeNull()
+    expect(canonicalTimeZone('UTC')).not.toBeNull()
+    expect(canonicalTimeZone('EST')).not.toBeNull()
+    expect(canonicalTimeZone('Etc/GMT+5')).not.toBeNull()
+  })
+
+  it('rejects fixed-offset IDs', () => {
+    expect(canonicalTimeZone('+08:00')).toBeNull()
+    expect(canonicalTimeZone('-23:59')).toBeNull()
+    expect(canonicalTimeZone('+0800')).toBeNull()
+  })
+
+  it('rejects empty, non-string, padded and unknown input without throwing', () => {
+    expect(canonicalTimeZone('')).toBeNull()
+    expect(canonicalTimeZone(' Asia/Manila')).toBeNull()
+    expect(canonicalTimeZone('Mars/Base')).toBeNull()
+    expect(canonicalTimeZone(undefined)).toBeNull()
+    expect(canonicalTimeZone(null)).toBeNull()
+    expect(canonicalTimeZone(8)).toBeNull()
+    expect(canonicalTimeZone({ toString: () => 'Asia/Manila' })).toBeNull()
+  })
+
+  it('never stores anything in the formatter cache', () => {
+    const spy = vi.spyOn(Intl, 'DateTimeFormat')
+    const tz = 'America/St_Johns' // not used by any other test, so it is cold here
+    canonicalTimeZone(tz)
+    zonedParts(Date.UTC(2026, 5, 1), tz)
+    expect(spy).toHaveBeenCalledTimes(2)
   })
 })
 
@@ -30,11 +95,23 @@ describe('formatter cache', () => {
   it('builds one formatter per zone, however many calls are made', () => {
     const spy = vi.spyOn(Intl, 'DateTimeFormat')
     const tz = 'Pacific/Chatham' // not used by any other test, so it is cold here
-    isValidTimeZone(tz)
     zonedParts(Date.UTC(2026, 5, 1), tz)
     localToUtc('2026-06-01', '08:00', tz)
     localToUtc('2026-09-27', '02:45', tz) // spring-forward gap, takes the slow path
     zonedParts(Date.UTC(2026, 5, 2), tz)
+    expect(spy).toHaveBeenCalledTimes(1)
+  })
+
+  it('shares one formatter between letter-case variants of a zone', () => {
+    const spy = vi.spyOn(Intl, 'DateTimeFormat')
+    const instant = Date.UTC(2026, 5, 1, 12, 0)
+    // Pacific/Marquesas is not used by any other test, so it is cold here
+    const parts = zonedParts(instant, 'Pacific/Marquesas')
+    expect(zonedParts(instant, 'pacific/marquesas')).toEqual(parts)
+    expect(zonedParts(instant, 'PACIFIC/MARQUESAS')).toEqual(parts)
+    expect(localToUtc('2026-06-01', '08:00', 'pacific/MARQUESAS')).toBe(
+      localToUtc('2026-06-01', '08:00', 'Pacific/Marquesas'),
+    )
     expect(spy).toHaveBeenCalledTimes(1)
   })
 })

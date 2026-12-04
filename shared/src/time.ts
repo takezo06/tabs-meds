@@ -12,6 +12,26 @@ import type { LocalDate, LocalTime } from './rules'
 const MINUTE_MS = 60_000
 const DAY_MS = 86_400_000
 
+function createFormatter(tz: string): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone: tz,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+    second: 'numeric',
+  })
+}
+
+/**
+ * One formatter per zone, keyed by the lower-cased ID because Intl matches zone
+ * IDs without regard to case, so every spelling of a zone shares one entry and
+ * the map holds at most one entry per zone Intl knows. A formatter costs about
+ * 27 KB, which is why validation (`canonicalTimeZone`) uses throwaway formatters
+ * and never writes here: it runs on client input.
+ */
 const formatters = new Map<string, Intl.DateTimeFormat>()
 
 /**
@@ -19,19 +39,11 @@ const formatters = new Map<string, Intl.DateTimeFormat>()
  * constructor runs before the map is written, so a bad zone is never stored.
  */
 function formatterFor(tz: string): Intl.DateTimeFormat {
-  let formatter = formatters.get(tz)
+  const key = tz.toLowerCase()
+  let formatter = formatters.get(key)
   if (formatter === undefined) {
-    formatter = new Intl.DateTimeFormat('en-US', {
-      timeZone: tz,
-      hourCycle: 'h23',
-      year: 'numeric',
-      month: 'numeric',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: 'numeric',
-      second: 'numeric',
-    })
-    formatters.set(tz, formatter)
+    formatter = createFormatter(tz)
+    formatters.set(key, formatter)
   }
   return formatter
 }
@@ -82,15 +94,30 @@ function offsetAt(instantMs: number, tz: string): number {
   return wallClockMs(instantMs, tz) - Math.floor(instantMs / 1000) * 1000
 }
 
-export function isValidTimeZone(tz: string): boolean {
-  // `timeZone: undefined` means the host zone, so a missing value must not pass.
-  if (typeof tz !== 'string') return false
+/**
+ * The canonical spelling of an IANA time zone ID, or null if `tz` is not one.
+ * This is the validator for client input and the name to store: it fixes letter
+ * case (`asia/manila` -> `Asia/Manila`) and accepts aliases such as `EST` or
+ * `Asia/Kolkata`. It does not demand that the canonical name equal the input,
+ * since engines disagree on canonical names (V8 maps Asia/Kolkata to
+ * Asia/Calcutta, Firefox clients send Asia/Kolkata).
+ *
+ * Fixed-offset IDs such as `+08:00` are rejected: they are not IANA names, never
+ * follow DST and no browser sends them. Every IANA ID starts with a letter.
+ * Uses a throwaway formatter, so nothing from `tz` is retained.
+ */
+export function canonicalTimeZone(tz: unknown): string | null {
+  // `timeZone: undefined` means the host zone, so non-strings must not reach Intl.
+  if (typeof tz !== 'string' || !/^[A-Za-z]/.test(tz)) return null
   try {
-    formatterFor(tz)
-    return true
+    return createFormatter(tz).resolvedOptions().timeZone
   } catch {
-    return false
+    return null
   }
+}
+
+export function isValidTimeZone(tz: string): boolean {
+  return canonicalTimeZone(tz) !== null
 }
 
 /** Date, time and weekday (0 = Sunday) of `instantMs` on the wall clock of `tz`. */
