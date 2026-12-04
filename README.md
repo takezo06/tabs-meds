@@ -2,16 +2,23 @@
 
 Took it? Tabs knows. A calm, free, open-source medication reminder (PWA, mobile first).
 
-- Brand and voice: [docs/BRAND.md](docs/BRAND.md)
-- Build spec and decisions: [docs/SPEC.md](docs/SPEC.md)
+## Layout
+
+| Folder | What's inside |
+|---|---|
+| [`frontend/`](frontend/) | The app people use (PWA) |
+| [`backend/`](backend/) | Cloudflare Worker for push reminders and, later, encrypted sync (M2) |
+| [`docs/`](docs/) | [BRAND.md](docs/BRAND.md) (brand and voice), [SPEC.md](docs/SPEC.md) (build decisions) |
 
 ## Develop
 
+Run from the repo root:
+
 ```sh
 npm install
-npm run dev        # local dev server
-npm test           # unit tests (Vitest)
-npm run test:e2e   # phone-sized browser tests + accessibility checks (Playwright + axe)
+npm run dev        # app dev server
+npm test           # unit tests
+npm run test:e2e   # phone-sized browser tests + accessibility checks
 npm run build      # production build with service worker
 ```
 
