@@ -14,6 +14,8 @@ body {
   line-height: 1.45;
 }
 button { font: inherit; }
+/* Controls answer a tap at once, and a quick second tap never zooms the page. Pinch zoom still works. */
+a, button, input, select, textarea, label { touch-action: manipulation; }
 :focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
 
 .app { min-height: 100dvh; display: flex; flex-direction: column; }
@@ -24,20 +26,31 @@ button { font: inherit; }
   margin: 0 auto;
   padding: var(--space-5) var(--space-4) calc(6rem + env(safe-area-inset-bottom));
 }
-.app h1 { font-size: var(--text-2xl); font-weight: 800; margin: 0 0 var(--space-3); }
+.app h1 { font-size: var(--text-2xl); font-weight: 800; margin: 0 0 var(--space-3); text-wrap: pretty; }
 
 .tabbar {
   position: fixed; inset: auto 0 0 0;
-  display: grid; grid-template-columns: repeat(4, 1fr);
+  /* Four equal tabs. With large text they wrap onto two rows rather than crowd or run off the screen. */
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(5em, 1fr));
   background: var(--color-surface);
   border-top: 1px solid var(--color-border);
-  padding-bottom: env(safe-area-inset-bottom);
+  /* index.html sets viewport-fit=cover: keep the tabs clear of a notch or rounded corner. */
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  font-size: var(--text-sm);
 }
-.tabbar button {
+.tabbar a {
   min-height: calc(var(--target-min) + 16px);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  background: none; border: 0; color: var(--color-text-muted);
-  font-size: var(--text-sm); font-weight: 700; cursor: pointer;
+  padding: var(--space-1);
+  color: var(--color-text-muted); text-decoration: none;
+  font-weight: 700;
 }
-.tabbar button[aria-current='page'] { color: var(--color-primary); }
+/* The ring sits inside the tab, so the screen's edge never cuts it off. */
+.tabbar a:focus-visible { outline-offset: -3px; }
+.tabbar a[aria-current='page'] { color: var(--color-primary); }
 .tabbar svg { width: 26px; height: 26px; }
+@media (hover: hover) {
+  .tabbar a:not([aria-current='page']):hover { color: var(--color-text); }
+}
+/* Whatever takes focus scrolls clear of the fixed tab bar, by the same room main leaves at its bottom. */
+html:has(.tabbar) { scroll-padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }

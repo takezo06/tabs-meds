@@ -1,0 +1,152 @@
+/* oxlint-disable react/only-export-components -- the router contract keeps Link beside the functions it uses; editing this file reloads the page in development, which suits its module state */
+import { useMemo, useSyncExternalStore, type JSX, type MouseEvent, type ReactNode } from 'react'
+
+// A small hand-written router on the History API (spec "Routing": no router library).
+
+export type Route =
+  | { name: 'today' }
+  | { name: 'meds' }
+  | { name: 'medNew' }
+  | { name: 'medEdit'; id: string }
+  | { name: 'history' }
+  | { name: 'report' }
+  | { name: 'settings' }
+  | { name: 'missed' }
+  | { name: 'reminders' }
+  | { name: 'kit' } // the UI kit page, in development and e2e builds only
+
+const TODAY: Route = { name: 'today' }
+
+/** The UI kit page exists in development and in the e2e build, never in production. */
+function kitEnabled(): boolean {
+  return import.meta.env.DEV || import.meta.env.MODE === 'e2e'
+}
+
+function decodeSegment(segment: string): string | null {
+  try {
+    return decodeURIComponent(segment)
+  } catch {
+    return null
+  }
+}
+
+/** The route at a path. The root and unknown paths are Today; a query string or hash is ignored. */
+export function parsePath(pathname: string): Route {
+  const [first, second, ...more] = pathname
+    .split(/[?#]/, 1)[0]
+    .split('/')
+    .filter((segment) => segment !== '')
+  if (more.length > 0) return TODAY
+  if (second === undefined) {
+    switch (first) {
+      case 'meds':
+        return { name: 'meds' }
+      case 'history':
+        return { name: 'history' }
+      case 'settings':
+        return { name: 'settings' }
+      case 'missed':
+        return { name: 'missed' }
+      case 'reminders':
+        return { name: 'reminders' }
+      case '__kit':
+        return kitEnabled() ? { name: 'kit' } : TODAY
+      default:
+        return TODAY // '/', '/today' and anything unknown
+    }
+  }
+  if (first === 'meds') {
+    if (second === 'new') return { name: 'medNew' }
+    const id = decodeSegment(second)
+    return id === null ? TODAY : { name: 'medEdit', id }
+  }
+  if (first === 'history' && second === 'report') return { name: 'report' }
+  return TODAY
+}
+
+/** The path of a route. Med ids are UUIDs, so an edit path never reads as /meds/new. */
+export function pathOf(route: Route): string {
+  switch (route.name) {
+    case 'today':
+      return '/today'
+    case 'meds':
+      return '/meds'
+    case 'medNew':
+      return '/meds/new'
+    case 'medEdit':
+      return `/meds/${encodeURIComponent(route.id)}`
+    case 'history':
+      return '/history'
+    case 'report':
+      return '/history/report'
+    case 'settings':
+      return '/settings'
+    case 'missed':
+      return '/missed'
+    case 'reminders':
+      return '/reminders'
+    case 'kit':
+      return '/__kit'
+  }
+}
+
+/** Components showing the current route; told after every navigate(). The browser's back and forward fire popstate. */
+const listeners = new Set<() => void>()
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener)
+  window.addEventListener('popstate', listener)
+  return () => {
+    listeners.delete(listener)
+    window.removeEventListener('popstate', listener)
+  }
+}
+
+/** Path and query string: a change in either re-renders, so a screen such as Report can read `location.search`. */
+function currentUrl(): string {
+  return location.pathname + location.search
+}
+
+/** The current route. Re-renders after navigate() and on the browser's back and forward. */
+export function useRoute(): Route {
+  const url = useSyncExternalStore(subscribe, currentUrl)
+  return useMemo(() => parsePath(url), [url])
+}
+
+/**
+ * Goes to a route, adding a history entry unless `replace`. `search` is appended
+ * to the path as given, with its "?" (e.g. '?range=30').
+ */
+export function navigate(route: Route, opts: { replace?: boolean; search?: string } = {}): void {
+  const url = pathOf(route) + (opts.search ?? '')
+  if (opts.replace) history.replaceState(null, '', url)
+  else history.pushState(null, '', url)
+  for (const listener of listeners) listener()
+}
+
+/**
+ * A real link (it opens in a new tab, shows its address, works without the router)
+ * that handles a plain click inside the app. The link to the current page gets
+ * aria-current="page".
+ */
+export function Link({ to, children, className }: { to: Route; children: ReactNode; className?: string }): JSX.Element {
+  const href = pathOf(to)
+  const isCurrent = pathOf(useRoute()) === href
+
+  function onClick(event: MouseEvent<HTMLAnchorElement>) {
+    // Anything but a plain primary click (new tab, new window, download, ...) is the browser's.
+    if (event.defaultPrevented || event.button !== 0) return
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    const target = event.currentTarget.target
+    if (target !== '' && target !== '_self') return
+    event.preventDefault()
+    // Like a plain link, going to the page you are on adds no history entry.
+    navigate(to, { replace: isCurrent })
+  }
+
+  return (
+    <a href={href} className={className} aria-current={isCurrent ? 'page' : undefined} onClick={onClick}>
+      {children}
+    </a>
+  )
+}

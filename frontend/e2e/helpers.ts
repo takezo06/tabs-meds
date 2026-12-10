@@ -1,0 +1,196 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, type Page } from '@playwright/test'
+import type { DoseLog, Med, Settings, Snooze } from '../src/domain/types'
+
+// Shared e2e helpers: start a screen from known data, and check the UI Definition
+// of Done, step 3 (docs/PLAN-frontend.md, Global Constraints) on whatever is on screen.
+
+const DB_NAME = 'tabs-meds'
+/** Dexie stores its version times ten: db.version(2) is IndexedDB version 20. */
+const DB_VERSION = 20
+
+/**
+ * Writes rows straight into the app's database, then reloads so the app shows them.
+ * The page must be on an app URL: the app opens its database at startup, and this
+ * waits until it exists at the current version before writing, all in one transaction.
+ */
+export async function seed(
+  page: Page,
+  data: { meds?: Med[]; doseLogs?: DoseLog[]; snoozes?: Snooze[]; settings?: Partial<Settings> },
+): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          async ({ name, version }) =>
+            (await indexedDB.databases()).some((db) => db.name === name && db.version === version),
+          { name: DB_NAME, version: DB_VERSION },
+        ),
+      { message: `the app's database "${DB_NAME}" at Dexie version 2` },
+    )
+    .toBe(true)
+
+  await page.evaluate(
+    async ({ name, data }) => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open(name)
+        request.onsuccess = () => resolve(request.result)
+        request.onerror = () => reject(request.error)
+      })
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const tx = db.transaction(['meds', 'doseLogs', 'snoozes', 'settings'], 'readwrite')
+          tx.oncomplete = () => resolve()
+          tx.onabort = () => reject(tx.error)
+          try {
+            for (const med of data.meds ?? []) tx.objectStore('meds').put(med)
+            for (const log of data.doseLogs ?? []) tx.objectStore('doseLogs').put(log)
+            for (const snooze of data.snoozes ?? []) tx.objectStore('snoozes').put(snooze)
+            for (const [key, value] of Object.entries(data.settings ?? {})) tx.objectStore('settings').put({ key, value })
+          } catch (error) {
+            tx.abort() // e.g. a row without an id: write nothing rather than part of the data
+            reject(error)
+          }
+        })
+      } finally {
+        db.close()
+      }
+    },
+    { name: DB_NAME, data },
+  )
+  await page.reload()
+}
+
+/** axe (wcag2a, wcag2aa) finds nothing in the light theme, then the dark one. Ends in light. */
+export async function expectA11yBothThemes(page: Page): Promise<void> {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()
+    const found = violations.map(
+      (violation) => `${violation.id}: ${violation.help} at ${violation.nodes.map((node) => node.target.join(' ')).join(' | ')}`,
+    )
+    expect(found, `axe violations in the ${colorScheme} theme`).toEqual([])
+  }
+  await page.emulateMedia({ colorScheme: 'light' })
+}
+
+/**
+ * Every visible interactive element is at least 48 x 48 px. A visually hidden input
+ * (React Aria's radios, checkboxes and switches) is measured by its label, which is
+ * what a finger presses. Lists every failure at once.
+ */
+export async function expectTargets48(page: Page): Promise<void> {
+  const tooSmall = await page.evaluate(() => {
+    const roles = ['button', 'link', 'radio', 'checkbox', 'switch', 'tab', 'menuitem', 'option', 'spinbutton', 'slider']
+    const selector = [
+      'a[href]',
+      'button',
+      'input:not([type="hidden"])',
+      'select',
+      'textarea',
+      ...roles.map((role) => `[role="${role}"]`),
+    ].join(', ')
+    const MIN = 48 - 0.5
+
+    const nameOf = (element: HTMLElement) => {
+      const labelledBy = (element.getAttribute('aria-labelledby') ?? '')
+        .split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent ?? '')
+        .join(' ')
+      const labels = element instanceof HTMLInputElement ? [...(element.labels ?? [])].map((l) => l.textContent).join(' ') : ''
+      const name =
+        element.getAttribute('aria-label') || labelledBy.trim() || labels || element.textContent || element.title || ''
+      return name.replace(/\s+/g, ' ').trim()
+    }
+
+    const failures: string[] = []
+    for (const element of document.querySelectorAll<HTMLElement>(selector)) {
+      if (element.closest('[aria-hidden="true"], [inert]')) continue
+      if (element.getClientRects().length === 0 || !element.checkVisibility({ visibilityProperty: true })) continue
+      let box = element.getBoundingClientRect()
+      if (element instanceof HTMLInputElement && (box.width <= 2 || box.height <= 2)) {
+        const label = element.closest('label') ?? element.labels?.[0]
+        if (label) box = label.getBoundingClientRect()
+      }
+      if (box.width < MIN || box.height < MIN) {
+        const role = element.getAttribute('role')
+        failures.push(
+          `<${element.tagName.toLowerCase()}${role ? ` role="${role}"` : ''}> "${nameOf(element)}" is ` +
+            `${Math.round(box.width * 10) / 10} x ${Math.round(box.height * 10) / 10} px`,
+        )
+      }
+    }
+    return failures
+  })
+  expect(tooSmall, 'interactive elements smaller than 48 x 48 px').toEqual([])
+}
+
+/**
+ * With text at 200%, the page doesn't scroll sideways and no text is clipped: no box
+ * with overflow hidden or clip, or an ellipsis, cuts its content, and no text runs past
+ * the window's edge (a fixed bar such as the tabs or a toast can do that without making
+ * the page scroll). Visually hidden helpers (1 px boxes) and sideways scrollers are skipped.
+ */
+export async function expectNoOverflowAt200(page: Page): Promise<void> {
+  const style = await page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+  try {
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
+    const problems = await page.evaluate(() => {
+      const found: string[] = []
+      const root = document.documentElement
+      const snippet = (text: string | null) => (text ?? '').replace(/\s+/g, ' ').trim().slice(0, 60)
+      const clipping = (css: CSSStyleDeclaration) =>
+        [css.overflowX, css.overflowY].some((overflow) => overflow === 'hidden' || overflow === 'clip')
+      const visuallyHidden = (element: HTMLElement) =>
+        clipping(getComputedStyle(element)) && (element.clientWidth <= 1 || element.clientHeight <= 1)
+
+      if (root.scrollWidth > root.clientWidth) {
+        found.push(`the page scrolls sideways: ${root.scrollWidth} px wide in a ${root.clientWidth} px window`)
+      }
+
+      for (const element of document.querySelectorAll('body, body *')) {
+        if (!(element instanceof HTMLElement)) continue // SVG icons hold no text
+        const css = getComputedStyle(element)
+        if (!(clipping(css) || css.textOverflow === 'ellipsis')) continue
+        if (element.clientWidth <= 1 || element.clientHeight <= 1) continue
+        const overX = element.scrollWidth - element.clientWidth
+        const overY = element.scrollHeight - element.clientHeight
+        if (overX > 1 || overY > 1) {
+          found.push(
+            `<${element.tagName.toLowerCase()}> "${snippet(element.textContent)}" clips ` +
+              `${Math.max(overX, 0)} x ${Math.max(overY, 0)} px`,
+          )
+        }
+      }
+
+      const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+      const range = document.createRange()
+      for (let node = texts.nextNode(); node !== null; node = texts.nextNode()) {
+        const parent = node.parentElement
+        if (!snippet(node.textContent) || !parent?.checkVisibility({ visibilityProperty: true })) continue
+        let skip = false
+        for (let element: HTMLElement | null = parent; element && element !== document.body; element = element.parentElement) {
+          const overflowX = getComputedStyle(element).overflowX
+          if (overflowX === 'auto' || overflowX === 'scroll' || visuallyHidden(element)) skip = true
+        }
+        if (skip) continue
+        range.selectNodeContents(node)
+        const outside = [...range.getClientRects()].some((r) => r.width > 0 && (r.left < -1 || r.right > root.clientWidth + 1))
+        if (outside) found.push(`"${snippet(node.textContent)}" runs past the edge of the window`)
+      }
+      return found
+    })
+    expect(problems, 'layout problems with text at 200%').toEqual([])
+  } finally {
+    await style.evaluate((node) => {
+      node.parentNode?.removeChild(node)
+    })
+  }
+}
+
+/** UI Definition of Done, step 3, for the screen as it is now. */
+export async function expectScreenDoD(page: Page): Promise<void> {
+  await expectA11yBothThemes(page)
+  await expectTargets48(page)
+  await expectNoOverflowAt200(page)
+}

@@ -25,9 +25,9 @@ A medication reminder whose core promise is **certainty**: every screen answers 
 
 | | Scope | Status |
 |---|---|---|
-| **M1** Core loop, local only | Add a med in 3 steps; Today, Meds, History (with export), Settings; Taken / Skip / Snooze with Undo; missed-dose handling; offline; installable PWA; brand applied; in-app reminders while open. | App shell scaffolded; **frontend paused** |
-| **M2a** Push backend | Cloudflare Worker + Cron + D1 sending content-free pings (section 6). | **In progress: see PLAN.md** |
-| **M2b** Push client | Service worker that turns pings into notifications, outbox, subscription flow. | After the frontend resumes |
+| **M1** Core loop, local only | Add a med in 3 steps; Today, Meds, History (with export), Settings; Taken / Skip / Snooze with Undo; missed-dose handling; offline; installable PWA; brand applied; in-app reminders while open. | **In progress: see PLAN-frontend.md** |
+| **M2a** Push backend | Cloudflare Worker + Cron + D1 sending content-free pings (section 6). | **Done** |
+| **M2b** Push client | Service worker that turns pings into notifications, outbox, subscription flow. | **In progress: see PLAN-frontend.md** |
 | **M2c** Android native | Capacitor build with true offline local alarms. How it's distributed (APK, F-Droid, Play Store) is decided at launch. | Later |
 | **M3** Account and sync | Optional E2EE backup and multi-device sync. | **Separate session** |
 
@@ -40,12 +40,12 @@ A medication reminder whose core promise is **certainty**: every screen answers 
 | Local data | IndexedDB via Dexie; the device is the source of truth |
 | Backend | Cloudflare **Workers Free plan** only: Workers (API, router: Hono), Cron Triggers (every minute), D1. Pages hosts the frontend. No Vercel, Railway or Supabase. |
 | Hosting addresses | Free subdomains: `tabs-meds.pages.dev` (app) and `tabs-meds-api.<account>.workers.dev` (API). A custom domain is a launch decision. |
-| CI | GitHub Actions (free for public repos): lint, typecheck, all unit tests, build, Worker bundle check and Playwright e2e on pushes to `main` and `a2a-autonomous` and on pull requests. No secrets and no deploy in CI. |
-| Shared | `shared/`: pure TypeScript schedule logic and API types, used by both the backend and (later) the frontend |
+| CI | GitHub Actions (free for public repos): lint, typecheck, all unit tests, build, Worker bundle check and Playwright e2e on pushes to `main`, `a2a-autonomous` and `m1-frontend` and on pull requests. No secrets and no deploy in CI. |
+| Shared | `shared/`: pure TypeScript schedule logic and API types, used by both the backend and the frontend |
 | Tests | Vitest everywhere; `@cloudflare/vitest-pool-workers` for the Worker and D1; Playwright + axe for the frontend; Claude in Chrome for hands-on checks once the owner's sign-in works |
 | Dev setup | Claude Code sandbox on; parallel agents in git worktrees (PLAN.md) |
 
-## 4. App behavior (frontend: paused, recorded here so nothing is lost)
+## 4. App behavior
 
 **Navigation:** four labeled bottom tabs, icon + word: **Today · Meds · History · Settings**. Donations appear only in Settings / About.
 
@@ -202,7 +202,7 @@ CREATE INDEX snoozes_fire ON snoozes(fire_at);
 
 ## 7. Builder's calls (made by Claude, open to change)
 
-- `shared/` holds only server-facing pieces in M2a (`TimeRule`, `nextFireAfter`, `validateRules`, API types). The med-to-rules converter and moving the frontend's domain types come in M2b, when the frontend resumes.
+- `shared/` holds only server-facing pieces in M2a (`TimeRule`, `nextFireAfter`, `validateRules`, API types). The med-to-rules converter and moving the frontend's domain types come with the frontend work (PLAN-frontend.md).
 - Snoozes are cancelled by the client (DELETE); `PUT rules` leaves them alone.
 - Hono as the router; integer `everyHours`; interval slots reset daily; daylight saving rules as in 6.2; the limits in 6.3 and 6.7; the 180-day purge; a failure threshold of 10; `PUSH_BATCH_SIZE` 40 (one setting in `wrangler.toml`); `sub` uses the site URL instead of an email.
 

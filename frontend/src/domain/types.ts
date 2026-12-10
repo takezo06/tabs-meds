@@ -1,47 +1,80 @@
+import type { MedSchedule } from '@tabs-meds/shared'
+
+export type { LocalDate, LocalTime, Schedule, MedSchedule } from '@tabs-meds/shared'
+
 export const UNITS = ['tablet', 'capsule', 'ml', 'drop', 'puff', 'injection', 'sachet', 'patch'] as const
-export type Unit = (typeof UNITS)[number]
-
 export const SHAPES = ['round', 'oval', 'capsule', 'liquid', 'injection', 'inhaler', 'other'] as const
+export const COLORS = ['white', 'yellow', 'orange', 'pink', 'red', 'blue', 'green', 'brown'] as const
+export type Unit = (typeof UNITS)[number]
 export type Shape = (typeof SHAPES)[number]
+export type MedColor = (typeof COLORS)[number]
 
-/** Wall-clock time in the device's local time zone, "HH:MM" (24h). */
-export type LocalTime = string
-
-export type Schedule =
-  | { kind: 'daily'; times: LocalTime[] }
-  | { kind: 'weekdays'; days: number[]; times: LocalTime[] } // 0 = Sunday
-  | { kind: 'interval'; everyHours: number; startTime: LocalTime } // fixed slots from startTime
-  | { kind: 'asNeeded' }
+/** A stretch of time during which one schedule applied. Slots count only when from <= slotAt < (to ?? ∞). */
+export interface SchedulePeriod extends MedSchedule {
+  from: number
+  to?: number
+}
 
 export interface Med {
   id: string
   name: string
-  amount: number // halves allowed, e.g. 0.5
+  amount: number // halves allowed
   unit: Unit
-  schedule: Schedule
-  /** Optional course: local dates "YYYY-MM-DD", inclusive. */
-  startDate: string
-  endDate?: string
-  look?: { shape: Shape; color: string }
-  note?: string // e.g. "after breakfast"
+  note?: string // "after breakfast"
+  look?: { shape: Shape; color: MedColor }
+  periods: SchedulePeriod[] // last one is current; never empty
   status: 'active' | 'finished'
+  createdAt: number
 }
-
-export type DoseStatus = 'later' | 'due' | 'missed' | 'taken' | 'skipped'
 
 export interface DoseLog {
   id: string
   medId: string
-  /** ISO timestamp of the scheduled slot. */
-  slotAt: string
+  slotAt: number // scheduled instant; for as-needed, equals `at`
   action: 'taken' | 'skipped'
-  /** ISO timestamp of when it was actually taken. */
-  takenAt?: string
+  at: number // when it was taken / logged
 }
 
-export interface OutboxItem {
-  id?: number
-  type: 'schedule.upsert' | 'schedule.delete' | 'snooze' | 'timezone' | 'sync.blob'
-  payload: unknown
-  createdAt: string
+export interface Snooze {
+  id: string // also the server snoozeId
+  medId: string
+  slotAt: number
+  fireAt: number
 }
+
+export type DoseStatus = 'later' | 'due' | 'missed' | 'taken' | 'skipped'
+
+export interface Dose {
+  med: Med
+  slotAt: number
+  status: DoseStatus
+  log?: DoseLog
+  snoozedUntil?: number
+}
+
+export interface Settings {
+  theme: 'system' | 'light' | 'dark'
+  timeFormat: 'device' | '12h' | '24h'
+  missedReviewedUntil: number // unix ms; missed doses at or before this are not shown on the missed screen
+  remindersHiddenUntil: number // "Reminders are off" line dismissed until
+  device: { deviceId: string; token: string; vapidKey: string } | null // phase 2
+  rulesRevision: number // phase 2
+  lastTimeZone: string | null // phase 2
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  theme: 'system',
+  timeFormat: 'device',
+  missedReviewedUntil: 0,
+  remindersHiddenUntil: 0,
+  device: null,
+  rulesRevision: 0,
+  lastTimeZone: null,
+}
+
+// phase 2
+export type OutboxItem =
+  | { id?: number; kind: 'putRules'; createdAt: number; attempts: number; nextAttemptAt: number }
+  | { id?: number; kind: 'createSnooze'; snoozeId: string; fireAt: number; createdAt: number; attempts: number; nextAttemptAt: number }
+  | { id?: number; kind: 'deleteSnooze'; snoozeId: string; createdAt: number; attempts: number; nextAttemptAt: number }
+  | { id?: number; kind: 'putSubscription'; createdAt: number; attempts: number; nextAttemptAt: number }

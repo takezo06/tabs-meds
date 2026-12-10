@@ -1,15 +1,28 @@
-// One interface, three implementations (docs/DESIGN.md "Offline and reminders"):
-// InAppNotifier (M1), WebPushNotifier (M2), NativeNotifier via Capacitor (M2, Android).
-export interface Reminder {
-  medId: string
-  slotAt: string // ISO
-}
+import type { Snooze } from '../domain/types'
+
+// The channel for reminders while the app is closed (DESIGN.md §4 "Reminders on the device").
+// Phase 1 has none: Today's in-app banner reminds while the app is open. Phase 2 adds web push.
+
+export type ReminderState = 'on' | 'off' | 'denied' | 'needsInstall' | 'unsupported'
 
 export interface Notifier {
-  /** Whether reminders can be shown at all on this device (permission, install state). */
-  isAvailable(): Promise<boolean>
-  requestPermission(): Promise<'granted' | 'denied' | 'default'>
-  /** Replace all future reminders with this set. */
-  schedule(reminders: Reminder[]): Promise<void>
-  snooze(reminder: Reminder, minutes: number): Promise<void>
+  state(): Promise<ReminderState>
+  enable(): Promise<ReminderState> // must be called from a user gesture
+  syncSchedule(): Promise<void> // after any med or schedule change
+  snooze(s: Snooze): Promise<void>
+  cancelSnooze(id: string): Promise<void>
+}
+
+/** Phase 1: closed-app reminders are unsupported, and every change is a no-op. */
+export const inAppNotifier: Notifier = {
+  state: async () => 'unsupported',
+  enable: async () => 'unsupported',
+  syncSchedule: async () => {},
+  snooze: async () => {},
+  cancelSnooze: async () => {},
+}
+
+/** The active implementation. Phase 2 returns the web push one where the browser supports it. */
+export function useNotifier(): Notifier {
+  return inAppNotifier
 }
