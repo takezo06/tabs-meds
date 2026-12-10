@@ -9,7 +9,6 @@ export const copy = {
   // owner: Track B
   common: {
     undo: 'Undo',
-    kitTitle: 'UI kit',
   },
 
   // owner: lead
@@ -37,9 +36,9 @@ export const copy = {
   today: {
     title: 'Today',
     progress: (taken: number, total: number) => `${taken} of ${total} taken`,
-    next: (time: string) => `Next · ${time}`, // no line starts with the dot
+    next: (time: string) => `Next\u00a0· ${time}`, // no line starts with the dot
     take: 'Take',
-    snooze: 'Snooze 10 min', // "10 min" stays on one line
+    snooze: 'Snooze 10\u00a0min', // "10 min" stays on one line
     allDoses: 'All doses today',
     asNeeded: 'As needed',
     logDose: 'Log a dose',

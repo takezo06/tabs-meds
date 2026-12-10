@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { DoseLog, Med, Snooze } from '../src/domain/types'
-import { expectScreenDoD, seed } from './helpers'
+import { expectA11yBothThemes, expectScreenDoD, inBothThemes, seed } from './helpers'
 
 /** Everything in the app's database, read with raw IndexedDB. */
 function readDatabase(page: Page) {
@@ -56,63 +56,91 @@ function contrast(a: string, b: string): number {
   return (light + 0.05) / (dark + 0.05)
 }
 
-/** Each tab as drawn: its box, its label color, and the pill behind its icon. */
+/** Each tab as drawn: its box and row, its label, and the pill and icon above the label. */
 function readTabs(page: Page) {
   return page.locator('nav.tabbar a').evaluateAll((links) =>
     links.map((link) => {
       const box = link.getBoundingClientRect()
       const pill = link.querySelector('.tabbar-icon')
       const pillBox = pill?.getBoundingClientRect()
+      const icon = link.querySelector('svg')!
+      const iconBox = icon.getBoundingClientRect()
+      const label = document.createRange()
+      label.selectNodeContents([...link.childNodes].find((node) => node.nodeType === Node.TEXT_NODE)!)
+      const labelBox = label.getBoundingClientRect()
       return {
         name: link.textContent,
         current: link.getAttribute('aria-current') === 'page',
+        top: Math.round(box.top),
         width: box.width,
         height: box.height,
+        labelFits: labelBox.left >= box.left - 0.5 && labelBox.right <= box.right + 0.5,
         label: getComputedStyle(link).color,
         bar: getComputedStyle(link.closest('nav')!).backgroundColor,
         pill: pill && pillBox ? { background: getComputedStyle(pill).backgroundColor, width: pillBox.width, height: pillBox.height } : null,
-        icon: getComputedStyle(link.querySelector('svg')!).color,
-        rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
+        icon: { color: getComputedStyle(icon).color, width: iconBox.width, height: iconBox.height },
       }
     }),
   )
 }
 
+/** How many tabs sit in each row, top to bottom. */
+function rowSizes(tabs: { top: number }[]): number[] {
+  const rows = new Map<number, number>()
+  for (const tab of tabs) rows.set(tab.top, (rows.get(tab.top) ?? 0) + 1)
+  return [...rows.keys()].sort((a, b) => a - b).map((top) => rows.get(top)!)
+}
+
 const isTransparent = (color: string) => color === 'transparent' || /^rgba\(.*,\s*0\)$/.test(color)
 
-test('the current tab has a solid pill behind its icon, in both themes and at 100%, 150% and 200% text', async ({ page }) => {
+test('the current tab has a pill; only the labels grow with the text, in 4 columns or 2, in both themes', async ({ page }) => {
   await page.goto('/')
 
-  for (const colorScheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme })
-    for (const size of ['100%', '150%', '200%']) {
+  await inBothThemes(page, async (colorScheme) => {
+    for (const size of ['100%', '125%', '150%', '175%', '200%']) {
       await setTextSize(page, size)
       const tabs = await readTabs(page)
       const at = `${colorScheme}, ${size}`
 
       expect(tabs.map((tab) => tab.current), at).toEqual([true, false, false, false])
+      // One row of 4 while the labels fit, else 2 rows of 2; never 3 + 1.
+      const rows = rowSizes(tabs)
+      if (size === '100%') expect(rows, `rows (${at})`).toEqual([4])
+      else if (size === '200%') expect(rows, `rows (${at})`).toEqual([2, 2])
+      else expect([[4], [2, 2]], `rows (${at}): ${rows.join(' + ')}`).toContainEqual(rows)
       for (const tab of tabs) {
         expect(tab.width, `${tab.name} width (${at})`).toBeGreaterThanOrEqual(48)
         expect(tab.height, `${tab.name} height (${at})`).toBeGreaterThanOrEqual(48)
+        expect(tab.labelFits, `${tab.name} label fits its tab (${at})`).toBe(true)
+        // Icon and pill keep their size, like a phone's own navigation bar; only the labels grow.
+        expect(tab.icon.width, `${tab.name} icon width (${at})`).toBeCloseTo(24, 0)
+        expect(tab.icon.height, `${tab.name} icon height (${at})`).toBeCloseTo(24, 0)
         expect(tab.pill, `${tab.name} icon sits in a pill box (${at})`).not.toBeNull()
-        // The pill is sized in rem (about 4 x 2), so it grows with the text and still fits its tab.
-        expect(tab.pill!.width, `${tab.name} pill width (${at})`).toBeCloseTo(4 * tab.rem, 0)
-        expect(tab.pill!.height, `${tab.name} pill height (${at})`).toBeCloseTo(2 * tab.rem, 0)
-        expect(tab.pill!.width, `${tab.name} pill fits (${at})`).toBeLessThanOrEqual(tab.width)
+        expect(tab.pill!.width, `${tab.name} pill width (${at})`).toBeCloseTo(64, 0)
+        expect(tab.pill!.height, `${tab.name} pill height (${at})`).toBeCloseTo(32, 0)
       }
       const [current, ...others] = tabs
       // The cue that isn't color alone: only the current tab's pill is filled, in the
       // primary color its label uses, and stands out from the bar and from its icon.
       expect(current.pill!.background, at).toBe(current.label)
       expect(contrast(current.pill!.background, current.bar), `pill vs bar (${at})`).toBeGreaterThanOrEqual(3)
-      expect(contrast(current.icon, current.pill!.background), `icon vs pill (${at})`).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(current.icon.color, current.pill!.background), `icon vs pill (${at})`).toBeGreaterThanOrEqual(4.5)
       for (const tab of others) expect(isTransparent(tab.pill!.background), `${tab.name} has no pill (${at})`).toBe(true)
     }
-  }
+  })
 
   await setTextSize(page, '100%')
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Meds' }).click()
   expect((await readTabs(page)).map((tab) => !isTransparent(tab.pill!.background))).toEqual([false, true, false, false])
+})
+
+test('the e2e build serves the UI kit page at /__kit, without the tab bar', async ({ page }) => {
+  await page.goto('/__kit')
+
+  const title = page.getByRole('heading', { level: 1 })
+  await expect(title).toBeVisible()
+  await expect(title).not.toHaveText('Today') // production builds show Today here instead
+  await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(0)
 })
 
 test('main and focus scrolling clear the measured tab bar at any text size', async ({ page }) => {
@@ -170,6 +198,39 @@ test('tab links switch screens in place, focus the new heading, and both screens
   await page.goBack()
   await expect(page).toHaveURL('/')
   await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeFocused()
+})
+
+/** A page whose theme a script sets, as the saved Theme setting will, a moment after the system theme changes. */
+const LATE_THEME_PAGE = `<!doctype html>
+<html lang="en">
+  <head>
+    <title>Late theme</title>
+    <style>
+      body { background: #ffffff; color: #1f1f1f; }
+      html[data-theme='dark'] body { background: #121212; color: #ededed; }
+    </style>
+  </head>
+  <body>
+    <main><h1>Late theme</h1><p>This page turns dark a moment after the system does.</p></main>
+    <script>
+      const dark = matchMedia('(prefers-color-scheme: dark)')
+      dark.addEventListener('change', () => {
+        setTimeout(() => (document.documentElement.dataset.theme = dark.matches ? 'dark' : 'light'), 200)
+      })
+    </script>
+  </body>
+</html>`
+
+test('the both-themes check waits for a dark theme that a script applies late', async ({ page }) => {
+  await page.setContent(LATE_THEME_PAGE)
+
+  await expectA11yBothThemes(page)
+})
+
+test('the both-themes check still fails when the dark theme never applies', async ({ page }) => {
+  await page.setContent('<!doctype html><html lang="en"><title>Light only</title><main><h1>Light only</h1></main></html>')
+
+  await expect(expectA11yBothThemes(page)).rejects.toThrow(/the dark theme never applied/)
 })
 
 test('seed writes rows straight into the app database', async ({ page }) => {

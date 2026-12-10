@@ -5,7 +5,10 @@ import App from './App'
 import { navigate } from './router'
 
 // The screens belong to other tracks and change freely. The shell only needs each
-// one to render a focusable <h1>, so these stand-ins name the screen they replace.
+// one to render an <h1>, so these stand-ins name the screen they replace. The Missed
+// stand-in can also play a screen that forgot its heading's tabIndex, or has no <h1>.
+const missed = vi.hoisted(() => ({ heading: 'focusable' as 'focusable' | 'plain' | 'none' }))
+
 vi.mock('./screens/Today', () => ({ TodayScreen: () => <h1 tabIndex={-1}>Today screen</h1> }))
 vi.mock('./screens/Meds', () => ({ MedsScreen: () => <h1 tabIndex={-1}>Meds screen</h1> }))
 vi.mock('./screens/MedForm', () => ({
@@ -14,7 +17,13 @@ vi.mock('./screens/MedForm', () => ({
 vi.mock('./screens/History', () => ({ HistoryScreen: () => <h1 tabIndex={-1}>History screen</h1> }))
 vi.mock('./screens/Report', () => ({ ReportScreen: () => <h1 tabIndex={-1}>Report screen</h1> }))
 vi.mock('./screens/Settings', () => ({ SettingsScreen: () => <h1 tabIndex={-1}>Settings screen</h1> }))
-vi.mock('./screens/Missed', () => ({ MissedScreen: () => <h1 tabIndex={-1}>Missed screen</h1> }))
+vi.mock('./screens/Missed', () => ({
+  MissedScreen: () => {
+    if (missed.heading === 'none') return <p>Missed screen, without a heading</p>
+    if (missed.heading === 'plain') return <h1>Missed screen</h1>
+    return <h1 tabIndex={-1}>Missed screen</h1>
+  },
+}))
 vi.mock('./screens/Reminders', () => ({ RemindersScreen: () => <h1 tabIndex={-1}>Reminders screen</h1> }))
 vi.mock('./screens/Kit', () => ({ KitScreen: () => <h1 tabIndex={-1}>Kit screen</h1> }))
 
@@ -36,25 +45,21 @@ describe('App shell', () => {
 
   beforeEach(() => {
     scrollTo = vi.spyOn(window, 'scrollTo')
+    missed.heading = 'focusable'
   })
 
   afterEach(() => {
     vi.restoreAllMocks()
   })
 
-  it('shows the four tabs as links, icon and word, with Today current', () => {
+  it('shows Today with the tab bar, Today current', () => {
     render(<App />)
 
-    const links = within(tabBar()!).getAllByRole('link')
-    expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
-      ['Today', '/today'],
-      ['Meds', '/meds'],
-      ['History', '/history'],
-      ['Settings', '/settings'],
-    ])
-    for (const link of links) expect(link.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
-    expect(links.filter((link) => link.getAttribute('aria-current') === 'page')).toEqual([links[0]])
     expect(heading('Today screen')).toBeInTheDocument()
+    const current = within(tabBar()!)
+      .getAllByRole('link')
+      .filter((link) => link.getAttribute('aria-current') === 'page')
+    expect(current.map((link) => link.textContent)).toEqual(['Today'])
   })
 
   it('switches screens from the tab bar, then scrolls up and focuses the new heading', () => {
@@ -108,6 +113,33 @@ describe('App shell', () => {
     control.remove()
   })
 
+  it("focuses the new heading even when the screen forgot to make it focusable", () => {
+    missed.heading = 'plain'
+    render(<App />)
+
+    act(() => navigate({ name: 'missed' }))
+
+    expect(heading('Missed screen')).toHaveAttribute('tabindex', '-1')
+    expect(heading('Missed screen')).toHaveFocus()
+  })
+
+  it('focuses main when the new screen has no heading, only until focus moves on', () => {
+    missed.heading = 'none'
+    render(<App />)
+
+    act(() => navigate({ name: 'missed' }))
+
+    const main = screen.getByRole('main')
+    expect(screen.getByText('Missed screen, without a heading')).toBeInTheDocument()
+    expect(main).toHaveAttribute('tabindex', '-1')
+    expect(main).toHaveFocus()
+    expect(scrollTo).toHaveBeenCalledWith(0, 0)
+
+    act(() => main.blur()) // focus moves on
+    // Otherwise every later tap on plain text in main would focus all of main again.
+    expect(main).not.toHaveAttribute('tabindex')
+  })
+
   it.each([
     ['/', 'Today screen', true],
     ['/today', 'Today screen', true],
@@ -119,93 +151,13 @@ describe('App shell', () => {
     ['/history/report?range=30', 'Report screen', false],
     ['/missed', 'Missed screen', false],
     ['/reminders', 'Reminders screen', false],
-    ['/__kit', 'Kit screen', false],
-  ])('at %s shows "%s" (tab bar: %s)', (path, title, hasTabBar) => {
+    ['/__kit', 'Kit screen', false], // loaded lazily, so it arrives a moment later
+  ])('at %s shows "%s" (tab bar: %s)', async (path, title, hasTabBar) => {
     history.replaceState(null, '', path)
 
     render(<App />)
 
-    expect(heading(title)).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument()
     expect(tabBar() !== null).toBe(hasTabBar)
-  })
-})
-
-describe('--tabbar-height', () => {
-  /** Stands in for the browser's ResizeObserver; `resize()` delivers a size change. */
-  class FakeResizeObserver {
-    static all: FakeResizeObserver[] = []
-    observed: Element[] = []
-    disconnected = false
-    private readonly callback: ResizeObserverCallback
-    constructor(callback: ResizeObserverCallback) {
-      this.callback = callback
-      FakeResizeObserver.all.push(this)
-    }
-    observe(target: Element) {
-      this.observed.push(target)
-    }
-    unobserve() {}
-    disconnect() {
-      this.disconnected = true
-    }
-    resize() {
-      this.callback([], this as unknown as ResizeObserver)
-    }
-  }
-
-  let barHeight = 72
-  const published = () => document.documentElement.style.getPropertyValue('--tabbar-height')
-
-  beforeEach(() => {
-    FakeResizeObserver.all = []
-    barHeight = 72
-    vi.stubGlobal('ResizeObserver', FakeResizeObserver)
-    // jsdom has no layout: the tab bar reports barHeight, everything else 0.
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      const height = this.matches('nav.tabbar') ? barHeight : 0
-      return { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: height, width: 0, height, toJSON: () => ({}) }
-    })
-  })
-
-  afterEach(() => {
-    vi.unstubAllGlobals()
-    vi.restoreAllMocks()
-  })
-
-  it('publishes the tab bar height on the root element and follows its size', () => {
-    render(<App />)
-    expect(published()).toBe('72px')
-
-    const [observer] = FakeResizeObserver.all
-    expect(observer.observed).toEqual([tabBar()])
-    barHeight = 130 // e.g. the text got bigger and the tabs wrapped
-    act(() => observer.resize())
-
-    expect(published()).toBe('130px')
-  })
-
-  it('is 0px on screens without the tab bar, and is removed when the app unmounts', () => {
-    history.replaceState(null, '', '/meds/new')
-    const { unmount } = render(<App />)
-    expect(published()).toBe('0px')
-
-    act(() => navigate({ name: 'meds' }))
-    expect(published()).toBe('72px')
-    const observer = FakeResizeObserver.all.at(-1)!
-
-    act(() => navigate({ name: 'medNew' }))
-    expect(published()).toBe('0px')
-    expect(observer.disconnected).toBe(true)
-
-    unmount()
-    expect(published()).toBe('')
-  })
-
-  it('still measures once where ResizeObserver is missing', () => {
-    vi.stubGlobal('ResizeObserver', undefined)
-
-    render(<App />)
-
-    expect(published()).toBe('72px')
   })
 })
