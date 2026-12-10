@@ -1,10 +1,12 @@
 name = "tabs-meds-api"
 main = "src/index.ts"
 compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
 
 [vars]
 APP_ORIGIN = "http://localhost:5173"
-VAPID_PUBLIC_KEY = ""            # set after `npm run vapid -w backend`
+VAPID_PUBLIC_KEY = "BJb3xezPoviioTGKynOQoe7_rwNdWB6UX2dFPfTcZLO6BosxFp0Vt4XZ-Xg3Zd7A_1MRrtp0_NTI5PJssVvPvzM"   # pairs with the VAPID_PRIVATE_KEY secret
 PUSH_BATCH_SIZE = "40"
 
 [triggers]
@@ -13,7 +15,7 @@ crons = ["* * * * *", "0 3 * * *"]
 [[d1_databases]]
 binding = "DB"
 database_name = "tabs-meds"
-database_id = "local-placeholder"   # replaced by `wrangler d1 create tabs-meds` output at deploy
+database_id = "70f5d902-ba52-48e7-9c86-74dcea59ce3f"
 
 [[ratelimits]]
 name = "REGISTER_LIMITER"
