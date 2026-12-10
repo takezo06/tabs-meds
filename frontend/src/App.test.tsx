@@ -123,16 +123,21 @@ describe('App shell', () => {
     expect(heading('Missed screen')).toHaveFocus()
   })
 
-  it('focuses main when the new screen has no heading', () => {
+  it('focuses main when the new screen has no heading, only until focus moves on', () => {
     missed.heading = 'none'
     render(<App />)
 
     act(() => navigate({ name: 'missed' }))
 
+    const main = screen.getByRole('main')
     expect(screen.getByText('Missed screen, without a heading')).toBeInTheDocument()
-    expect(screen.getByRole('main')).toHaveAttribute('tabindex', '-1')
-    expect(screen.getByRole('main')).toHaveFocus()
+    expect(main).toHaveAttribute('tabindex', '-1')
+    expect(main).toHaveFocus()
     expect(scrollTo).toHaveBeenCalledWith(0, 0)
+
+    act(() => main.blur()) // focus moves on
+    // Otherwise every later tap on plain text in main would focus all of main again.
+    expect(main).not.toHaveAttribute('tabindex')
   })
 
   it.each([

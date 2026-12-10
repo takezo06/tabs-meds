@@ -58,14 +58,21 @@ export default function App() {
   // After a navigation to another screen (not on first load, and not when only the
   // query string changes), the new screen starts at the top and its heading takes
   // focus, so screen readers announce it; a screen without an <h1> gets main focused
-  // instead. Either is made focusable from script if needed. Before paint: no scroll flash.
+  // instead. Either is made focusable from script if needed; main only until focus
+  // leaves it, or every later tap on its plain text would focus all of main again.
+  // Before paint: no scroll flash.
   useLayoutEffect(() => {
     if (shownPath.current === path) return
     shownPath.current = path
     window.scrollTo(0, 0)
     const target = main.current?.querySelector<HTMLElement>('h1') ?? main.current
     if (!target) return
-    if (!target.hasAttribute('tabindex')) target.tabIndex = -1
+    if (!target.hasAttribute('tabindex')) {
+      target.tabIndex = -1
+      if (target === main.current) {
+        target.addEventListener('blur', () => target.removeAttribute('tabindex'), { once: true })
+      }
+    }
     target.focus()
   }, [path])
 

@@ -1,9 +1,18 @@
-import { act, renderHook } from '@testing-library/react'
-import { createElement, type ReactNode } from 'react'
+import { act, render, renderHook } from '@testing-library/react'
+import { createElement, useEffect, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { deviceTimeZone, NowProvider, useNow } from './clock'
 
 const START = Date.parse('2026-12-05T08:00:00+08:00')
+
+/** Records, after every render, the time it rendered with: as a screen's start-up check would act on it. */
+function TimeRecorder({ seen }: { seen: number[] }) {
+  const now = useNow()
+  useEffect(() => {
+    seen.push(now)
+  })
+  return null
+}
 
 describe('useNow', () => {
   beforeEach(() => {
@@ -97,6 +106,27 @@ describe('useNow', () => {
     const { result } = renderHook(() => useNow())
 
     expect(result.current).toBe(START + 5 * 60_000)
+  })
+
+  it('gives the first render and its mount effects the current time after a restart', () => {
+    renderHook(() => useNow()).unmount() // the clock read START, then stopped
+    const later = START + 2 * 60 * 60_000
+    vi.setSystemTime(later) // two hours on, with nothing showing the time
+
+    const seen: number[] = []
+    render(createElement(TimeRecorder, { seen }))
+
+    expect(seen).toEqual([later]) // never the stale START, not even for one render
+  })
+
+  it('gives the first render the current time when a test fakes another day', () => {
+    const tomorrow = START + 24 * 60 * 60_000
+    vi.useFakeTimers({ now: tomorrow }) // while the shared reading still holds an earlier test's time
+
+    const seen: number[] = []
+    render(createElement(TimeRecorder, { seen }))
+
+    expect(seen).toEqual([tomorrow])
   })
 
   it('holds the time a NowProvider gives, without ticking', () => {

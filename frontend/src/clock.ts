@@ -43,7 +43,14 @@ function subscribe(listener: () => void): () => void {
   }
 }
 
-const readNow = () => now
+function readNow(): number {
+  // While stopped, nothing keeps the reading fresh, so a first render (and its mount
+  // effects) would get whatever the clock read when it last stopped. Read afresh then,
+  // once the reading is a tick old, so the repeated reads within one render still agree.
+  if (timer === undefined && Math.abs(Date.now() - now) >= TICK_MS) now = Date.now()
+  return now
+}
+
 const stayFixed = () => () => {}
 
 /**

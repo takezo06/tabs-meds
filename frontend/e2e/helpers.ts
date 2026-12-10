@@ -61,29 +61,44 @@ export async function seed(
   await page.reload()
 }
 
+/** Waits until the page has drawn a frame: media query listeners have run, and what they changed is on screen. */
+async function nextPaint(page: Page): Promise<void> {
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+}
+
 /**
- * axe (wcag2a, wcag2aa) finds nothing in the light theme, then the dark one. Ends in light.
- * Fails at once if the page looks the same in both (the dark pass would prove nothing),
- * e.g. when a saved Light theme setting overrides the system one.
+ * Runs check in the light theme, then in the dark one, and ends in light. Fails if the
+ * dark theme never shows (the dark pass would prove nothing), e.g. when a saved Light
+ * theme setting overrides the system one. A theme that a script applies can land a
+ * moment after the switch, so the dark theme gets up to 2 s to show.
  */
-export async function expectA11yBothThemes(page: Page): Promise<void> {
+export async function inBothThemes(page: Page, check: (colorScheme: 'light' | 'dark') => Promise<void>): Promise<void> {
   const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
   let lightBackground = ''
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+    await nextPaint(page)
     if (colorScheme === 'light') lightBackground = await background()
     else {
-      expect(await background(), `the dark theme never applied: the page background stayed ${lightBackground}`).not.toBe(
-        lightBackground,
-      )
+      await expect
+        .poll(background, { message: `the dark theme never applied: the page background stayed ${lightBackground}`, timeout: 2_000 })
+        .not.toBe(lightBackground)
     }
+    await check(colorScheme)
+  }
+  await page.emulateMedia({ colorScheme: 'light' })
+  await nextPaint(page)
+}
+
+/** axe (wcag2a, wcag2aa) finds nothing in the light theme, then the dark one (see inBothThemes). Ends in light. */
+export async function expectA11yBothThemes(page: Page): Promise<void> {
+  await inBothThemes(page, async (colorScheme) => {
     const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()
     const found = violations.map(
       (violation) => `${violation.id}: ${violation.help} at ${violation.nodes.map((node) => node.target.join(' ')).join(' | ')}`,
     )
     expect(found, `axe violations in the ${colorScheme} theme`).toEqual([])
-  }
-  await page.emulateMedia({ colorScheme: 'light' })
+  })
 }
 
 /**
