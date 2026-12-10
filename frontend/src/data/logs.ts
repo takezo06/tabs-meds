@@ -1,0 +1,86 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db } from '../db/db'
+import type { DoseLog, Snooze } from '../domain/types'
+import { snoozesFor } from './snoozes'
+
+// Dose logs: at most one row per med and slot ([medId+slotAt] is unique). Every
+// write makes a row with a fresh id, so an undo can tell whether the slot still
+// holds the row its call wrote. An undo reverts only its own write (ruling R26),
+// which is what lets it work after navigating away (Review Focus 4).
+// No DOM APIs outside the hook: the service worker imports this file (phase 2).
+
+const nothingToUndo = async (): Promise<void> => {}
+
+/** The slot's log, if it has one. */
+function logIn(medId: string, slotAt: number): Promise<DoseLog | undefined> {
+  return db.doseLogs.where('[medId+slotAt]').equals([medId, slotAt]).first()
+}
+
+/** Makes `log` its slot's only row and returns the row it replaced. Runs in the caller's transaction. */
+async function replaceLog(log: DoseLog): Promise<DoseLog | undefined> {
+  const previous = await logIn(log.medId, log.slotAt)
+  if (previous) await db.doseLogs.delete(previous.id)
+  await db.doseLogs.add(log)
+  return previous
+}
+
+/**
+ * The undo for a call that wrote `log` over `previous` and deleted `snoozes`.
+ * While the slot still holds `log`, it puts back `previous` (or leaves the slot
+ * empty) and the snoozes. If anything changed the slot since, it does nothing.
+ */
+function undoWrite(log: DoseLog, previous: DoseLog | undefined, snoozes: Snooze[]): () => Promise<void> {
+  return () =>
+    db.transaction('rw', db.doseLogs, db.snoozes, async () => {
+      if ((await logIn(log.medId, log.slotAt))?.id !== log.id) return
+      await db.doseLogs.delete(log.id)
+      if (previous) await db.doseLogs.add(previous)
+      await db.snoozes.bulkPut(snoozes)
+    })
+}
+
+/**
+ * Logs a dose as taken or skipped, replacing any log for that slot, and deletes
+ * the dose's snoozes. They come back as `cancelled`, so callers can tell the
+ * notifier. The undo restores the slot's previous log (or none) and those snoozes.
+ */
+export async function logDose(
+  medId: string,
+  slotAt: number,
+  action: 'taken' | 'skipped',
+  at: number,
+): Promise<{ undo: () => Promise<void>; cancelled: Snooze[] }> {
+  return db.transaction('rw', db.doseLogs, db.snoozes, async () => {
+    const log: DoseLog = { id: crypto.randomUUID(), medId, slotAt, action, at }
+    const previous = await replaceLog(log)
+    const cancelled = await snoozesFor(medId, slotAt)
+    await db.snoozes.bulkDelete(cancelled.map((snooze) => snooze.id))
+    return { undo: undoWrite(log, previous, cancelled), cancelled }
+  })
+}
+
+/** Logs an as-needed dose as taken at `at`, which is also its slot. */
+export async function logAsNeeded(medId: string, at: number): Promise<() => Promise<void>> {
+  return db.transaction('rw', db.doseLogs, async () => {
+    const log: DoseLog = { id: crypto.randomUUID(), medId, slotAt: at, action: 'taken', at }
+    return undoWrite(log, await replaceLog(log), [])
+  })
+}
+
+/** Deletes the slot's log. The undo puts that exact row back, if the slot is still empty. */
+export async function clearLog(medId: string, slotAt: number): Promise<() => Promise<void>> {
+  return db.transaction('rw', db.doseLogs, async () => {
+    const cleared = await logIn(medId, slotAt)
+    if (!cleared) return nothingToUndo
+    await db.doseLogs.delete(cleared.id)
+    return () =>
+      db.transaction('rw', db.doseLogs, async () => {
+        if (!(await logIn(medId, slotAt))) await db.doseLogs.add(cleared)
+      })
+  })
+}
+
+/** The logs with fromMs <= slotAt < toMs, in slot order, kept up to date; undefined while loading. */
+export function useLogsBetween(fromMs: number, toMs: number): DoseLog[] | undefined {
+  return useLiveQuery(() => db.doseLogs.where('slotAt').between(fromMs, toMs, true, false).toArray(), [fromMs, toMs])
+}
