@@ -12,6 +12,7 @@ describe('useNow', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+    vi.restoreAllMocks()
   })
 
   it('starts at the current time and advances every 30 seconds', () => {
@@ -62,6 +63,40 @@ describe('useNow', () => {
     unmount()
 
     expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('gives every component the same time, from one shared timer and one visibility listener', () => {
+    const addListener = vi.spyOn(document, 'addEventListener')
+    const removeListener = vi.spyOn(document, 'removeEventListener')
+    const visibilityCalls = (spy: typeof addListener) =>
+      spy.mock.calls.filter(([type]) => type === 'visibilitychange').length
+
+    const first = renderHook(() => useNow())
+    vi.setSystemTime(START + 10_000) // a later screen mounts between two ticks
+    const second = renderHook(() => useNow())
+
+    expect(second.result.current).toBe(first.result.current)
+    expect(vi.getTimerCount()).toBe(1)
+    expect(visibilityCalls(addListener)).toBe(1)
+
+    act(() => vi.advanceTimersByTime(30_000))
+    expect(first.result.current).toBe(START + 40_000)
+    expect(second.result.current).toBe(first.result.current)
+
+    first.unmount()
+    expect(vi.getTimerCount()).toBe(1) // still running for the second
+    second.unmount()
+    expect(vi.getTimerCount()).toBe(0)
+    expect(visibilityCalls(removeListener)).toBe(1)
+  })
+
+  it('reads the clock afresh when it starts again', () => {
+    renderHook(() => useNow()).unmount()
+    vi.setSystemTime(START + 5 * 60_000) // nothing on screen read the time meanwhile
+
+    const { result } = renderHook(() => useNow())
+
+    expect(result.current).toBe(START + 5 * 60_000)
   })
 
   it('holds the time a NowProvider gives, without ticking', () => {

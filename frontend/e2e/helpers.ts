@@ -61,10 +61,22 @@ export async function seed(
   await page.reload()
 }
 
-/** axe (wcag2a, wcag2aa) finds nothing in the light theme, then the dark one. Ends in light. */
+/**
+ * axe (wcag2a, wcag2aa) finds nothing in the light theme, then the dark one. Ends in light.
+ * Fails at once if the page looks the same in both (the dark pass would prove nothing),
+ * e.g. when a saved Light theme setting overrides the system one.
+ */
 export async function expectA11yBothThemes(page: Page): Promise<void> {
+  const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+  let lightBackground = ''
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+    if (colorScheme === 'light') lightBackground = await background()
+    else {
+      expect(await background(), `the dark theme never applied: the page background stayed ${lightBackground}`).not.toBe(
+        lightBackground,
+      )
+    }
     const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()
     const found = violations.map(
       (violation) => `${violation.id}: ${violation.help} at ${violation.nodes.map((node) => node.target.join(' ')).join(' | ')}`,

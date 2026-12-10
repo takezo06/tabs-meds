@@ -34,13 +34,19 @@ a, button, input, select, textarea, label { touch-action: manipulation; }
 
 .tabbar {
   position: fixed; inset: auto 0 0 0;
-  /* Four equal tabs. With large text they wrap onto two rows rather than crowd or run off the screen. */
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(5em, 1fr));
+  container: tabbar / inline-size;
   background: var(--color-surface);
   border-top: 1px solid var(--color-border);
   /* index.html sets viewport-fit=cover: keep the tabs clear of a notch or rounded corner. */
   padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   font-size: var(--text-sm);
+}
+/* Four equal tabs in a row. When they no longer fit, two rows of two (never 3 + 1):
+   18em is four of the longest label ("Settings", about 4.35em with its padding) and
+   follows the bar's own text size; 288px is four pills with their padding. */
+.tabbar-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@container tabbar (width < 18em) or (width < 288px) {
+  .tabbar-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .tabbar a {
   min-height: calc(var(--target-min) + 16px);
@@ -52,18 +58,19 @@ a, button, input, select, textarea, label { touch-action: manipulation; }
 /* The ring sits inside the tab, so the screen's edge never cuts it off. */
 .tabbar a:focus-visible { outline-offset: -3px; }
 .tabbar a[aria-current='page'] { color: var(--color-primary); }
-/* Each icon sits in a pill box, in rem so it grows with the text. The current tab's pill is
-   filled: a cue that doesn't rely on color alone. */
+/* Each icon sits in a pill box; the current tab's pill is filled, a cue that doesn't rely on
+   color alone. Icon and pill keep their size in px, like a phone's own navigation bar under
+   large text: only the labels grow. */
 .tabbar-icon {
-  display: grid; place-items: center;
-  width: 4rem; height: 2rem; border-radius: 1rem;
+  display: grid; place-items: center; flex: none;
+  width: 64px; height: 32px; border-radius: 16px;
 }
 .tabbar a[aria-current='page'] .tabbar-icon {
   background: var(--color-primary); color: var(--color-on-primary);
   /* Unseen normally; in forced-colors mode, where backgrounds drop out, it outlines the pill. */
   border: 2px solid transparent;
 }
-.tabbar svg { width: 1.5rem; height: 1.5rem; }
+.tabbar svg { width: 24px; height: 24px; }
 @media (hover: hover) {
   .tabbar a:not([aria-current='page']):hover { color: var(--color-text); }
 }

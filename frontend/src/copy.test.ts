@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { copy } from './copy'
+import copySource from './copy.ts?raw'
 import type { DoseStatus } from './domain/types'
+
+const NBSP = String.fromCharCode(0xa0)
 
 describe('copy', () => {
   it('has one section per owner, in the agreed order', () => {
@@ -33,5 +36,11 @@ describe('copy', () => {
     collect(copy)
 
     expect(texts.filter((text) => text.includes('—'))).toEqual([])
+  })
+
+  it('writes non-breaking spaces as escapes, so the source shows where they are', () => {
+    expect(copySource.includes(NBSP), 'a raw non-breaking space in copy.ts').toBe(false)
+    expect(copy.today.snooze).toBe(`Snooze 10${NBSP}min`)
+    expect(copy.today.next('8:00 AM')).toBe(`Next${NBSP}· 8:00 AM`)
   })
 })
