@@ -384,11 +384,51 @@ describe('rulesFor: cutting rules to 24 times', () => {
 })
 
 describe('rulesFor: widening past 50 rules', () => {
-  it('keeps every rule as it is while there are at most 50', () => {
-    const courses = Array.from({ length: LIMITS.maxRules }, (_, i) => d(['08:00'], { endDate: addDays('2026-12-10', i) }))
-    const rules = acceptedRules(courses)
-    expect(rules.map((rule) => rule.endDate)).toEqual(courses.map((course) => course.endDate))
-    expectSamePings(rules, courses)
+  it('keeps 50 rules as they are, and widens as soon as there are 51', () => {
+    const courses = (count: number) =>
+      Array.from({ length: count }, (_, i) => d(['08:00'], { endDate: addDays('2026-12-10', i) }))
+
+    const fifty = courses(LIMITS.maxRules)
+    const kept = acceptedRules(fifty)
+    expect(kept.map((rule) => rule.endDate)).toEqual(fifty.map((course) => course.endDate))
+    expectSamePings(kept, fifty)
+
+    // one course more and the server would reject the list: the end dates merge, to the latest
+    const fiftyOne = courses(LIMITS.maxRules + 1)
+    const widened = acceptedRules(fiftyOne)
+    expect(widened).toEqual([
+      { kind: 'daily', times: ['08:00'], startDate: START, endDate: addDays('2026-12-10', LIMITS.maxRules) },
+    ])
+    expectNoLostPings(widened, fiftyOne)
+  })
+
+  it('counts the rules after they are cut to 24 times: 50 groups that make 51 rules still widen', () => {
+    // 49 one-time courses that end on different days, and a course with 30 times that ends last
+    const oneTime = Array.from({ length: 49 }, (_, i) => hhmm(i * 15)) // 00:00 to 12:00
+    const thirty = Array.from({ length: 30 }, (_, i) => hhmm(13 * 60 + i * 10)) // 13:00 to 17:50
+    const lastEnd = addDays('2026-12-10', 49)
+    const courses = oneTime.map((time, i) => d([time], { endDate: addDays('2026-12-10', i) }))
+    const schedules = [...courses, d(thirty, { endDate: lastEnd })]
+
+    // Without the first course: 49 groups and exactly 50 rules (the 30 times are two). Nothing to widen.
+    const fifty = acceptedRules(schedules.slice(1))
+    expect(fifty.map((rule) => rule.endDate)).toEqual([
+      ...courses.slice(1).map((course) => course.endDate),
+      lastEnd,
+      lastEnd,
+    ])
+    expectSamePings(fifty, schedules.slice(1))
+
+    // With it: 50 groups, but 51 rules, which the server would reject. They widen into one group.
+    const times = [...oneTime, ...thirty]
+    const widened = acceptedRules(schedules)
+    expect(widened).toEqual([
+      { kind: 'daily', times: times.slice(0, 24), startDate: START, endDate: lastEnd },
+      { kind: 'daily', times: times.slice(24, 48), startDate: START, endDate: lastEnd },
+      { kind: 'daily', times: times.slice(48, 72), startDate: START, endDate: lastEnd },
+      { kind: 'daily', times: times.slice(72), startDate: START, endDate: lastEnd },
+    ])
+    expectNoLostPings(widened, schedules)
   })
 
   describe('stage 2: ignore the end date', () => {
