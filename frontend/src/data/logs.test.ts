@@ -44,10 +44,10 @@ describe('logDose', () => {
     const afterFirst = await db.doseLogs.toArray()
     const second = await logDose(MED, SLOT, 'skipped', SECOND_TAP)
 
-    await second.undo()
+    expect(await second.undo()).toStrictEqual([]) // neither call cancelled a snooze
     expect(await db.doseLogs.toArray()).toStrictEqual(afterFirst)
 
-    await first.undo()
+    expect(await first.undo()).toStrictEqual([])
     expect(await db.doseLogs.count()).toBe(0)
   })
 
@@ -57,7 +57,7 @@ describe('logDose', () => {
     await logDose(MED, SLOT, 'taken', THIRD_TAP)
     const newest = await db.doseLogs.toArray()
 
-    await second.undo()
+    expect(await second.undo()).toStrictEqual([])
 
     expect(await db.doseLogs.toArray()).toStrictEqual(newest)
   })
@@ -67,7 +67,7 @@ describe('logDose', () => {
     const second = await logDose(MED, SLOT, 'skipped', SECOND_TAP)
     await db.doseLogs.clear()
 
-    await second.undo()
+    expect(await second.undo()).toStrictEqual([])
 
     expect(await db.doseLogs.count()).toBe(0)
   })
@@ -86,23 +86,23 @@ describe('logDose', () => {
     expect(byId(await db.snoozes.toArray())).toStrictEqual(byId(others))
   })
 
-  it('has an undo that brings the cancelled snoozes back', async () => {
+  it('has an undo that brings the cancelled snoozes back and resolves to them (R33)', async () => {
     const snooze = makeSnooze({ medId: MED, slotAt: SLOT })
     await db.snoozes.add(snooze)
     const { undo } = await logDose(MED, SLOT, 'taken', FIRST_TAP)
 
-    await undo()
+    expect(await undo()).toStrictEqual([snooze])
 
     expect(await db.snoozes.toArray()).toStrictEqual([snooze])
     expect(await db.doseLogs.count()).toBe(0)
   })
 
-  it('has an undo that keeps the snoozes cancelled once a newer log replaced its own', async () => {
+  it('has an undo that keeps the snoozes cancelled once a newer log replaced its own, and resolves to none (R33)', async () => {
     await db.snoozes.add(makeSnooze({ medId: MED, slotAt: SLOT }))
     const first = await logDose(MED, SLOT, 'taken', FIRST_TAP)
     await logDose(MED, SLOT, 'skipped', SECOND_TAP)
 
-    await first.undo()
+    expect(await first.undo()).toStrictEqual([])
 
     expect(await db.snoozes.count()).toBe(0)
   })
@@ -117,11 +117,11 @@ describe('logAsNeeded', () => {
     ])
   })
 
-  it('returns an undo that removes only that dose', async () => {
+  it('returns an undo that removes only that dose, and resolves to no snoozes', async () => {
     const undo = await logAsNeeded(MED, FIRST_TAP)
     await logAsNeeded(MED, SECOND_TAP)
 
-    await undo()
+    expect(await undo()).toStrictEqual([])
 
     expect(await db.doseLogs.toArray()).toStrictEqual([
       { id: expect.any(String), medId: MED, slotAt: SECOND_TAP, action: 'taken', at: SECOND_TAP },
@@ -150,12 +150,12 @@ describe('clearLog', () => {
     expect(byId(await db.doseLogs.toArray())).toStrictEqual(byId(others))
   })
 
-  it('returns an undo that puts the exact log back', async () => {
+  it('returns an undo that puts the exact log back, and resolves to no snoozes', async () => {
     const log = makeLog({ medId: MED, slotAt: SLOT, action: 'skipped', at: FIRST_TAP })
     await db.doseLogs.add(log)
 
     const undo = await clearLog(MED, SLOT)
-    await undo()
+    expect(await undo()).toStrictEqual([])
 
     expect(await db.doseLogs.toArray()).toStrictEqual([log])
   })
@@ -176,7 +176,7 @@ describe('clearLog', () => {
     await db.doseLogs.add(other)
 
     const undo = await clearLog(MED, SLOT)
-    await undo()
+    expect(await undo()).toStrictEqual([])
 
     expect(await db.doseLogs.toArray()).toStrictEqual([other])
   })

@@ -1,15 +1,16 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import type { DoseLog, Snooze } from '../domain/types'
-import { snoozesFor } from './snoozes'
+import { snoozesFor, type Undo } from './snoozes'
 
 // Dose logs: at most one row per med and slot ([medId+slotAt] is unique). Every
 // write makes a row with a fresh id, so an undo can tell whether the slot still
 // holds the row its call wrote. An undo reverts only its own write (ruling R26),
-// which is what lets it work after navigating away (Review Focus 4).
+// which is what lets it work after navigating away (Review Focus 4), and resolves
+// to the snoozes it put back (ruling R33).
 // No DOM APIs outside the hook: the service worker imports this file (phase 2).
 
-const nothingToUndo = async (): Promise<void> => {}
+const nothingToUndo: Undo = async () => []
 
 /** The slot's log, if it has one. */
 function logIn(medId: string, slotAt: number): Promise<DoseLog | undefined> {
@@ -27,29 +28,32 @@ async function replaceLog(log: DoseLog): Promise<DoseLog | undefined> {
 /**
  * The undo for a call that wrote `log` over `previous` and deleted `snoozes`.
  * While the slot still holds `log`, it puts back `previous` (or leaves the slot
- * empty) and the snoozes. If anything changed the slot since, it does nothing.
+ * empty) and the snoozes, and resolves to those snoozes. If anything changed the
+ * slot since, it does nothing and resolves to none.
  */
-function undoWrite(log: DoseLog, previous: DoseLog | undefined, snoozes: Snooze[]): () => Promise<void> {
+function undoWrite(log: DoseLog, previous: DoseLog | undefined, snoozes: Snooze[]): Undo {
   return () =>
     db.transaction('rw', db.doseLogs, db.snoozes, async () => {
-      if ((await logIn(log.medId, log.slotAt))?.id !== log.id) return
+      if ((await logIn(log.medId, log.slotAt))?.id !== log.id) return []
       await db.doseLogs.delete(log.id)
       if (previous) await db.doseLogs.add(previous)
       await db.snoozes.bulkPut(snoozes)
+      return snoozes
     })
 }
 
 /**
  * Logs a dose as taken or skipped, replacing any log for that slot, and deletes
  * the dose's snoozes. They come back as `cancelled`, so callers can tell the
- * notifier. The undo restores the slot's previous log (or none) and those snoozes.
+ * notifier. The undo restores the slot's previous log (or none) and those
+ * snoozes, and resolves to them.
  */
 export async function logDose(
   medId: string,
   slotAt: number,
   action: 'taken' | 'skipped',
   at: number,
-): Promise<{ undo: () => Promise<void>; cancelled: Snooze[] }> {
+): Promise<{ undo: Undo; cancelled: Snooze[] }> {
   return db.transaction('rw', db.doseLogs, db.snoozes, async () => {
     const log: DoseLog = { id: crypto.randomUUID(), medId, slotAt, action, at }
     const previous = await replaceLog(log)
@@ -60,7 +64,7 @@ export async function logDose(
 }
 
 /** Logs an as-needed dose as taken at `at`, which is also its slot. */
-export async function logAsNeeded(medId: string, at: number): Promise<() => Promise<void>> {
+export async function logAsNeeded(medId: string, at: number): Promise<Undo> {
   return db.transaction('rw', db.doseLogs, async () => {
     const log: DoseLog = { id: crypto.randomUUID(), medId, slotAt: at, action: 'taken', at }
     return undoWrite(log, await replaceLog(log), [])
@@ -68,7 +72,7 @@ export async function logAsNeeded(medId: string, at: number): Promise<() => Prom
 }
 
 /** Deletes the slot's log. The undo puts that exact row back, if the slot is still empty. */
-export async function clearLog(medId: string, slotAt: number): Promise<() => Promise<void>> {
+export async function clearLog(medId: string, slotAt: number): Promise<Undo> {
   return db.transaction('rw', db.doseLogs, async () => {
     const cleared = await logIn(medId, slotAt)
     if (!cleared) return nothingToUndo
@@ -76,6 +80,7 @@ export async function clearLog(medId: string, slotAt: number): Promise<() => Pro
     return () =>
       db.transaction('rw', db.doseLogs, async () => {
         if (!(await logIn(medId, slotAt))) await db.doseLogs.add(cleared)
+        return []
       })
   })
 }

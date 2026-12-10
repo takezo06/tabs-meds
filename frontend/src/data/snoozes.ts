@@ -8,6 +8,14 @@ import type { Snooze } from '../domain/types'
 
 export const SNOOZE_MS = 10 * 60_000
 
+/**
+ * Reverts one call of this data layer. Resolves to exactly the snoozes it put back
+ * (ruling R33). That is none when the call deleted none, and none when a newer
+ * write made the undo do nothing (ruling R26). Callers re-send to the notifier
+ * those whose fireAt is still ahead.
+ */
+export type Undo = () => Promise<Snooze[]>
+
 /** Snoozes a dose until SNOOZE_MS from `now`, under a fresh id (also the server's snoozeId). */
 export async function snoozeDose(medId: string, slotAt: number, now: number): Promise<Snooze> {
   const snooze: Snooze = { id: crypto.randomUUID(), medId, slotAt, fireAt: now + SNOOZE_MS }

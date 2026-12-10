@@ -184,14 +184,24 @@ describe('updateMed', () => {
     ])
   })
 
-  it('edits a finished med in place without reopening it, even when the times change', async () => {
+  it("edits a finished med's own fields in place and ignores changes to its times and dates (R32)", async () => {
     const med = makeMed({
       status: 'finished',
       periods: [{ schedule: { kind: 'daily', times: ['08:00'] }, startDate: '2026-12-01', from: 0, to: EDITED }],
     })
     await db.meds.add(med)
 
-    await updateMed(med.id, { ...METFORMIN, name: 'Metformin XR', schedule: { kind: 'daily', times: ['09:00'] } }, LATER)
+    await updateMed(
+      med.id,
+      {
+        ...METFORMIN,
+        name: 'Metformin XR',
+        schedule: { kind: 'daily', times: ['09:00'] },
+        startDate: '2026-12-06',
+        endDate: '2026-12-20',
+      },
+      LATER,
+    )
 
     expect(await db.meds.get(med.id)).toStrictEqual({ ...med, name: 'Metformin XR' })
   })
@@ -225,20 +235,20 @@ describe('finishMed', () => {
     expect(await db.doseLogs.toArray()).toStrictEqual([log])
   })
 
-  it('returns an undo that puts the med and its snoozes back exactly', async () => {
+  it('returns an undo that puts the med and its snoozes back exactly, and resolves to those snoozes (R33)', async () => {
     const med = makeMed()
     const snooze = makeSnooze({ medId: med.id })
     await db.meds.add(med)
     await db.snoozes.add(snooze)
 
     const undo = await finishMed(med.id, EDITED)
-    await undo()
+    expect(await undo()).toStrictEqual([snooze])
 
     expect(await db.meds.toArray()).toStrictEqual([med])
     expect(await db.snoozes.toArray()).toStrictEqual([snooze])
   })
 
-  it('has an undo that leaves the med alone once something else changed it', async () => {
+  it('has an undo that leaves the med alone once something else changed it, and resolves to no snoozes', async () => {
     const med = makeMed()
     await db.meds.add(med)
     await db.snoozes.add(makeSnooze({ medId: med.id }))
@@ -246,7 +256,7 @@ describe('finishMed', () => {
     await db.meds.update(med.id, { name: 'Metformin XR' })
     const changed = await snapshot()
 
-    await undo()
+    expect(await undo()).toStrictEqual([])
 
     expect(await snapshot()).toStrictEqual(changed)
   })
@@ -261,7 +271,7 @@ describe('finishMed', () => {
     const undo = await finishMed(med.id, LATER)
     expect(await db.meds.get(med.id)).toStrictEqual(med)
 
-    await undo()
+    expect(await undo()).toStrictEqual([])
     expect(await db.meds.get(med.id)).toStrictEqual(med)
   })
 })
@@ -320,12 +330,12 @@ describe('restartMed', () => {
     expect((await db.meds.get(onDevice.id))?.periods[1].startDate).toBe('2026-12-10')
   })
 
-  it('returns an undo that puts the finished med back exactly', async () => {
+  it('returns an undo that puts the finished med back exactly, and resolves to no snoozes (R33)', async () => {
     const med = finishedCourse()
     await db.meds.add(med)
 
     const undo = await restartMed(med.id, RESTARTED, 'Asia/Manila')
-    await undo()
+    expect(await undo()).toStrictEqual([])
 
     expect(await db.meds.toArray()).toStrictEqual([med])
   })
@@ -337,7 +347,7 @@ describe('restartMed', () => {
     await db.meds.update(med.id, { name: 'Amoxicillin 500' })
     const changed = await snapshot()
 
-    await undo()
+    expect(await undo()).toStrictEqual([])
 
     expect(await snapshot()).toStrictEqual(changed)
   })
@@ -349,7 +359,7 @@ describe('restartMed', () => {
     const undo = await restartMed(med.id, RESTARTED, 'Asia/Manila')
     expect(await db.meds.get(med.id)).toStrictEqual(med)
 
-    await undo()
+    expect(await undo()).toStrictEqual([])
     expect(await db.meds.get(med.id)).toStrictEqual(med)
   })
 })
@@ -359,14 +369,12 @@ describe('deleteMed', () => {
   async function seed() {
     const med = makeMed()
     const logs = [makeLog({ medId: med.id }), makeLog({ medId: med.id, slotAt: at('2026-12-02T08:00:00+08:00') })]
+    const snooze = makeSnooze({ medId: med.id, slotAt: at('2026-12-03T08:00:00+08:00') })
     const other = makeMed({ name: 'Amlodipine' })
     await db.meds.bulkAdd([med, other])
     await db.doseLogs.bulkAdd([...logs, makeLog({ medId: other.id })])
-    await db.snoozes.bulkAdd([
-      makeSnooze({ medId: med.id, slotAt: at('2026-12-03T08:00:00+08:00') }),
-      makeSnooze({ medId: other.id }),
-    ])
-    return { med, logs, other }
+    await db.snoozes.bulkAdd([snooze, makeSnooze({ medId: other.id })])
+    return { med, logs, snooze, other }
   }
 
   it('deletes the med with its logs and snoozes, and leaves other meds alone', async () => {
@@ -382,26 +390,36 @@ describe('deleteMed', () => {
     })
   })
 
-  it('returns an undo that puts the med, its logs and its snoozes back exactly', async () => {
-    const { med } = await seed()
+  it("returns an undo that puts the med, its logs and its snoozes back exactly, and resolves to the med's snoozes (R33)", async () => {
+    const { med, snooze } = await seed()
     const before = await snapshot()
 
     const undo = await deleteMed(med.id)
-    await undo()
+    expect(await undo()).toStrictEqual([snooze])
 
     expect(await snapshot()).toStrictEqual(before)
   })
 
-  it('has an undo that changes nothing the second time', async () => {
+  it('has an undo that changes nothing the second time, and then resolves to no snoozes', async () => {
     const { med } = await seed()
     const undo = await deleteMed(med.id)
     await undo()
     await db.meds.update(med.id, { name: 'Metformin XR' })
     const changed = await snapshot()
 
-    await undo()
+    expect(await undo()).toStrictEqual([])
 
     expect(await snapshot()).toStrictEqual(changed)
+  })
+
+  it('resolves only to snoozes its undo put back, even for a med that was already gone', async () => {
+    const orphan = makeSnooze({ medId: 'gone-med' })
+    await db.snoozes.add(orphan)
+    const undo = await deleteMed('gone-med')
+
+    expect(await undo()).toStrictEqual([orphan])
+    expect(await undo()).toStrictEqual([])
+    expect(await db.snoozes.toArray()).toStrictEqual([orphan])
   })
 
   it('has an undo that keeps a log written for the med after it was deleted', async () => {
