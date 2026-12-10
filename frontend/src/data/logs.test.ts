@@ -51,6 +51,31 @@ describe('logDose', () => {
     expect(await db.doseLogs.count()).toBe(0)
   })
 
+  it('keeps one log when Take is tapped twice at once, and each undo reverts only its own write (Review Focus 4)', async () => {
+    const snooze = makeSnooze({ medId: MED, slotAt: SLOT })
+    await db.snoozes.add(snooze)
+
+    const [first, second] = await Promise.all([
+      logDose(MED, SLOT, 'taken', FIRST_TAP),
+      logDose(MED, SLOT, 'taken', SECOND_TAP),
+    ])
+
+    expect(await db.doseLogs.toArray()).toStrictEqual([
+      { id: expect.any(String), medId: MED, slotAt: SLOT, action: 'taken', at: SECOND_TAP },
+    ])
+    expect(first.cancelled).toStrictEqual([snooze])
+    expect(second.cancelled).toStrictEqual([])
+
+    expect(await second.undo()).toStrictEqual([])
+    expect(await db.doseLogs.toArray()).toStrictEqual([
+      { id: expect.any(String), medId: MED, slotAt: SLOT, action: 'taken', at: FIRST_TAP },
+    ])
+
+    expect(await first.undo()).toStrictEqual([snooze])
+    expect(await db.doseLogs.count()).toBe(0)
+    expect(await db.snoozes.toArray()).toStrictEqual([snooze])
+  })
+
   it('has an undo that leaves a newer log for the slot alone', async () => {
     await logDose(MED, SLOT, 'taken', FIRST_TAP)
     const second = await logDose(MED, SLOT, 'skipped', SECOND_TAP)
@@ -135,7 +160,7 @@ describe('logAsNeeded', () => {
     const undo = await logAsNeeded(MED, FIRST_TAP)
     expect(await db.doseLogs.count()).toBe(1)
 
-    await undo()
+    expect(await undo()).toStrictEqual([])
     expect(await db.doseLogs.toArray()).toStrictEqual(earlier)
   })
 })
@@ -166,7 +191,7 @@ describe('clearLog', () => {
     const relogged = makeLog({ medId: MED, slotAt: SLOT, action: 'skipped', at: SECOND_TAP })
     await db.doseLogs.add(relogged)
 
-    await undo()
+    expect(await undo()).toStrictEqual([])
 
     expect(await db.doseLogs.toArray()).toStrictEqual([relogged])
   })

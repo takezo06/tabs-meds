@@ -3,17 +3,16 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { deviceTimeZone } from '../clock'
 import { db } from '../db/db'
 import type { Med, MedSchedule, SchedulePeriod, Snooze } from '../domain/types'
-import { snoozesForMed, type Undo } from './snoozes'
+import { nothingToUndo, snoozesForMed, type Undo } from './snoozes'
 
 // Meds and their schedule periods (the last period is the current one). A
 // schedule change closes the current period and opens a new one, so earlier
-// doses keep the times they had. An undo reverts only its own write (ruling R26)
-// and resolves to the snoozes it put back (ruling R33).
+// doses keep the times they had. A call that deletes snoozes returns them as
+// `cancelled` (ruling R35). An undo reverts only its own write (ruling R26) and
+// resolves to the snoozes it put back (ruling R33).
 // No DOM APIs outside the hook: the service worker imports this file (phase 2).
 
 export type MedInput = Pick<Med, 'name' | 'amount' | 'unit' | 'note' | 'look'> & MedSchedule
-
-const nothingToUndo: Undo = async () => []
 
 /** Adds an active med with one period, from now. */
 export async function addMed(input: MedInput, now: number): Promise<Med> {
@@ -32,8 +31,8 @@ export async function addMed(input: MedInput, now: number): Promise<Med> {
  * Saves an edit. A new schedule, start date or end date closes the current period
  * at now and opens one from now. If no time has passed since the current period
  * began, the new one takes its place (and its start) instead, so no empty period
- * is left. Other fields change in place. A finished med keeps its periods
- * (restartMed opens the next one).
+ * is left. Other fields change in place, and fields the edit does not cover are
+ * kept. A finished med keeps its periods (restartMed opens the next one).
  */
 export async function updateMed(id: string, input: MedInput, now: number): Promise<void> {
   await db.transaction('rw', db.meds, async () => {
@@ -47,15 +46,20 @@ export async function updateMed(id: string, input: MedInput, now: number): Promi
           ? [...closeCurrent(med.periods, now), periodOf(input, now)]
           : [...med.periods.slice(0, -1), periodOf(input, current.from)]
     }
-    await db.meds.put({ id, ...ownFields(input), periods, status: med.status, createdAt: med.createdAt })
+    // Every other field of the med stays; note and look come only from the edit, which may clear them.
+    const { note: _note, look: _look, ...kept } = med
+    await db.meds.put({ ...kept, ...ownFields(input), periods })
   })
 }
 
-/** Finishes an active med: its current period ends now and its snoozes go. Its logs stay. */
-export async function finishMed(id: string, now: number): Promise<Undo> {
+/**
+ * Finishes an active med: its current period ends now and its snoozes go, coming
+ * back as `cancelled`. Its logs stay. A finished or unknown med changes nothing.
+ */
+export async function finishMed(id: string, now: number): Promise<{ undo: Undo; cancelled: Snooze[] }> {
   return db.transaction('rw', db.meds, db.snoozes, async () => {
     const med = await db.meds.get(id)
-    return med?.status === 'active' ? finish(med, now) : nothingToUndo
+    return med?.status === 'active' ? finish(med, now) : { undo: nothingToUndo, cancelled: [] }
   })
 }
 
@@ -74,20 +78,26 @@ export async function restartMed(id: string, now: number, tz: string = deviceTim
   })
 }
 
-/** Deletes a med with its logs and snoozes. The undo puts them all back. */
-export async function deleteMed(id: string): Promise<Undo> {
+/**
+ * Deletes a med with its logs and snoozes. The snoozes come back as `cancelled`.
+ * An unknown id changes nothing. Unless the med is back already, the undo puts
+ * back the med, each of its logs whose slot is still free and each of its
+ * snoozes that is missing, and resolves to the snoozes it put back.
+ */
+export async function deleteMed(id: string): Promise<{ undo: Undo; cancelled: Snooze[] }> {
   return db.transaction('rw', db.meds, db.doseLogs, db.snoozes, async () => {
     const med = await db.meds.get(id)
+    if (!med) return { undo: nothingToUndo, cancelled: [] }
     const logs = await db.doseLogs.where('medId').equals(id).toArray()
     const snoozes = await snoozesForMed(id)
     await db.meds.delete(id)
     await db.doseLogs.bulkDelete(logs.map((log) => log.id))
     await db.snoozes.bulkDelete(snoozes.map((snooze) => snooze.id))
 
-    return () =>
+    const undo: Undo = () =>
       db.transaction('rw', db.meds, db.doseLogs, db.snoozes, async () => {
         if (await db.meds.get(id)) return [] // already undone
-        if (med) await db.meds.add(med)
+        await db.meds.add(med)
         // A dose logged since the delete keeps its slot.
         const logged = new Set((await db.doseLogs.where('medId').equals(id).toArray()).map((log) => log.slotAt))
         await db.doseLogs.bulkAdd(logs.filter((log) => !logged.has(log.slotAt)))
@@ -97,11 +107,15 @@ export async function deleteMed(id: string): Promise<Undo> {
         await db.snoozes.bulkAdd(restored)
         return restored
       })
+    return { undo, cancelled: snoozes }
   })
 }
 
-/** Finishes, as finishMed does, every active med whose course ended before today in `tz`. Returns their names. */
-export async function finishEndedCourses(now: number, tz: string): Promise<string[]> {
+/**
+ * Finishes, as finishMed does, every active med whose course ended before today
+ * in `tz`. Returns their names and, as `cancelled`, the snoozes it deleted.
+ */
+export async function finishEndedCourses(now: number, tz: string): Promise<{ names: string[]; cancelled: Snooze[] }> {
   const today = zonedParts(now, tz).date
   return db.transaction('rw', db.meds, db.snoozes, async () => {
     const active = await db.meds.where('status').equals('active').toArray()
@@ -109,8 +123,9 @@ export async function finishEndedCourses(now: number, tz: string): Promise<strin
       const { endDate } = currentPeriod(med)
       return endDate !== undefined && endDate < today
     })
-    for (const med of ended) await finish(med, now)
-    return ended.map((med) => med.name)
+    const cancelled: Snooze[] = []
+    for (const med of ended) cancelled.push(...(await finish(med, now)).cancelled)
+    return { names: ended.map((med) => med.name), cancelled }
   })
 }
 
@@ -119,13 +134,13 @@ export function useMeds(): Med[] | undefined {
   return useLiveQuery(() => db.meds.toCollection().sortBy('createdAt'))
 }
 
-/** Finishes an active med inside the caller's transaction and returns the undo. */
-async function finish(med: Med, now: number): Promise<Undo> {
+/** Finishes an active med inside the caller's transaction. Returns the undo and the snoozes it deleted. */
+async function finish(med: Med, now: number): Promise<{ undo: Undo; cancelled: Snooze[] }> {
   const snoozes = await snoozesForMed(med.id)
   await db.snoozes.bulkDelete(snoozes.map((snooze) => snooze.id))
   const finished: Med = { ...med, periods: closeCurrent(med.periods, now), status: 'finished' }
   await db.meds.put(finished)
-  return undoChange(med, finished, snoozes)
+  return { undo: undoChange(med, finished, snoozes), cancelled: snoozes }
 }
 
 /**

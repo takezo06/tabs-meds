@@ -206,6 +206,15 @@ describe('updateMed', () => {
     expect(await db.meds.get(med.id)).toStrictEqual({ ...med, name: 'Metformin XR' })
   })
 
+  it('keeps any field of the med that the edit does not cover', async () => {
+    const med = { ...makeMed(), refillAt: LATER } // a field added to Med later, which MedInput lacks
+    await db.meds.add(med)
+
+    await updateMed(med.id, { ...METFORMIN, name: 'Metformin XR' }, EDITED)
+
+    expect(await db.meds.get(med.id)).toStrictEqual({ ...med, name: 'Metformin XR' })
+  })
+
   it('leaves an unknown med alone', async () => {
     await updateMed('no-such-med', METFORMIN, EDITED)
 
@@ -214,17 +223,19 @@ describe('updateMed', () => {
 })
 
 describe('finishMed', () => {
-  it('closes the current period at now, marks the med finished and deletes its snoozes, keeping its logs', async () => {
+  it('closes the current period at now, marks the med finished and deletes its snoozes, returning them (R35), but keeps its logs', async () => {
     const med = makeMed()
     const other = makeMed({ name: 'Amlodipine' })
+    const snooze = makeSnooze({ medId: med.id })
     const otherSnooze = makeSnooze({ medId: other.id })
     const log = makeLog({ medId: med.id })
     await db.meds.bulkAdd([med, other])
-    await db.snoozes.bulkAdd([makeSnooze({ medId: med.id }), otherSnooze])
+    await db.snoozes.bulkAdd([snooze, otherSnooze])
     await db.doseLogs.add(log)
 
-    await finishMed(med.id, EDITED)
+    const { cancelled } = await finishMed(med.id, EDITED)
 
+    expect(cancelled).toStrictEqual([snooze])
     expect(await db.meds.get(med.id)).toStrictEqual({
       ...med,
       periods: [{ schedule: { kind: 'daily', times: ['08:00'] }, startDate: '2026-12-01', from: 0, to: EDITED }],
@@ -241,7 +252,7 @@ describe('finishMed', () => {
     await db.meds.add(med)
     await db.snoozes.add(snooze)
 
-    const undo = await finishMed(med.id, EDITED)
+    const { undo } = await finishMed(med.id, EDITED)
     expect(await undo()).toStrictEqual([snooze])
 
     expect(await db.meds.toArray()).toStrictEqual([med])
@@ -252,7 +263,7 @@ describe('finishMed', () => {
     const med = makeMed()
     await db.meds.add(med)
     await db.snoozes.add(makeSnooze({ medId: med.id }))
-    const undo = await finishMed(med.id, EDITED)
+    const { undo } = await finishMed(med.id, EDITED)
     await db.meds.update(med.id, { name: 'Metformin XR' })
     const changed = await snapshot()
 
@@ -261,18 +272,35 @@ describe('finishMed', () => {
     expect(await snapshot()).toStrictEqual(changed)
   })
 
-  it('changes nothing for a med that is already finished', async () => {
+  it('changes nothing for a med that is already finished, and cancels no snoozes', async () => {
     const med = makeMed({
       status: 'finished',
       periods: [{ schedule: { kind: 'daily', times: ['08:00'] }, startDate: '2026-12-01', from: 0, to: EDITED }],
     })
     await db.meds.add(med)
+    await db.snoozes.add(makeSnooze({ medId: med.id }))
+    const before = await snapshot()
 
-    const undo = await finishMed(med.id, LATER)
-    expect(await db.meds.get(med.id)).toStrictEqual(med)
+    const { undo, cancelled } = await finishMed(med.id, LATER)
+    expect(cancelled).toStrictEqual([])
+    expect(await snapshot()).toStrictEqual(before)
 
     expect(await undo()).toStrictEqual([])
-    expect(await db.meds.get(med.id)).toStrictEqual(med)
+    expect(await snapshot()).toStrictEqual(before)
+  })
+
+  it('changes nothing for an unknown med, not even snoozes left under its id, and cancels none', async () => {
+    const other = makeMed()
+    await db.meds.add(other)
+    await db.snoozes.bulkAdd([makeSnooze({ medId: other.id }), makeSnooze({ medId: 'no-such-med' })])
+    const before = await snapshot()
+
+    const { undo, cancelled } = await finishMed('no-such-med', LATER)
+    expect(cancelled).toStrictEqual([])
+    expect(await snapshot()).toStrictEqual(before)
+
+    expect(await undo()).toStrictEqual([])
+    expect(await snapshot()).toStrictEqual(before)
   })
 })
 
@@ -362,6 +390,17 @@ describe('restartMed', () => {
     expect(await undo()).toStrictEqual([])
     expect(await db.meds.get(med.id)).toStrictEqual(med)
   })
+
+  it('changes nothing for an unknown med', async () => {
+    await db.meds.add(finishedCourse())
+    const before = await snapshot()
+
+    const undo = await restartMed('no-such-med', RESTARTED, 'Asia/Manila')
+    expect(await snapshot()).toStrictEqual(before)
+
+    expect(await undo()).toStrictEqual([])
+    expect(await snapshot()).toStrictEqual(before)
+  })
 })
 
 describe('deleteMed', () => {
@@ -377,12 +416,13 @@ describe('deleteMed', () => {
     return { med, logs, snooze, other }
   }
 
-  it('deletes the med with its logs and snoozes, and leaves other meds alone', async () => {
-    const { med, other } = await seed()
+  it('deletes the med with its logs and snoozes, returning the snoozes (R35), and leaves other meds alone', async () => {
+    const { med, snooze, other } = await seed()
     const before = await snapshot()
 
-    await deleteMed(med.id)
+    const { cancelled } = await deleteMed(med.id)
 
+    expect(cancelled).toStrictEqual([snooze])
     expect(await snapshot()).toStrictEqual({
       meds: [other],
       logs: before.logs.filter((log) => log.medId === other.id),
@@ -394,7 +434,7 @@ describe('deleteMed', () => {
     const { med, snooze } = await seed()
     const before = await snapshot()
 
-    const undo = await deleteMed(med.id)
+    const { undo } = await deleteMed(med.id)
     expect(await undo()).toStrictEqual([snooze])
 
     expect(await snapshot()).toStrictEqual(before)
@@ -402,7 +442,7 @@ describe('deleteMed', () => {
 
   it('has an undo that changes nothing the second time, and then resolves to no snoozes', async () => {
     const { med } = await seed()
-    const undo = await deleteMed(med.id)
+    const { undo } = await deleteMed(med.id)
     await undo()
     await db.meds.update(med.id, { name: 'Metformin XR' })
     const changed = await snapshot()
@@ -412,19 +452,23 @@ describe('deleteMed', () => {
     expect(await snapshot()).toStrictEqual(changed)
   })
 
-  it('resolves only to snoozes its undo put back, even for a med that was already gone', async () => {
-    const orphan = makeSnooze({ medId: 'gone-med' })
-    await db.snoozes.add(orphan)
-    const undo = await deleteMed('gone-med')
+  it('changes nothing for an unknown med, not even logs and snoozes left under its id, and cancels no snoozes', async () => {
+    await seed()
+    await db.doseLogs.add(makeLog({ medId: 'gone-med' }))
+    await db.snoozes.add(makeSnooze({ medId: 'gone-med' }))
+    const before = await snapshot()
 
-    expect(await undo()).toStrictEqual([orphan])
+    const { undo, cancelled } = await deleteMed('gone-med')
+    expect(cancelled).toStrictEqual([])
+    expect(await snapshot()).toStrictEqual(before)
+
     expect(await undo()).toStrictEqual([])
-    expect(await db.snoozes.toArray()).toStrictEqual([orphan])
+    expect(await snapshot()).toStrictEqual(before)
   })
 
   it('has an undo that keeps a log written for the med after it was deleted', async () => {
     const { med, logs } = await seed()
-    const undo = await deleteMed(med.id)
+    const { undo } = await deleteMed(med.id)
     const newer = makeLog({ medId: med.id, slotAt: logs[0].slotAt, action: 'skipped' })
     await db.doseLogs.add(newer)
 
@@ -432,6 +476,18 @@ describe('deleteMed', () => {
 
     expect(await db.meds.get(med.id)).toStrictEqual(med)
     expect(byId(await db.doseLogs.where('medId').equals(med.id).toArray())).toStrictEqual(byId([newer, logs[1]]))
+  })
+
+  it('has an undo that puts back only the snoozes that are missing, and resolves to those', async () => {
+    const { med, snooze } = await seed()
+    const returned = makeSnooze({ medId: med.id, slotAt: at('2026-12-04T08:00:00+08:00') })
+    await db.snoozes.add(returned)
+    const { undo } = await deleteMed(med.id)
+    await db.snoozes.add(returned) // another write put this one back first
+
+    expect(await undo()).toStrictEqual([snooze])
+
+    expect(byId(await db.snoozes.where('medId').equals(med.id).toArray())).toStrictEqual(byId([snooze, returned]))
   })
 })
 
@@ -453,7 +509,7 @@ describe('finishEndedCourses', () => {
       ],
     })
 
-  it('finishes each active med whose course ended before today, as finishMed does, and returns their names', async () => {
+  it('finishes each active med whose course ended before today, as finishMed does, and returns their names and snoozes (R35)', async () => {
     const ended = course('Amoxicillin', '2026-12-09')
     const lastDay = course('Prednisone', '2026-12-10')
     const ongoing = course('Metformin')
@@ -470,11 +526,15 @@ describe('finishEndedCourses', () => {
         },
       ],
     })
+    const endedSnooze = makeSnooze({ medId: ended.id })
     const otherSnooze = makeSnooze({ medId: ongoing.id })
     await db.meds.bulkAdd([ended, lastDay, ongoing, finishedEarlier])
-    await db.snoozes.bulkAdd([makeSnooze({ medId: ended.id }), otherSnooze])
+    await db.snoozes.bulkAdd([endedSnooze, otherSnooze])
 
-    expect(await finishEndedCourses(NOW, 'Asia/Manila')).toStrictEqual(['Amoxicillin'])
+    expect(await finishEndedCourses(NOW, 'Asia/Manila')).toStrictEqual({
+      names: ['Amoxicillin'],
+      cancelled: [endedSnooze],
+    })
 
     expect(await db.meds.get(ended.id)).toStrictEqual({
       ...ended,
@@ -487,11 +547,26 @@ describe('finishEndedCourses', () => {
     expect(await db.snoozes.toArray()).toStrictEqual([otherSnooze])
   })
 
+  it('returns the snoozes of every med it finishes', async () => {
+    const first = course('Amoxicillin', '2026-12-09')
+    const second = course('Cefalexin', '2026-12-08')
+    const snoozes = [makeSnooze({ medId: first.id }), makeSnooze({ medId: second.id })]
+    await db.meds.bulkAdd([first, second])
+    await db.snoozes.bulkAdd(snoozes)
+
+    const { names, cancelled } = await finishEndedCourses(NOW, 'Asia/Manila')
+
+    expect([...names].sort()).toStrictEqual(['Amoxicillin', 'Cefalexin'])
+    expect(byId(cancelled)).toStrictEqual(byId(snoozes))
+    expect(await db.snoozes.count()).toBe(0)
+  })
+
   it("reads today's date in the zone it is given", async () => {
     await db.meds.add(course('Amoxicillin', '2026-12-09'))
 
-    expect(await finishEndedCourses(NOW, 'UTC')).toStrictEqual([]) // still 2026-12-09 there: its last day
-    expect(await finishEndedCourses(NOW, 'Asia/Manila')).toStrictEqual(['Amoxicillin'])
+    // Still 2026-12-09 in UTC: its last day.
+    expect(await finishEndedCourses(NOW, 'UTC')).toStrictEqual({ names: [], cancelled: [] })
+    expect(await finishEndedCourses(NOW, 'Asia/Manila')).toStrictEqual({ names: ['Amoxicillin'], cancelled: [] })
   })
 })
 

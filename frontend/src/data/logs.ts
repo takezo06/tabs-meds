@@ -1,16 +1,15 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import type { DoseLog, Snooze } from '../domain/types'
-import { snoozesFor, type Undo } from './snoozes'
+import { nothingToUndo, snoozesFor, type Undo } from './snoozes'
 
 // Dose logs: at most one row per med and slot ([medId+slotAt] is unique). Every
 // write makes a row with a fresh id, so an undo can tell whether the slot still
-// holds the row its call wrote. An undo reverts only its own write (ruling R26),
-// which is what lets it work after navigating away (Review Focus 4), and resolves
-// to the snoozes it put back (ruling R33).
+// holds the row its call wrote. An undo is a closure that carries all it puts
+// back, so it still works after navigating away (Review Focus 4). It reverts only
+// its own write (ruling R26), so an undo that comes late leaves a newer write
+// alone, and it resolves to the snoozes it put back (ruling R33).
 // No DOM APIs outside the hook: the service worker imports this file (phase 2).
-
-const nothingToUndo: Undo = async () => []
 
 /** The slot's log, if it has one. */
 function logIn(medId: string, slotAt: number): Promise<DoseLog | undefined> {

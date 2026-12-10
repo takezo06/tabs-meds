@@ -16,6 +16,9 @@ export const SNOOZE_MS = 10 * 60_000
  */
 export type Undo = () => Promise<Snooze[]>
 
+/** The undo of a call that changed nothing. */
+export const nothingToUndo: Undo = async () => []
+
 /** Snoozes a dose until SNOOZE_MS from `now`, under a fresh id (also the server's snoozeId). */
 export async function snoozeDose(medId: string, slotAt: number, now: number): Promise<Snooze> {
   const snooze: Snooze = { id: crypto.randomUUID(), medId, slotAt, fireAt: now + SNOOZE_MS }
