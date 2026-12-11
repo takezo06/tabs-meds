@@ -407,7 +407,7 @@ export const copy = {
     turnOnShort: 'Turn on', // DRAFT
     separator: '\u00b7', // the dot between "Reminders are off" and Turn on, hidden from screen readers
     hide: 'Hide', // DRAFT: the button's word on screen
-    hideFor: 'for a week', // DRAFT: read out after it ("Hide for a week"), hidden on screen
+    hideName: 'Hide for a week', // DRAFT: what screen readers hear for it (it starts with the word on screen)
     saveFailed: "That didn't save. Please try again.", // DRAFT: hiding the line failed (R85)
   },
 

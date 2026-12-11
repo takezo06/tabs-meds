@@ -62,6 +62,8 @@ function AddMed(): JSX.Element {
   const notifier = useNotifier()
   const toast = useToast()
   const meds = useMeds()
+  // False once the person has left this screen (R113: a late redirect must not follow them).
+  const mounted = useRef(true)
   const [step, setStep] = useState<Step>(1)
   const [draft, setDraft] = useState<MedDraft>(() => newDraft(now, deviceTimeZone()))
   // The step whose errors show, once Next or Save was pressed on it.
@@ -79,6 +81,13 @@ function AddMed(): JSX.Element {
   const errors: MedErrors = checked === step ? stepErrors(allErrors(draft, thisYear), step) : {}
 
   const change = (update: Partial<MedDraft>) => setDraft((current) => ({ ...current, ...update }))
+
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   // The name field takes focus when the flow opens. In an effect, so after App has
   // focused the heading on arriving here: the field wins, and its label is read out.
@@ -148,8 +157,16 @@ function AddMed(): JSX.Element {
     toast({ message: copy.meds.added(result.input.name) })
     // R113: after the first med with a time, offer reminders when they are off (the
     // toast still shows). The notifier gets a second at most; then Today, as always.
-    if (firstMed && result.input.schedule.kind !== 'asNeeded' && (await offerRemindersAfterFirstSave(notifier))) {
-      navigate({ name: 'reminders' }, { replace: true, search: `?med=${encodeURIComponent(added.id)}` })
+    // Someone who left during that second (a tab, Back) stays where they went.
+    if (firstMed && result.input.schedule.kind !== 'asNeeded') {
+      const offer = await offerRemindersAfterFirstSave(notifier)
+      if (!mounted.current) {
+        // Left already: no redirect.
+      } else if (offer) {
+        navigate({ name: 'reminders' }, { replace: true, search: `?med=${encodeURIComponent(added.id)}` })
+      } else {
+        navigate({ name: 'today' })
+      }
     } else {
       navigate({ name: 'today' })
     }

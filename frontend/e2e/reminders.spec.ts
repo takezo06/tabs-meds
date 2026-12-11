@@ -125,6 +125,28 @@ test('the first med leads to /reminders, which meets the UI Definition of Done; 
 
   await page.getByRole('link', { name: copy.nav.settings }).click()
   await expect(page.getByText(copy.settings.reminderState.on)).toBeVisible()
+
+  // Back on /reminders once they are on: it says so, with the way back.
+  await page.goto('/reminders')
+  await expect(page.getByText(r.on)).toBeVisible()
+  await expect(page.getByRole('link', { name: r.backToToday })).toBeVisible()
+  await expectScreenDoD(page)
+})
+
+test('Settings with reminders off: the state in words and Turn on reminders meet the UI Definition of Done', async ({
+  page,
+  context,
+}) => {
+  await useWebPush(page, context)
+  await openApp(page, '/settings')
+
+  await expect(page.getByText(copy.settings.reminderState.off)).toBeVisible()
+  const turnOn = page.getByRole('link', { name: r.turnOn })
+  await expect(turnOn).toBeVisible()
+  await expectScreenDoD(page)
+
+  await turnOn.click()
+  await expect(page.getByText(r.askAll)).toBeVisible()
 })
 
 test('Not now goes to Today, whose calm line offers Turn on and hides for a week', async ({ page, context }) => {
@@ -143,7 +165,7 @@ test('Not now goes to Today, whose calm line offers Turn on and hides for a week
   await expect(page.getByText(r.askAll)).toBeVisible()
   await page.getByRole('button', { name: r.notNow }).click()
 
-  await page.getByRole('button', { name: `${r.hide} ${r.hideFor}` }).click()
+  await page.getByRole('button', { name: r.hideName, exact: true }).click()
   await expect(page.getByText(r.offLine)).toHaveCount(0)
   await page.reload()
   await expect(page.getByRole('heading', { level: 1, name: copy.today.title })).toBeVisible()
@@ -161,6 +183,22 @@ test('blocked: how to allow notifications in Chrome meets the UI Definition of D
 
   await page.getByRole('button', { name: r.continue }).click()
   await expect(page.getByRole('heading', { level: 1, name: copy.today.title })).toBeVisible()
+})
+
+// Guard for the patch in useWebPush: Playwright's headless Chromium shell reads
+// Notification.permission as 'denied' even after grantPermissions, while requestPermission()
+// answers 'granted'. If this test fails, the browser reads the grant correctly now: drop the
+// permission getter patch in useWebPush (keep grantPermissions) and this test with it.
+test('headless Chromium still misreads a granted notification permission (why useWebPush patches it)', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['notifications'])
+  await openApp(page)
+
+  const reading = await page.evaluate(async () => ({ before: Notification.permission, answer: await Notification.requestPermission() }))
+
+  expect(reading).toEqual({ before: 'denied', answer: 'granted' })
 })
 
 test.describe('on an iPhone, in Safari', () => {

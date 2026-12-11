@@ -95,7 +95,11 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0 var(--space-2);
-  margin: calc(-1 * var(--space-2)) 0 var(--space-3);
+  margin: 0 0 var(--space-3);
+}
+/* Right under the progress words it closes up a little, so the two read as the day's header. */
+.today-progress + .reminders-off {
+  margin-top: calc(-1 * var(--space-2));
 }
 .reminders-off-text {
   margin: 0;

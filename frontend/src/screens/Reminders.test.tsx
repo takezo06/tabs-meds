@@ -10,6 +10,7 @@ import type { Med } from '../domain/types'
 import { useReminderState } from '../features/reminders/useReminderState'
 import type { ReminderState } from '../notify/notifier'
 import { makeMed, resetDb } from '../test/db'
+import { navigate } from '../router'
 import { ToastProvider } from '../ui/Toast'
 import { MedFormScreen } from './MedForm'
 import { RemindersScreen } from './Reminders'
@@ -96,7 +97,7 @@ describe('the first save', () => {
 
   /** Adds Metformin, daily at 10:00 (the new med's first time), or as needed. */
   async function addMetformin({ asNeededMed = false } = {}) {
-    renderAt('/meds/new', <MedFormScreen />)
+    const view = renderAt('/meds/new', <MedFormScreen />)
     fireEvent.change(screen.getByRole('textbox', { name: m.name }), { target: { value: 'Metformin' } })
     fireEvent.click(button(m.next))
     await screen.findByRole('heading', { level: 1, name: m.whenTitle })
@@ -104,6 +105,7 @@ describe('the first save', () => {
     fireEvent.click(button(m.next))
     await screen.findByRole('heading', { level: 1, name: m.lookTitle })
     fireEvent.click(button(m.skip))
+    return view
   }
 
   it.each<ReminderState>(['off', 'needsInstall'])('goes to /reminders for that med when reminders are %s', async (state) => {
@@ -150,6 +152,21 @@ describe('the first save', () => {
 
     expect(location.pathname).toBe('/meds/new')
     await waitFor(() => expect(location.pathname).toBe('/today'), { timeout: 2000 })
+  })
+
+  it('stays where the person went when they left the form while the notifier was answering', async () => {
+    const answer = deferred<ReminderState>()
+    notifier.state.mockReturnValue(answer.promise)
+
+    const view = await addMetformin()
+    await screen.findByText(m.added('Metformin'))
+    act(() => navigate({ name: 'meds' })) // the Meds tab, or Back
+    view.unmount()
+    await act(async () => answer.resolve('off'))
+    await settle()
+
+    expect(location.pathname).toBe('/meds')
+    expect(notifier.syncSchedule).toHaveBeenCalled() // the reminders still hear of the new med
   })
 })
 
@@ -256,6 +273,48 @@ describe('/reminders', () => {
     expect(button(r.notNow)).toBeEnabled()
   })
 
+  it.each([
+    ['a closed prompt', 'default'],
+    ['Tabs could not be reached', 'granted'],
+] as const)('after %s, Turn on has keyboard focus again', async (_case, permission) => {
+    vi.stubGlobal('Notification', { permission })
+    const answer = deferred<ReminderState>()
+    notifier.enable.mockReturnValue(answer.promise)
+    renderAt('/reminders', <RemindersScreen />)
+    await screen.findByText(r.askAll)
+
+    const turnOn = button(r.turnOn)
+    act(() => turnOn.focus())
+    fireEvent.click(turnOn)
+    // A browser moves focus off a button once it is disabled (busy); jsdom doesn't, so do as it does.
+    const busy = await screen.findByRole('button', { name: r.turningOn })
+    act(() => busy.blur())
+    expect(document.body).toHaveFocus()
+    await act(async () => answer.resolve('off'))
+
+    await waitFor(() => expect(button(r.turnOn)).toHaveFocus())
+    if (permission === 'granted') expect(screen.getByRole('alert')).toHaveTextContent(r.failed)
+  })
+
+  it('a second screen showing the state follows enable() too: Today\'s line goes once reminders are on', async () => {
+    await db.meds.add(makeMed({ periods: daily('08:00', '21:00') }))
+    renderAt(
+      '/reminders',
+      <>
+        <RemindersScreen />
+        <TodayScreen />
+      </>,
+    )
+    expect(await screen.findByText(r.offLine)).toBeInTheDocument()
+    const asked = notifier.state.mock.calls.length
+
+    notifier.state.mockResolvedValue('on') // enable() stores nothing here: only reminderStateChanged() can tell Today
+    fireEvent.click(button(r.turnOn))
+
+    await waitFor(() => expect(screen.queryByText(r.offLine)).toBeNull())
+    expect(notifier.state.mock.calls.length).toBeGreaterThan(asked)
+  })
+
   it('a failing enable() is logged by kind and says Tabs could not be reached', async () => {
     const logged = vi.spyOn(console, 'warn').mockImplementation(() => {})
     notifier.enable.mockRejectedValue(new TypeError('Metformin'))
@@ -351,7 +410,7 @@ describe("Today's reminders-off line", () => {
 
     expect(await screen.findByText(r.offLine)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: r.turnOnShort })).toHaveAttribute('href', '/reminders')
-    expect(button(`${r.hide} ${r.hideFor}`)).toBeInTheDocument()
+    expect(button(r.hideName)).toBeInTheDocument()
   })
 
   it.each<ReminderState>(['on', 'unsupported'])('does not show when reminders are %s', async (state) => {
@@ -378,7 +437,7 @@ describe("Today's reminders-off line", () => {
     const view = await showToday([makeMed({ periods: daily('08:00', '21:00') })])
     await screen.findByText(r.offLine)
 
-    fireEvent.click(button(`${r.hide} ${r.hideFor}`))
+    fireEvent.click(button(r.hideName))
 
     await waitFor(() => expect(line()).toBeNull())
     expect(await getSetting('remindersHiddenUntil')).toBe(NOW + 7 * DAY)
@@ -398,7 +457,7 @@ describe("Today's reminders-off line", () => {
     await showToday([makeMed({ periods: daily('08:00', '21:00') })])
     await screen.findByText(r.offLine)
 
-    fireEvent.click(button(`${r.hide} ${r.hideFor}`))
+    fireEvent.click(button(r.hideName))
 
     await waitFor(() => expect(toast()).toHaveTextContent(r.saveFailed))
     expect(line()).toBeInTheDocument()

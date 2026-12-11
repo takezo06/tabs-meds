@@ -46,6 +46,8 @@ export function RemindersScreen(): JSX.Element {
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
+  // Turn on was disabled while busy, so the browser took focus off it: it gets focus back once it is enabled again.
+  const refocus = useRef(false)
   const mounted = useRef(true)
   const root = useRef<HTMLDivElement>(null)
   const lead = useRef<HTMLParagraphElement>(null)
@@ -80,12 +82,20 @@ export function RemindersScreen(): JSX.Element {
         } else if (result === 'off') {
           // A closed prompt is no failure: the question stays, as it was.
           if (!promptDismissed()) setFailed(true)
-          root.current?.querySelector<HTMLElement>('[data-turn-on] button')?.focus()
+          refocus.current = true // after the render that enables it: a disabled button can't take focus
         } else {
           setOutcome(result)
         }
       })
   }
+
+  // After the render that enabled Turn on again (focusing a disabled button does nothing). The
+  // "Couldn't reach Tabs" line is still announced: it is in a role=alert region.
+  useEffect(() => {
+    if (!refocus.current || busy) return
+    refocus.current = false
+    root.current?.querySelector<HTMLElement>('[data-turn-on] button')?.focus()
+  }, [busy])
 
   // A new view in place of the question: its first line takes focus, so it is read out.
   useEffect(() => {

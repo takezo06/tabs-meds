@@ -17,7 +17,7 @@ const HIDE_FOR_MS = 7 * 24 * 60 * 60_000
 
 /**
  * Today's one calm line when reminders can't reach this phone while Tabs is closed (R116):
- * "Reminders are off · Turn on", and Hide (for a week, as screen readers hear it). Only when they are off, blocked or need the
+ * "Reminders are off · Turn on", and Hide ("Hide for a week" to screen readers). Only when they are off, blocked or need the
  * app installed, and some med has a time to remind of; never for a browser that can't do it at
  * all (it would nag about something nobody can fix), and nothing until the state and the stored
  * "hidden until" are known, so it never flashes.
@@ -54,8 +54,10 @@ export function RemindersOff({ meds, now }: { meds: readonly Med[]; now: number 
         {r.turnOnShort}
       </Link>
       <Button variant="quiet" onPress={() => void hide()}>
-        {r.hide}{' '}
-        <span className="visually-hidden">{r.hideFor}</span>
+        {/* "Hide" on screen; "Hide for a week" to screen readers, whole, so the name never
+            depends on how a browser joins a space across elements. */}
+        <span aria-hidden="true">{r.hide}</span>
+        <span className="visually-hidden">{r.hideName}</span>
       </Button>
     </div>
   )
