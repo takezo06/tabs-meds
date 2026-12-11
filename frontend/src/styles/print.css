@@ -31,13 +31,15 @@
     break-inside: avoid;
     page-break-inside: avoid;
   }
+  /* Text stays at the app's sizes in rem (body 1rem, never below 16 px); a page of A4 holds the
+     five columns at that size. */
   .report-table {
     table-layout: auto;
-    font-size: 11pt;
+    font-size: 1rem;
   }
   .report-table th,
   .report-table td {
-    padding: 3pt 6pt;
+    padding: 0.25rem 0.5rem;
     border: 1px solid #000;
   }
   .report-table thead {

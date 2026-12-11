@@ -77,6 +77,10 @@
 .history-export-actions .button {
   width: 100%;
 }
+.history-export-hint {
+  margin: var(--space-1) 0 0;
+  text-align: center;
+}
 
 /* The printable report: the days it covers, Print or save as PDF, then a table per day. On a
    wide screen (and on paper, see styles/print.css) each day is a plain table. On a phone, or with

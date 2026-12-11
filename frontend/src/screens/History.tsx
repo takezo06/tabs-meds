@@ -54,14 +54,16 @@ interface HistoryData extends DoseData {
   days: Day[]
   /** The oldest day shown, or null while nothing has loaded. */
   shownFrom: LocalDate | null
-  /** Whether a day before the oldest shown has doses: Show earlier. */
+  /** Whether a day before the oldest shown may have doses (a med covers it): Show earlier. */
   more: boolean
+  /** Whether the logs loaded are those of the range last asked for. */
+  settled: boolean
 }
 
 /**
  * The past days of the last `pages` x 14, kept up to date. The logs load for whole days, from the
  * start of the oldest day shown to the start of today, so the query changes only with the day or
- * Show earlier, never on a tick of the clock. While more days load, the days already loaded stay.
+ * a new page, never on a tick of the clock. While more days load, the days already loaded stay.
  */
 function useHistory(pages: number): HistoryData {
   const now = useNow()
@@ -81,7 +83,19 @@ function useHistory(pages: number): HistoryData {
   return useMemo(() => {
     const base = { now, tz, today, timeFormat, todayDoses: NONE } // a late log never ends a course
     if (meds === undefined || snoozes === undefined || covered === null) {
-      return { ...base, loading: true, meds: NONE, logs: NONE, logsFrom, logsTo, snoozes: NONE, days: NONE, shownFrom: null, more: false }
+      return {
+        ...base,
+        loading: true,
+        meds: NONE,
+        logs: NONE,
+        logsFrom,
+        logsTo,
+        snoozes: NONE,
+        days: NONE,
+        shownFrom: null,
+        more: false,
+        settled: false,
+      }
     }
     const windowFrom = todayDate(covered.from, tz)
     const earliest = earliestDate(meds, NONE, tz)
@@ -107,6 +121,7 @@ function useHistory(pages: number): HistoryData {
       days,
       shownFrom,
       more: earliest !== null && earliest < windowFrom,
+      settled: covered.from === logsFrom && covered.to === logsTo,
     }
   }, [now, tz, today, timeFormat, meds, snoozes, covered, logsFrom, logsTo])
 }
@@ -122,31 +137,43 @@ export function HistoryScreen(): JSX.Element {
   const [sheetDose, setSheetDose] = useState<Dose | null>(null)
   const [exporting, setExporting] = useState(false)
   const root = useRef<HTMLDivElement>(null)
-  // Show earlier was pressed while the oldest day shown was this: focus may have to move on.
-  const focusBelow = useRef<LocalDate | null>(null)
+  // R91: the days the pages last asked for must bring one with doses, before this date (null: any
+  // day at all). Until they do, and while a med may cover an earlier day, another page is asked for.
+  const [wantBelow, setWantBelow] = useState<LocalDate | null>(null)
+  // Show earlier was pressed, asking for days before this date: once they are in, focus may have
+  // to move on. Kept with the request, so an effect of an older render never takes it (a quick
+  // second press can come before the first one's effect has run).
+  const focusFor = useRef<{ below: LocalDate | null } | null>(null)
 
-  // The new days are in. Focus stays on Show earlier while it is there; once it is gone (no
-  // earlier days left), it goes to the first new day's heading, so it is never lost.
+  const found = wantBelow === null ? data.days.length > 0 : data.days.some((day) => day.date < wantBelow)
+  const done = !data.loading && data.settled && (found || !data.more)
+  // Nothing in these weeks, but a med covers earlier ones: the next page is asked for at once.
+  // Once asked, the data is not settled until it comes, so this asks once per page.
+  if (!data.loading && data.settled && !found && data.more) setPages(pages + 1)
+
   useEffect(() => {
-    const below = focusBelow.current
-    if (below === null || data.shownFrom === null || data.shownFrom >= below) return
-    focusBelow.current = null
+    if (!done || focusFor.current === null || focusFor.current.below !== wantBelow) return
+    focusFor.current = null
+    // Focus stays on Show earlier while it is there; once it is gone (no earlier days left), it
+    // goes to the first new day's heading, so it is never lost.
     if (data.more) return
-    const target = data.days.find((day) => day.date < below) ?? data.days.at(-1)
+    const target = data.days.find((day) => wantBelow === null || day.date < wantBelow) ?? data.days.at(-1)
     if (target) root.current?.querySelector<HTMLElement>(`[data-date="${target.date}"]`)?.focus()
-  }, [data])
+  }, [done, data, wantBelow])
 
   function showEarlier() {
-    focusBelow.current = data.shownFrom
+    focusFor.current = { below: data.shownFrom }
+    setWantBelow(data.shownFrom)
     setPages((count) => count + 1)
   }
 
-  const nothing = !data.loading && data.days.length === 0 && !data.more
+  // Nothing drawn while the first days are looked for; then the days, or the line that there are none.
+  const searching = data.loading || (!done && data.days.length === 0)
 
   return (
     <div className="history" ref={root}>
       <Page title={copy.history.title}>
-        {data.loading ? null : nothing ? (
+        {searching ? null : data.days.length === 0 ? (
           <p className="history-empty">{copy.history.empty}</p>
         ) : (
           <>
@@ -155,7 +182,6 @@ export function HistoryScreen(): JSX.Element {
                 {copy.history.export}
               </Button>
             </div>
-            {data.days.length === 0 ? <p className="history-empty">{copy.history.nothingShown}</p> : null}
             {data.days.map((day) => (
               <HistoryDay key={day.date} day={day} data={data} onOpen={setSheetDose} />
             ))}
@@ -279,13 +305,19 @@ function ExportForm({ data, onDone }: { data: HistoryData; onDone: () => void })
         <Button variant="primary" size="large" onPress={report}>
           {copy.history.printableReport}
         </Button>
-        <Button variant="secondary" onPress={csv} isDisabled={logs === undefined}>
-          {copy.history.csvFile}
-        </Button>
+        <div className="history-export-csv">
+          <Button variant="secondary" onPress={csv} isDisabled={logs === undefined}>
+            {copy.history.csvFile}
+          </Button>
+          <p className="history-export-hint">{copy.history.csvHint}</p>
+        </div>
       </div>
     </div>
   )
 }
+
+/** How long a downloaded file's object URL is kept. */
+const REVOKE_AFTER_MS = 40_000
 
 /** Saves `blob` as `fileName` through a link made for the purpose, then lets the link and the blob go. */
 function download(blob: Blob, fileName: string): void {
@@ -299,7 +331,8 @@ function download(blob: Blob, fileName: string): void {
     link.click()
   } finally {
     link.remove()
-    // The download has its own hold on the file by now; a moment later is safe for every engine.
-    setTimeout(() => URL.revokeObjectURL(url), 0)
+    // WebKit, and an installed app, may read the file a while after the click: let it go after
+    // 40 s, as FileSaver does.
+    setTimeout(() => URL.revokeObjectURL(url), REVOKE_AFTER_MS)
   }
 }

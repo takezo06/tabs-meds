@@ -79,10 +79,15 @@ export function rowsSince(
   const rows: HistoryRow[] = []
   for (let date = addDays(today, -1); date >= first; date = addDays(date, -1)) {
     const doses = [...dosesOnDate(meds, logs, snoozes, date, tz, now), ...(asNeededByDate.get(date) ?? [])]
-    doses.sort((a, b) => a.slotAt - b.slotAt || a.med.name.localeCompare(b.med.name) || (a.med.id < b.med.id ? -1 : 1))
+    doses.sort((a, b) => a.slotAt - b.slotAt || a.med.name.localeCompare(b.med.name) || compareIds(a.med.id, b.med.id))
     for (const dose of doses) rows.push({ date, dose })
   }
   return rows
+}
+
+/** Ids in a fixed order, 0 for the same id: a consistent comparator (I). */
+function compareIds(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0
 }
 
 /**

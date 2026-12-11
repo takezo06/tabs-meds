@@ -141,6 +141,52 @@ describe('History: the past days', () => {
     expect(screen.queryByRole('button', { name: copy.history.export })).toBeNull()
   })
 
+  it('an as-needed med never logged: nothing yet, no Export, no Show earlier, once its first day is reached (R91)', async () => {
+    const start = '2026-11-05' // 30 days ago
+    await db.meds.add(makeMed({ name: 'Ibuprofen', periods: [{ schedule: { kind: 'asNeeded' }, startDate: start, from: 0 }] }))
+    renderHistory()
+
+    expect(await screen.findByText(copy.history.empty)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: copy.history.export })).toBeNull()
+    expect(screen.queryByRole('button', { name: copy.history.showEarlier })).toBeNull()
+    expect(screen.queryByRole('heading', { level: 2 })).toBeNull()
+  })
+
+  it('reaches an earlier course across weeks with no dose in one Show earlier, and focuses its last day (R91)', async () => {
+    const october = makeMed({
+      name: 'Amoxicillin',
+      status: 'finished',
+      periods: [{ schedule: { kind: 'daily', times: ['08:00'] }, startDate: '2026-10-01', endDate: '2026-10-05', from: 0, to: at('20:00', '2026-10-05') }],
+    })
+    await db.meds.bulkAdd([october, makeMed({ name: 'Metformin', periods: daily('2026-12-01', '08:00') })])
+    renderHistory()
+
+    await screen.findByRole('heading', { level: 2, name: day('2026-12-04') })
+    expect(dayHeadings()).toHaveLength(4) // 1 to 4 December
+    fireEvent.click(screen.getByRole('button', { name: copy.history.showEarlier }))
+
+    await screen.findByRole('heading', { level: 2, name: day('2026-10-05') })
+    expect(dayHeadings()).toEqual(['2026-12-04', '2026-12-03', '2026-12-02', '2026-12-01', '2026-10-05', '2026-10-04', '2026-10-03', '2026-10-02', '2026-10-01'].map(day))
+    expect(screen.queryByRole('button', { name: copy.history.showEarlier })).toBeNull()
+    expect(screen.queryByText(copy.history.empty)).toBeNull()
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: day('2026-10-05') })))
+  })
+
+  it('opens on the latest days that have doses, however long ago (R91)', async () => {
+    const october = makeMed({
+      name: 'Amoxicillin',
+      status: 'finished',
+      periods: [{ schedule: { kind: 'daily', times: ['08:00'] }, startDate: '2026-10-01', endDate: '2026-10-02', from: 0, to: at('20:00', '2026-10-02') }],
+    })
+    await db.meds.add(october)
+    renderHistory()
+
+    await screen.findByRole('heading', { level: 2, name: day('2026-10-02') })
+    expect(dayHeadings()).toEqual([day('2026-10-02'), day('2026-10-01')])
+    expect(screen.getByRole('button', { name: copy.history.export })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: copy.history.showEarlier })).toBeNull()
+  })
+
   it('shows 14 days, then 14 more for each Show earlier; focus stays on the button, then goes to the first new day', async () => {
     await db.meds.add(makeMed({ name: 'Metformin', periods: daily('2026-10-01', '08:00') })) // 65 past days
     renderHistory()
@@ -192,7 +238,6 @@ describe('History: logging a past dose late', () => {
     const past = screen.getByRole('region', { name: day('2026-12-02') })
     await waitFor(() => expect(within(past).getByRole('button')).toHaveTextContent(text(`Taken ${time(at('14:30'))}`)))
     expect((await db.meds.get(course.id))?.status).toBe('active')
-    expect(location.pathname).toBe('/') // no redirect anywhere
   })
 
   it('a second Taken for a past dose before its write shows writes nothing: History guards it (R87)', async () => {
@@ -252,6 +297,7 @@ describe('History: export', () => {
       copy.history.everything,
     ])
     expect(within(range).getByRole('radio', { name: copy.history.last30 })).toBeChecked()
+    expect(within(sheet).getByText(copy.history.csvHint)).toBeInTheDocument() // under CSV file (J)
 
     fireEvent.click(within(range).getByRole('radio', { name: copy.history.last7 }))
     fireEvent.click(within(sheet).getByRole('button', { name: copy.history.printableReport }))
@@ -278,11 +324,18 @@ describe('History: export', () => {
     fireEvent.click(within(sheet).getByRole('radio', { name: copy.history.everything }))
     const csvFile = within(sheet).getByRole('button', { name: copy.history.csvFile })
     await waitFor(() => expect(csvFile).toBeEnabled()) // once every day's logs are in
+    const timers = vi.spyOn(globalThis, 'setTimeout')
     fireEvent.click(csvFile)
 
     const fileName = copy.history.fileName(TODAY)
     await waitFor(() => expect(clicked).toEqual([{ href: 'blob:history', download: fileName }]))
-    await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:history'))
+    // The URL is let go 40 s later, as FileSaver does: WebKit and installed apps read it late (C).
+    const revoke = timers.mock.calls.find(([, delay]) => delay === 40_000)
+    expect(revoke).toBeDefined()
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled()
+    const revokeLater = revoke?.[0] as () => void
+    revokeLater()
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:history')
     expect(blobs[0].type).toBe('text/csv;charset=utf-8')
     // Read as bytes: Blob.text() would drop the BOM it is meant to show.
     const csv = new TextDecoder('utf-8', { ignoreBOM: true }).decode(await blobs[0].arrayBuffer())

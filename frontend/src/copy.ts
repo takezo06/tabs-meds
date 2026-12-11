@@ -287,8 +287,6 @@ export const copy = {
     csvFile: 'CSV file',
     // No past day has a dose yet: History has nothing to show or export.
     empty: 'No past doses yet. Each day shows here once it is over.', // DRAFT
-    // The days shown have no dose, but earlier days do (Show earlier).
-    nothingShown: 'No doses on these days.', // DRAFT
     progress: (taken: number, total: number) => `${taken} of ${total} taken`,
     showEarlier: 'Show earlier',
     export: 'Export',
@@ -310,6 +308,8 @@ export const copy = {
     columns: { time: 'Time', med: 'Med', amount: 'Amount', status: 'Status', takenAt: 'Taken at' },
     // A dose taken on another date than its own (late, past midnight): "6 Dec, 12:05 AM".
     takenOn: (date: string, time: string) => `${date}, ${time}`,
+    // Under CSV file: what the file is for.
+    csvHint: 'For a spreadsheet app.', // DRAFT
   },
 
   // owner: Track F1

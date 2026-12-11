@@ -1,4 +1,4 @@
-import { addDays } from '@tabs-meds/shared'
+import { addDays, localToUtc, zonedParts } from '@tabs-meds/shared'
 import { describe, expect, it } from 'vitest'
 import { copy } from '../copy'
 import { makeLog, makeMed, makeSnooze } from '../test/db'
@@ -110,6 +110,28 @@ describe('historyRows', () => {
     })
     // Mondays only: 30 November in the last 7 days.
     expect(historyRows([vitamin], [], TZ, NOW, 7).map((row) => row.date)).toEqual(['2026-11-30'])
+  })
+
+  it('keeps whole local days across a change of clocks: New York, 1 November 2026 has 25 hours (G)', () => {
+    const NY = 'America/New_York'
+    const ny = (time: string, date: string) => localToUtc(date, time, NY)
+    const med = makeMed({ name: 'Metformin', periods: daily('2026-10-30', '00:30', '08:00', '23:30') })
+    const later = makeMed({ name: 'Zinc', periods: daily('2026-10-30', '08:00') })
+    const rows = historyRows([later, med], [], NY, ny('12:00', '2026-11-03'), 7)
+
+    expect(rows.map((row) => row.date)).toEqual(
+      ['2026-11-02', '2026-11-01', '2026-10-31', '2026-10-30'].flatMap((date) => [date, date, date, date]),
+    )
+    for (const { date, dose } of rows) expect(zonedParts(dose.slotAt, NY).date).toBe(date)
+    expect(new Set(rows.map(({ dose }) => `${dose.med.id}|${dose.slotAt}`)).size).toBe(rows.length) // each once
+    const november1 = rows.filter((row) => row.date === '2026-11-01')
+    expect(november1.map(({ dose }) => [zonedParts(dose.slotAt, NY).time, dose.med.name])).toEqual([
+      ['00:30', 'Metformin'],
+      ['08:00', 'Metformin'],
+      ['08:00', 'Zinc'],
+      ['23:30', 'Metformin'],
+    ])
+    expect(november1[3].dose.slotAt - november1[0].dose.slotAt).toBe(24 * 3_600_000) // 23 h of clock, 24 h of time
   })
 
   it('is empty with no meds, or for a med added today', () => {

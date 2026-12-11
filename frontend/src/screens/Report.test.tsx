@@ -76,6 +76,34 @@ describe('Report', () => {
     ])
   })
 
+  it('keeps the table roles on every part, which the phone layout restyles (F)', async () => {
+    renderReport('?range=7')
+
+    const table = (await screen.findAllByRole('table'))[0]
+    for (const group of table.querySelectorAll('thead, tbody')) expect(group).toHaveAttribute('role', 'rowgroup')
+    for (const row of table.querySelectorAll('tr')) expect(row).toHaveAttribute('role', 'row')
+    for (const header of table.querySelectorAll('th')) expect(header).toHaveAttribute('role', 'columnheader')
+    for (const cell of table.querySelectorAll('td')) expect(cell).toHaveAttribute('role', 'cell')
+  })
+
+  it('shows an as-needed dose with the same Taken chip as History, and "As needed" for its time (H)', async () => {
+    const ibuprofen = makeMed({ name: 'Ibuprofen', periods: [{ schedule: { kind: 'asNeeded' }, startDate: '2026-12-01', from: 0 }] })
+    await db.meds.add(ibuprofen)
+    await db.doseLogs.add(makeLog({ medId: ibuprofen.id, slotAt: at('15:00', '2026-12-04'), at: at('15:00', '2026-12-04') }))
+    renderReport('?range=7')
+
+    const yesterday = (await screen.findAllByRole('table'))[0]
+    const ibuprofenRow = within(yesterday).getByText('Ibuprofen').closest('tr') as HTMLElement
+    expect(within(ibuprofenRow).getAllByRole('cell').map((cell) => text(cell.textContent ?? ''))).toEqual([
+      copy.history.asNeeded,
+      'Ibuprofen',
+      '1 tablet',
+      text(`Taken ${time(at('15:00'))}`),
+      text(time(at('15:00'))),
+    ])
+    expect(ibuprofenRow.querySelector('.chip[data-status="taken"]')).not.toBeNull()
+  })
+
   it('reads 30 days from a range it does not know', async () => {
     renderReport('?range=forever')
 

@@ -7,7 +7,7 @@ import { useMeds } from '../data/meds'
 import { useSetting } from '../data/settings'
 import { useSnoozes } from '../data/snoozes'
 import { dayProgress, todayDate } from '../domain/doses'
-import { firstDateOf, historyRows, isAsNeededRow, statusWords, takenAt, type ExportRange, type HistoryRow } from '../domain/export'
+import { firstDateOf, historyRows, isAsNeededRow, takenAt, type ExportRange, type HistoryRow } from '../domain/export'
 import { formatAmount, formatFullDate, formatShortDate, formatTime } from '../domain/format'
 import type { LocalDate, Settings } from '../domain/types'
 import { Button } from '../ui/Button'
@@ -122,30 +122,49 @@ function ReportDay({
             </>
           ) : null}
         </caption>
-        <thead>
-          <tr>
-            <th scope="col">{columns.time}</th>
-            <th scope="col">{columns.med}</th>
-            <th scope="col">{columns.amount}</th>
-            <th scope="col">{columns.status}</th>
-            <th scope="col">{columns.takenAt}</th>
+        {/* Each part names its role: on a phone they are drawn as cards, and WebKit drops a
+            table's own roles from parts whose display changes (F). */}
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader" scope="col">
+              {columns.time}
+            </th>
+            <th role="columnheader" scope="col">
+              {columns.med}
+            </th>
+            <th role="columnheader" scope="col">
+              {columns.amount}
+            </th>
+            <th role="columnheader" scope="col">
+              {columns.status}
+            </th>
+            <th role="columnheader" scope="col">
+              {columns.takenAt}
+            </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {rows.map((row) => {
             const asNeeded = isAsNeededRow(row)
             const { dose } = row
+            const taken = takenAt(row)
             return (
-              <tr key={`${dose.med.id}|${dose.slotAt}`}>
-                <td className="report-time" data-label={columns.time}>
-                  {asNeeded ? '' : time(dose.slotAt)}
+              <tr role="row" key={`${dose.med.id}|${dose.slotAt}`}>
+                {/* "As needed" stands alone on a phone's card: no "Time" before it. */}
+                <td role="cell" className="report-time" data-label={asNeeded ? undefined : columns.time}>
+                  {asNeeded ? copy.history.asNeeded : time(dose.slotAt)}
                 </td>
-                <td className="report-med" translate="no">
+                <td role="cell" className="report-med" translate="no">
                   {dose.med.name}
                 </td>
-                <td data-label={columns.amount}>{formatAmount(dose.med.amount, dose.med.unit)}</td>
-                <td className="report-status">{asNeeded ? statusWords(row) : <StatusChip status={dose.status} />}</td>
-                <td className="report-time" data-label={columns.takenAt}>
+                <td role="cell" data-label={columns.amount}>
+                  {formatAmount(dose.med.amount, dose.med.unit)}
+                </td>
+                <td role="cell" className="report-status">
+                  {/* An as-needed dose as History shows it: Taken and when (H). */}
+                  <StatusChip status={dose.status} time={asNeeded && taken !== null ? time(taken) : undefined} />
+                </td>
+                <td role="cell" className="report-time" data-label={columns.takenAt}>
                   {takenWords(row)}
                 </td>
               </tr>
