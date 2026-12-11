@@ -98,12 +98,26 @@ export function MissedScreen(): JSX.Element {
     }
   }, [currentKey])
 
+  // Item 4 (P1): after a navigation here (the redirect from Today), focus must land on a heading
+  // that already names the dose: one that first read the loading title would be announced as that.
+  // So while loading, the screen has no heading at all (an exception to the shell's "heading on the
+  // first render" rule): App then focuses <main>, and the heading takes focus from it once the
+  // doses are in. On a first load App focuses nothing, and neither does this.
+  const focusOnLoad = useRef(true)
+  useEffect(() => {
+    if (data.loading || !focusOnLoad.current) return
+    focusOnLoad.current = false
+    const main = root.current?.closest('main')
+    if (main && document.activeElement === main) root.current?.querySelector<HTMLElement>('h1')?.focus()
+  }, [data.loading])
+
+  if (data.loading) return <div className="missed" ref={root} />
+
   if (current === undefined) {
-    // The heading is there from the first render (App focuses it after a navigation).
     return (
       <div className="missed" ref={root}>
         <Page title={copy.missed.title} back={TODAY}>
-          {data.loading || allAnswered ? null : (
+          {allAnswered ? null : (
             <div className="missed-empty">
               <p>{copy.missed.nothingToReview}</p>
               <Button variant="primary" onPress={backToToday}>

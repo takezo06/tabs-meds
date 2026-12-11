@@ -21,6 +21,10 @@ button { font: inherit; }
 /* Controls answer a tap at once, and a quick second tap never zooms the page. Pinch zoom still works. */
 a, button, input, select, textarea, label { touch-action: manipulation; }
 :focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+/* A screen's heading, or main, that takes focus from script (after a navigation, the next missed
+   dose) marks where reading starts; it is no control, so it draws no ring. Section headings (h2)
+   keep theirs: a keyboard user sees where Show earlier or a form step moved them. */
+:is(main, h1)[tabindex='-1']:focus-visible { outline: none; }
 
 .app { min-height: 100dvh; display: flex; flex-direction: column; }
 .app main {

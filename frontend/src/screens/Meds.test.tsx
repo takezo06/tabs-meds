@@ -152,6 +152,15 @@ describe('Meds list', () => {
     expect(within(section(t.asNeeded)).getByRole('link')).toHaveTextContent(formatAmount(1.5, 'capsule'))
   })
 
+  it("names each row's link with spaces between its words: name, amount, then schedule (P1)", async () => {
+    await renderAt('/meds', [metformin])
+
+    const row = await within(await screen.findByRole('region', { name: t.active })).findByRole('link', { name: /Metformin/ })
+    const summary = scheduleSummary(metformin.periods[0], 'device')
+    // The dot between amount and schedule is hidden from screen readers; the words never run together.
+    expect(row).toHaveAccessibleName(`Metformin ${formatAmount(1, 'tablet')} ${summary}`)
+  })
+
   it('hides the heading of an empty section', async () => {
     await renderAt('/meds', [metformin])
 

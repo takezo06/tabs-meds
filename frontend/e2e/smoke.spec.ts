@@ -264,3 +264,25 @@ test('seed writes rows straight into the app database', async ({ page }) => {
     outbox: [],
   })
 })
+
+test('with storage blocked, one plain screen says so, without the tab bar, and meets the UI DoD', async ({ page }) => {
+  // As a browser that blocks storage: opening any database fails at once.
+  await page.addInitScript(() => {
+    indexedDB.open = () => {
+      throw new DOMException('Storage is blocked', 'SecurityError')
+    }
+  })
+  const errors: string[] = []
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text())
+  })
+  await page.goto('/')
+
+  await expect(page.getByRole('heading', { level: 1, name: copy.common.storageTitle })).toBeVisible()
+  await expect(page.getByText(copy.common.storageBody)).toBeVisible()
+  await expect(page.getByRole('navigation')).toHaveCount(0)
+  await expectScreenDoD(page)
+  // Logged once, by kind only.
+  expect(errors).toHaveLength(1)
+  expect(errors[0]).toMatch(/^Opening the database failed: \w+$/)
+})
