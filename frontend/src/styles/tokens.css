@@ -88,6 +88,7 @@
   --color-toast-action-hover: #7cc8df; /* picked: on-action on it 9.72 */
   --color-toast-action-pressed: #9ad5e7; /* picked: on-action on it 11.34 */
   --color-toast-soft: #17303b; /* picked, the dark theme's primary-soft: Close hovered or pressed; toast-action on it 6.08 */
+  --color-toast-muted: #9ca3af; /* the dark theme's text-muted: Close while it is off; 5.78 on toast-bg */
 }
 
 /* Dark, by the system: only while no Light setting overrides it. */
@@ -134,6 +135,7 @@
     --color-toast-action-hover: #0b5c75; /* picked, the light primary's: on-action on it 7.49 */
     --color-toast-action-pressed: #094b60; /* picked, the light primary's: on-action on it 9.60 */
     --color-toast-soft: #e6f2f6; /* picked, the light theme's primary-soft: Close hovered or pressed; toast-action on it 5.07 */
+    --color-toast-muted: #4b5563; /* the light theme's text-muted: Close while it is off; 6.87 on toast-bg */
   }
 }
 
@@ -181,4 +183,5 @@
   --color-toast-action-hover: #0b5c75; /* picked, the light primary's: on-action on it 7.49 */
   --color-toast-action-pressed: #094b60; /* picked, the light primary's: on-action on it 9.60 */
   --color-toast-soft: #e6f2f6; /* picked, the light theme's primary-soft: Close hovered or pressed; toast-action on it 5.07 */
+  --color-toast-muted: #4b5563; /* the light theme's text-muted: Close while it is off; 6.87 on toast-bg */
 }

@@ -341,6 +341,7 @@
   --color-primary-pressed: var(--color-toast-action-pressed);
   --color-on-primary: var(--color-toast-on-action);
   --color-primary-soft: var(--color-toast-soft); /* Close, hovered or pressed */
+  --color-text-muted: var(--color-toast-muted); /* Close, while it is off */
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -584,7 +585,7 @@
   min-width: var(--target-min);
   min-height: var(--target-min);
   padding-inline: var(--space-1);
-  border-radius: 8px;
+  border-radius: calc(var(--radius-control) - var(--space-1)); /* the input's, less its padding: they nest evenly */
   -webkit-tap-highlight-color: transparent;
 }
 /* The hour leans on the ":" and the minute after it, so "8:00" reads as one time in

@@ -28,6 +28,13 @@ function contrast(a: string, b: string): number {
   return (light + 0.05) / (dark + 0.05)
 }
 
+/** Scrolls the page until `control` sits at the very bottom of the window, where a toast rises. */
+async function toTheBottom(page: Page, control: Locator): Promise<void> {
+  await control.evaluate((element) => window.scrollBy(0, element.getBoundingClientRect().bottom - window.innerHeight + 4))
+  const box = (await control.boundingBox())!
+  expect(box.y + box.height, 'the control at the bottom of the window').toBeCloseTo(page.viewportSize()!.height - 4, 0)
+}
+
 /** Times inside root ("8:02 AM", from domain/format.ts): how many, and those that run over two lines. */
 function timesIn(root: Locator): Promise<{ count: number; split: string[] }> {
   return root.evaluate((element) => {
@@ -186,6 +193,63 @@ test('a toast never hides the end of the page or the control in focus, at 100% a
   }
 })
 
+test('a toast that rises over the control with keyboard focus scrolls it clear', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' }) // measured where it rests, not as it rises
+  await page.goto('/__kit')
+  const toast = page.locator('.toast')
+  const opener = page.getByRole('button', { name: 'Show one that stays' })
+  await page.getByRole('button', { name: 'Show a long toast' }).focus()
+  await page.keyboard.press('Tab')
+  await expect(opener).toBeFocused()
+  await toTheBottom(page, opener)
+
+  await page.keyboard.press('Enter') // focus stays on the opener, where the toast rises
+
+  await expect(toast).toBeVisible()
+  await expect(opener).toBeFocused()
+  const [box, over] = [(await opener.boundingBox())!, (await toast.boundingBox())!]
+  expect(box.y + box.height, 'the opener clear of the toast').toBeLessThanOrEqual(over.y)
+})
+
+test('keyboard focus that a closing sheet gives back is clear of the toast the sheet shows', async ({ page }) => {
+  // With motion: the sheet slides away first, so focus comes back after the toast has risen.
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/__kit')
+  const toast = page.locator('.toast')
+  const opener = page.getByRole('button', { name: 'Open a sample sheet' })
+  await page.getByRole('button', { name: 'Show a toast', exact: true }).focus()
+  await page.keyboard.press('Shift+Tab')
+  await expect(opener).toBeFocused()
+  await toTheBottom(page, opener)
+  await page.keyboard.press('Enter')
+  const sheet = page.getByRole('dialog', { name: SHEET_TITLE })
+  await sheet.getByRole('button', { name: 'Taken' }).focus()
+
+  await page.keyboard.press('Enter') // the sheet closes, a toast rises, focus comes back to the opener
+
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByRole('status')).toHaveText('Got it. Logged at 8:02\u00a0AM.')
+  await expect(opener).toBeFocused()
+  await toast.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)))
+  const [box, over] = [(await opener.boundingBox())!, (await toast.boundingBox())!]
+  expect(box.y + box.height, 'the opener clear of the toast').toBeLessThanOrEqual(over.y)
+})
+
+test('a toast shown with a tap leaves the page where it is', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/__kit')
+  const opener = page.getByRole('button', { name: 'Show one that stays' })
+  await toTheBottom(page, opener)
+  const before = await page.evaluate(() => window.scrollY)
+  const box = (await opener.boundingBox())!
+
+  // A finger on the screen, there: no scrolling first, as locator.tap() would.
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+
+  await expect(page.locator('.toast')).toBeVisible()
+  expect(await page.evaluate(() => window.scrollY)).toBe(before)
+})
+
 test('a toast keeps above the tab bar, as wide as main at most, and out of the top half of the screen', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' }) // measured where it rests, not as it rises
   await page.goto('/__kit')
@@ -270,7 +334,7 @@ test('an open sheet hides the page from screen readers, but not the toast, so a 
     page.locator(selector).evaluate((element) => element.closest('[inert], [aria-hidden="true"]') !== null)
   expect(await outOfReach('h1')).toBe(true)
   expect(await outOfReach('.toast')).toBe(false)
-  await expect(page.getByRole('status')).toHaveText(/^Deleted Metformin/)
+  await expect(page.getByRole('status')).toHaveText(/^Got it\. Logged Metformin and Vitamin D/)
 
   await sheet.getByRole('button', { name: 'Taken' }).click()
   await expect(page.getByRole('status')).toHaveText('Got it. Logged at 8:02\u00a0AM.')

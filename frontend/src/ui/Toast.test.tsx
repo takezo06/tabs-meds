@@ -233,6 +233,80 @@ describe('ToastProvider and useToast', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
+  it("keeps Close off while the toast's own undo runs, so a persistent toast stays until that undo is done", async () => {
+    renderToasts()
+    const pending = deferred()
+    const onClose = vi.fn()
+    act(() => show({ message: 'Deleted Metformin.', undo: () => pending.promise, persistent: true, onClose }))
+
+    fireEvent.click(undoButton())
+    expect(closeButton()).toBeDisabled()
+    fireEvent.click(closeButton())
+    expect(region()).toHaveTextContent('Deleted Metformin.')
+    expect(onClose).not.toHaveBeenCalled()
+
+    await act(async () => pending.resolve())
+    expect(region()).toBeEmptyDOMElement()
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it("keeps Close off while the toast's own undo runs, and when that undo fails, says so in its place, with Close on again", async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    renderToasts()
+    const pending = deferred()
+    const onClose = vi.fn()
+    act(() => show({ message: 'Deleted Metformin.', undo: () => pending.promise, persistent: true, onClose }))
+    fireEvent.click(undoButton())
+    expect(closeButton()).toBeDisabled()
+
+    await act(async () => pending.reject(new Error('blocked')))
+
+    expect(region()).toHaveTextContent(copy.common.undoFailed)
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(closeButton()).toBeEnabled()
+    act(() => fireEvent.click(closeButton()))
+    expect(region()).toBeEmptyDOMElement()
+    logged.mockRestore()
+  })
+
+  it("an undo that fails after a newer toast took its place leaves that toast's Undo alone, and says so once it goes", async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    renderToasts()
+    const pending = deferred()
+    const first = vi.fn()
+    act(() => show({ message: 'Deleted Metformin.', undo: () => pending.promise, persistent: true, onClose: first }))
+    fireEvent.click(undoButton())
+    act(() => show({ message: 'Deleted Vitamin D.', undo: () => {}, persistent: true }))
+
+    await act(async () => pending.reject(new Error('blocked')))
+
+    // The newer toast keeps its Undo: after a deletion, the only way back.
+    expect(region()).toHaveTextContent(/^Deleted Vitamin D\.$/)
+    expect(undoButton()).toBeInTheDocument()
+    expect(first).toHaveBeenCalledTimes(1)
+
+    act(() => fireEvent.click(closeButton()))
+
+    expect(region()).toHaveTextContent(copy.common.undoFailed)
+    expect(closeButton()).toBeInTheDocument() // persistent, as the toast whose undo failed was
+    expect(logged).toHaveBeenCalledTimes(1)
+    logged.mockRestore()
+  })
+
+  it('an undo that fails after a toast without Undo took its place says so at once', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    renderToasts()
+    const pending = deferred()
+    act(() => show({ message: 'Got it.', undo: () => pending.promise }))
+    fireEvent.click(undoButton())
+    act(() => show({ message: 'Saved.' }))
+
+    await act(async () => pending.reject(new Error('blocked')))
+
+    expect(region()).toHaveTextContent(copy.common.undoFailed)
+    logged.mockRestore()
+  })
+
   it('needs a ToastProvider, and says so', () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
 
@@ -265,12 +339,12 @@ describe('ToastProvider and useToast', () => {
       expect(onClose).toHaveBeenCalledTimes(1)
     })
 
-    it('stays for durationMs when given (Delete all data and Restore use 10 seconds)', () => {
+    it('stays for durationMs when given', () => {
       renderToasts()
-      act(() => show({ message: 'All data deleted.', undo: () => {}, durationMs: 10_000 }))
+      act(() => show({ message: 'Logged all 3 morning doses.', undo: () => {}, durationMs: 10_000 }))
 
       advance(9_999)
-      expect(region()).toHaveTextContent('All data deleted.')
+      expect(region()).toHaveTextContent('Logged all 3 morning doses.')
 
       advance(1)
       expect(region()).toBeEmptyDOMElement()
@@ -300,6 +374,46 @@ describe('ToastProvider and useToast', () => {
       expect(undoButton()).toBeInTheDocument()
       expect(closeButton()).toBeInTheDocument()
       expect(onClose).not.toHaveBeenCalled()
+    })
+
+    it('says an undo failed for as long as its toast would have stayed: 6 s after a timed one, until closed after a persistent one', async () => {
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+      renderToasts()
+      act(() => show({ message: 'Got it.', undo: () => Promise.reject(new Error('blocked')) }))
+      await act(async () => fireEvent.click(undoButton()))
+
+      expect(region()).toHaveTextContent(copy.common.undoFailed)
+      expect(queryClose()).toBeNull()
+      advance(6_000)
+      expect(region()).toBeEmptyDOMElement()
+
+      act(() => show({ message: 'Deleted Metformin.', undo: () => Promise.reject(new Error('blocked')), persistent: true }))
+      await act(async () => fireEvent.click(undoButton()))
+
+      expect(region()).toHaveTextContent(copy.common.undoFailed)
+      advance(60_000)
+      expect(region()).toHaveTextContent(copy.common.undoFailed)
+      expect(closeButton()).toBeInTheDocument()
+      logged.mockRestore()
+    })
+
+    it('a late undo failure waits out a newer timed toast that has an Undo, then shows', async () => {
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+      renderToasts()
+      const pending = deferred()
+      act(() => show({ message: 'Got it.', undo: () => pending.promise }))
+      fireEvent.click(undoButton())
+      act(() => show({ message: 'Skipped.', undo: () => {} }))
+
+      await act(async () => pending.reject(new Error('blocked')))
+      expect(region()).toHaveTextContent(/^Skipped\.$/)
+
+      advance(6_000)
+      expect(region()).toHaveTextContent(copy.common.undoFailed)
+      expect(queryClose()).toBeNull() // timed, as the toast whose undo failed was
+      advance(6_000)
+      expect(region()).toBeEmptyDOMElement()
+      logged.mockRestore()
     })
 
     it('stops the clock while the pointer is on the toast, and runs out the rest after', () => {
@@ -454,12 +568,93 @@ describe('--toast-height', () => {
     expect(published()).toBe('')
   })
 
-  it('is still measured once where ResizeObserver is missing', () => {
+  it('is still measured, for each new toast, where ResizeObserver is missing', () => {
     vi.stubGlobal('ResizeObserver', undefined)
     renderToasts()
 
     act(() => show({ message: 'Saved.' }))
-
     expect(published()).toBe('76px')
+
+    room = 140 // a taller toast takes its place
+    act(() => show({ message: 'Deleted Metformin and its 2 dose times.', undo: () => {}, persistent: true }))
+    expect(published()).toBe('140px')
+  })
+})
+
+describe('keyboard focus under a rising toast', () => {
+  const scrolled = vi.fn()
+
+  beforeEach(() => {
+    scrolled.mockClear()
+    // jsdom has no scrolling: a stand-in that records which element asked.
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { value: scrolled, configurable: true, writable: true })
+  })
+
+  afterEach(() => {
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
+    vi.restoreAllMocks()
+  })
+
+  /** jsdom has no layout: the toast is the bottom of an 840 px window, the button named `name` sits at `top`. */
+  function layOut(top: number, name = 'Elsewhere') {
+    const rect = (y: number, height: number, width: number) => {
+      const box = { x: 16, y, top: y, left: 16, right: 16 + width, bottom: y + height, width, height }
+      return { ...box, toJSON: () => box }
+    }
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.matches('.toast')) return rect(752, 76, 380)
+      if (this.matches('button') && this.textContent === name) return rect(top, 48, 120)
+      return rect(0, 0, 0)
+    })
+  }
+
+  it('scrolls a control with keyboard focus out from under a toast that rises over it', () => {
+    layOut(780)
+    renderToasts()
+    const elsewhere = screen.getByRole('button', { name: 'Elsewhere' })
+    act(() => elsewhere.focus())
+
+    act(() => show({ message: 'Saved.' }))
+
+    expect(scrolled).toHaveBeenCalledWith({ block: 'nearest' })
+    expect(scrolled.mock.contexts[0]).toBe(elsewhere)
+    expect(elsewhere).toHaveFocus()
+  })
+
+  it('also scrolls keyboard focus clear that lands under a showing toast without scrolling there (a closing sheet gives focus back so)', () => {
+    layOut(780)
+    renderToasts()
+    act(() => show({ message: 'Got it.', undo: () => {} }))
+    expect(scrolled).not.toHaveBeenCalled()
+
+    const elsewhere = screen.getByRole('button', { name: 'Elsewhere' })
+    act(() => elsewhere.focus())
+
+    expect(scrolled).toHaveBeenCalledWith({ block: 'nearest' })
+    expect(scrolled.mock.contexts[0]).toBe(elsewhere)
+  })
+
+  it('leaves the page where it is when the control in focus is clear of the toast', () => {
+    layOut(100)
+    renderToasts()
+    act(() => screen.getByRole('button', { name: 'Elsewhere' }).focus())
+
+    act(() => show({ message: 'Saved.' }))
+
+    expect(scrolled).not.toHaveBeenCalled()
+  })
+
+  it('leaves a sheet alone: it sits over the toast', () => {
+    layOut(780, 'Taken')
+    renderToasts(
+      <div role="dialog" aria-label="Metformin">
+        <button type="button">Taken</button>
+      </div>,
+    )
+    act(() => screen.getByRole('button', { name: 'Taken' }).focus())
+
+    act(() => show({ message: 'Got it.', undo: () => {} }))
+
+    expect(scrolled).not.toHaveBeenCalled()
   })
 })

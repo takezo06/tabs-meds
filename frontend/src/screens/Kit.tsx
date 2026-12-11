@@ -272,7 +272,7 @@ export function KitScreen(): JSX.Element {
             variant="secondary"
             onPress={() =>
               toast({
-                message: 'Deleted Metformin and its 2 dose times. Your history keeps the doses you logged.',
+                message: `Got it. Logged Metformin and Vitamin D at 8:02${NBSP}AM. Your next dose is Lisinopril at 9:00${NBSP}PM.`,
                 undo: nothing,
                 durationMs: 10_000,
               })

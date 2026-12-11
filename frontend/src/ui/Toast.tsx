@@ -19,14 +19,20 @@ import './ui.css'
 export interface ToastOptions {
   /** The words, ready to show. Times come from domain/format.ts and never split. */
   message: string
-  /** Offered as an Undo button. Once pressed, the toast stays until it has finished. */
+  /**
+   * Offered as an Undo button. Once pressed, the toast stays until it has finished. If
+   * it fails, a toast says so (copy.common.undoFailed), persistent if this one was. If a
+   * newer toast with an Undo of its own is showing by then, that one is left alone and
+   * the failure shows once the toast area comes free.
+   */
   undo?: () => void | Promise<void>
   /** How long the toast stays while nobody is on it, in ms. Default 6000. Not for a persistent toast. */
   durationMs?: number
   /**
    * Never times out: it shows Close after Undo and stays until Undo, Close or a newer
-   * toast. For actions with no other way back (Delete a med, Delete all data, Restore),
-   * so nobody loses data for want of time to reach Undo (WCAG 2.2.1). Default false.
+   * toast. Close is off while its Undo runs. For actions with no other way back (Delete
+   * a med, Delete all data, Restore), so nobody loses data for want of time to reach
+   * Undo (WCAG 2.2.1). Default false.
    */
   persistent?: boolean
   /** Called once when this toast leaves the screen: it timed out, its Undo finished, it was closed, or a newer toast replaced it. */
@@ -46,6 +52,42 @@ interface Toast {
   close: () => void
 }
 
+/** A toast for the screen, from what useToast() was given. */
+function createToast(
+  id: number,
+  { message, undo, durationMs = DEFAULT_DURATION_MS, persistent = false, onClose }: ToastOptions,
+): Toast {
+  let closed = false
+  return {
+    id,
+    message,
+    undo,
+    durationMs,
+    persistent,
+    close: () => {
+      if (closed) return
+      closed = true
+      onClose?.()
+    },
+  }
+}
+
+/**
+ * Scrolls the control in focus out from under the toast, when the toast covers it, into
+ * the page's bottom room (scroll-padding). Only where the browser shows focus
+ * (:focus-visible): keyboard focus, or a text field being typed in. A page that someone
+ * taps or clicks stays where it is. Nothing in a sheet is touched: a sheet sits over the toast.
+ */
+function revealFocus(host: HTMLElement, card: HTMLElement | null): void {
+  const focused = document.activeElement
+  if (card === null || !(focused instanceof HTMLElement) || focused === document.body) return
+  if (host.contains(focused) || focused.closest('[role="dialog"]') !== null) return
+  const over = card.getBoundingClientRect()
+  const box = focused.getBoundingClientRect()
+  const covered = box.bottom > over.top && box.top < over.bottom && box.right > over.left && box.left < over.right
+  if (covered && focused.matches(':focus-visible')) focused.scrollIntoView({ block: 'nearest' })
+}
+
 const ShowToast = createContext<((options: ToastOptions) => void) | null>(null)
 const Announce = createContext<(message: string) => void>(() => {})
 
@@ -53,10 +95,14 @@ const Announce = createContext<(message: string) => void>(() => {})
  * Shows one toast at a time, above the tab bar, and says it politely to screen readers.
  * Mounted once around the whole app (App.tsx), so a toast and its Undo outlive the
  * screen that showed them. While a toast shows, the room it takes is --toast-height on
- * <html>, which index.css adds to the page's bottom room and focus scrolling, so a toast
- * never hides the end of the page or the control in focus. Its polite announcer also
- * speaks for other messages that appear on their own, such as the in-app reminder
- * Banner (useAnnounce).
+ * <html>, which index.css adds to the page's bottom room and to its scroll-padding: the
+ * end of the page scrolls clear of the toast, and so does a control that the browser
+ * scrolls to as focus moves there. Keyboard focus that the toast would cover anyway is
+ * scrolled clear here: focus already on a control when a toast rises or grows over it,
+ * and focus moved there by script without scrolling (a closing sheet gives focus back so).
+ * After a tap or a click the page stays where it is. Its polite announcer also speaks
+ * for other messages that appear on their own, such as the in-app reminder Banner
+ * (useAnnounce).
  */
 export function ToastProvider({ children }: { children: ReactNode }): JSX.Element {
   const [toast, setToast] = useState<Toast | null>(null)
@@ -71,9 +117,20 @@ export function ToastProvider({ children }: { children: ReactNode }): JSX.Elemen
   const returnFocus = useRef<HTMLElement | null>(null)
   const pressed = useRef(new WeakSet<Toast>()) // toasts whose Undo was pressed: never twice
   const timeLeft = useRef<{ toast: Toast; ms: number } | null>(null)
+  // An undo failure that waits for the toast area to come free, not to wipe out a newer toast's Undo.
+  const waitingFailure = useRef<{ persistent: boolean } | null>(null)
 
-  /** Puts `next` on screen, or nothing, and closes the toast that was there. */
-  const replace = useCallback((next: Toast | null) => {
+  /**
+   * Puts `next` on screen, or nothing, and closes the toast that was there. When the
+   * area would be left empty, an undo failure that was waiting takes it instead.
+   */
+  const replace = useCallback((requested: Toast | null) => {
+    let next = requested
+    if (next === null && waitingFailure.current !== null) {
+      ids.current += 1
+      next = createToast(ids.current, { message: copy.common.undoFailed, persistent: waitingFailure.current.persistent })
+      waitingFailure.current = null
+    }
     const previous = current.current
     current.current = next
     // Focus is on the leaving toast's Undo or Close: send it back where it came from before the button goes.
@@ -89,21 +146,9 @@ export function ToastProvider({ children }: { children: ReactNode }): JSX.Elemen
   }, [])
 
   const show = useCallback(
-    ({ message, undo, durationMs = DEFAULT_DURATION_MS, persistent = false, onClose }: ToastOptions) => {
-      let closed = false
+    (options: ToastOptions) => {
       ids.current += 1
-      replace({
-        id: ids.current,
-        message,
-        undo,
-        durationMs,
-        persistent,
-        close: () => {
-          if (closed) return
-          closed = true
-          onClose?.()
-        },
-      })
+      replace(createToast(ids.current, options))
     },
     [replace],
   )
@@ -136,25 +181,33 @@ export function ToastProvider({ children }: { children: ReactNode }): JSX.Elemen
   useEffect(() => () => current.current?.close(), [])
 
   // The room a showing toast takes above the tab bar: the host's height, which is the
-  // toast and its gap. ResizeObserver keeps it current; where it's missing, the toast is
-  // measured once. Like --tabbar-height (TabBar.tsx), and before paint.
-  const open = toast !== null
+  // toast and its gap. Each new toast is measured, and a ResizeObserver, where there is
+  // one, keeps it current as the toast grows or shrinks. Like --tabbar-height (TabBar.tsx),
+  // and before paint. Each time, keyboard focus the toast now covers is scrolled clear,
+  // and so is keyboard focus that lands under it without scrolling there: a closing
+  // sheet gives focus back that way, after its toast has risen.
   useLayoutEffect(() => {
     const element = host.current
-    if (!open || element === null) return
+    if (toast === null || element === null) return
     const root = document.documentElement.style
-    const publish = () => root.setProperty('--toast-height', `${element.getBoundingClientRect().height}px`)
+    const publish = () => {
+      root.setProperty('--toast-height', `${element.getBoundingClientRect().height}px`)
+      revealFocus(element, card.current)
+    }
     publish()
     let observer: ResizeObserver | undefined
     if (typeof ResizeObserver !== 'undefined') {
       observer = new ResizeObserver(publish)
       observer.observe(element, { box: 'border-box' })
     }
+    const onFocusIn = () => revealFocus(element, card.current)
+    document.addEventListener('focusin', onFocusIn)
     return () => {
       observer?.disconnect()
+      document.removeEventListener('focusin', onFocusIn)
       root.removeProperty('--toast-height')
     }
-  }, [open])
+  }, [toast])
 
   const runUndo = (target: Toast) => {
     const { undo } = target
@@ -166,10 +219,20 @@ export function ToastProvider({ children }: { children: ReactNode }): JSX.Elemen
         if (current.current === target) replace(null) // replaced meanwhile: it closed then
       },
       (error: unknown) => {
-        // The person must know the undo didn't happen. The log names the kind of error
-        // only: its message could name a med.
+        // The person must know the undo didn't happen, for as long as the toast it undid
+        // would have stayed: after a persistent toast, until closed. The log names the
+        // kind of error only: its message could name a med.
         console.error('Undo failed:', error instanceof Error ? error.name : typeof error)
-        show({ message: copy.common.undoFailed })
+        const persistent = target.persistent || (waitingFailure.current?.persistent ?? false)
+        const showing = current.current
+        if (showing !== null && showing !== target && showing.undo !== undefined) {
+          // Its toast has gone, and the one on screen has an Undo of its own, after a
+          // deletion the only way back: the failure waits until the toast area comes free.
+          waitingFailure.current = { persistent }
+        } else {
+          waitingFailure.current = null
+          show({ message: copy.common.undoFailed, persistent })
+        }
       },
     )
   }
@@ -213,8 +276,10 @@ export function ToastProvider({ children }: { children: ReactNode }): JSX.Elemen
                   </Button>
                 ) : null}
                 {toast.persistent ? (
+                  // Off while this toast's own undo runs: it leaves when that undo is done.
                   <Button
                     variant="quiet"
+                    isDisabled={undoing === toast.id}
                     onPress={() => {
                       if (current.current === toast) replace(null)
                     }}

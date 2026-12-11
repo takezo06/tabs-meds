@@ -148,6 +148,8 @@ describe('tokens.css', () => {
     // toast's quiet Close sets its words in it, on the toast and on toast-soft (hovered, pressed).
     ['--color-toast-action', '--color-toast-bg', TEXT],
     ['--color-toast-action', '--color-toast-soft', TEXT],
+    // Close while its toast's undo runs: off, in the toast's muted words.
+    ['--color-toast-muted', '--color-toast-bg', TEXT],
   ] as const)('%s on %s reaches %s:1 in light and dark', (fg, bg, min) => {
     const ratios = [light, dark].map((theme) => Math.floor(contrast(color(theme, fg), color(theme, bg)) * 100) / 100)
 
