@@ -405,8 +405,9 @@ describe('Missed dose: which doses', () => {
   it('with nothing to review, says so and offers the way back to Today', async () => {
     renderMissed()
 
-    expect(heading()).toHaveAccessibleName(copy.missed.title)
+    // No heading while loading (P1 item 4: focus never lands on a title that changes), then this one.
     expect(await screen.findByText(copy.missed.nothingToReview)).toBeInTheDocument()
+    expect(heading()).toHaveAccessibleName(copy.missed.title)
     fireEvent.click(button(copy.missed.backToToday))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Today stand-in' })).toBeInTheDocument()

@@ -205,6 +205,26 @@ describe('MissedRedirect in the app', () => {
     expect(heading).toHaveFocus()
   })
 
+  it('after the redirect, focus lands on a heading that already names the dose, never on a loading title', async () => {
+    await db.meds.add(amlodipine)
+    // What each heading said at the moment it took focus: a screen reader reads it then, not later.
+    const focused: string[] = []
+    const onFocusIn = (event: FocusEvent) => {
+      if (event.target instanceof HTMLHeadingElement) focused.push(event.target.textContent ?? '')
+    }
+    document.addEventListener('focusin', onFocusIn)
+    try {
+      renderApp(NOW)
+
+      const heading = await screen.findByRole('heading', { level: 1, name: copy.missed.youMissed(time(at('13:00'))) })
+      await waitFor(() => expect(heading).toHaveFocus())
+      await settle()
+      expect(focused).toEqual([copy.missed.youMissed(time(at('13:00')))])
+    } finally {
+      document.removeEventListener('focusin', onFocusIn)
+    }
+  })
+
   it('waits for the ended-course check on start: a course that ended yesterday asks nothing (R54)', async () => {
     const course = makeMed({
       name: 'Amoxicillin',
