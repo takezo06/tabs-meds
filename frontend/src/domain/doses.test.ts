@@ -4,9 +4,11 @@ import {
   DUE_WINDOW_MS,
   dayProgress,
   dosesOnDate,
+  isAsNeededLog,
   lastDayOfCourse,
   missedToReview,
   nextGroup,
+  sameSchedule,
   statusOf,
   todayDate,
 } from './doses'
@@ -854,5 +856,129 @@ describe('lastDayOfCourse', () => {
     })
     expect(lastDayOfCourse(extended, '2026-12-07')).toBe(false)
     expect(lastDayOfCourse(extended, '2026-12-10')).toBe(true)
+  })
+})
+
+// R62: the med form (D2) asks this whether a save changed the schedule itself (R56, R58).
+describe('sameSchedule', () => {
+  it.each<{ pair: string; a: Schedule; b: Schedule; same: boolean }>([
+    {
+      pair: 'daily times in another order',
+      a: { kind: 'daily', times: ['08:00', '20:00'] },
+      b: { kind: 'daily', times: ['20:00', '08:00'] },
+      same: true,
+    },
+    {
+      pair: 'daily times with a repeat',
+      a: { kind: 'daily', times: ['08:00', '20:00'] },
+      b: { kind: 'daily', times: ['08:00', '20:00', '20:00'] },
+      same: true,
+    },
+    {
+      pair: 'weekdays in another order',
+      a: { kind: 'weekdays', days: [1, 3, 5], times: ['08:00'] },
+      b: { kind: 'weekdays', days: [5, 1, 3], times: ['08:00'] },
+      same: true,
+    },
+    {
+      pair: 'the same interval',
+      a: { kind: 'interval', everyHours: 8, startTime: '06:00' },
+      b: { kind: 'interval', everyHours: 8, startTime: '06:00' },
+      same: true,
+    },
+    { pair: 'as needed and as needed', a: { kind: 'asNeeded' }, b: { kind: 'asNeeded' }, same: true },
+    {
+      pair: 'another time',
+      a: { kind: 'daily', times: ['08:00'] },
+      b: { kind: 'daily', times: ['09:00'] },
+      same: false,
+    },
+    {
+      pair: 'one time more',
+      a: { kind: 'daily', times: ['08:00'] },
+      b: { kind: 'daily', times: ['08:00', '20:00'] },
+      same: false,
+    },
+    {
+      pair: 'another day set',
+      a: { kind: 'weekdays', days: [1, 3, 5], times: ['08:00'] },
+      b: { kind: 'weekdays', days: [1, 3, 6], times: ['08:00'] },
+      same: false,
+    },
+    {
+      pair: 'one day more',
+      a: { kind: 'weekdays', days: [1, 3, 5], times: ['08:00'] },
+      b: { kind: 'weekdays', days: [1, 3, 5, 6], times: ['08:00'] },
+      same: false,
+    },
+    {
+      pair: 'other times on the same days',
+      a: { kind: 'weekdays', days: [1, 3, 5], times: ['08:00'] },
+      b: { kind: 'weekdays', days: [1, 3, 5], times: ['09:00'] },
+      same: false,
+    },
+    {
+      pair: 'another kind at the same times',
+      a: { kind: 'daily', times: ['08:00'] },
+      b: { kind: 'weekdays', days: [0, 1, 2, 3, 4, 5, 6], times: ['08:00'] },
+      same: false,
+    },
+    {
+      pair: 'a daily schedule and as needed',
+      a: { kind: 'daily', times: ['08:00'] },
+      b: { kind: 'asNeeded' },
+      same: false,
+    },
+    {
+      pair: 'an interval and the daily times it gives',
+      a: { kind: 'interval', everyHours: 12, startTime: '08:00' },
+      b: { kind: 'daily', times: ['08:00', '20:00'] },
+      same: false,
+    },
+    {
+      pair: 'an interval with other hours',
+      a: { kind: 'interval', everyHours: 12, startTime: '08:00' },
+      b: { kind: 'interval', everyHours: 6, startTime: '08:00' },
+      same: false,
+    },
+    {
+      pair: 'an interval with another start',
+      a: { kind: 'interval', everyHours: 12, startTime: '08:00' },
+      b: { kind: 'interval', everyHours: 12, startTime: '09:00' },
+      same: false,
+    },
+  ])('$pair: $same, either way round', ({ a, b, same }) => {
+    expect(sameSchedule(a, b)).toBe(same)
+    expect(sameSchedule(b, a)).toBe(same)
+  })
+})
+
+// R62: History (F2) classifies logs with this, so each log shows there once, as a dose or as an as-needed log.
+describe('isAsNeededLog', () => {
+  // Daily at 08:00 and 20:00 until noon, as needed from then on.
+  const change = at('2026-12-05T12:00+08:00')
+  const med = makeMed({ periods: [daily(['08:00', '20:00'], { to: change }), asNeeded({ from: change })] })
+  const log = (slotAt: number, loggedAt = slotAt) => makeLog({ medId: med.id, slotAt, at: loggedAt })
+
+  it('is true for a log written at its slot under an as-needed period, as logAsNeeded writes it', () => {
+    expect(isAsNeededLog(med, log(at('2026-12-05T15:00+08:00')))).toBe(true)
+    expect(isAsNeededLog(med, log(change))).toBe(true) // from the instant the period starts
+  })
+
+  it('is false for a log written before or after its slot under an as-needed period', () => {
+    const slot = at('2026-12-05T20:00+08:00')
+    expect(isAsNeededLog(med, log(slot, at('2026-12-05T10:00+08:00')))).toBe(false)
+    expect(isAsNeededLog(med, log(slot, at('2026-12-05T20:10+08:00')))).toBe(false)
+  })
+
+  it('is false for a log written at its slot under a daily period', () => {
+    expect(isAsNeededLog(med, log(at('2026-12-05T08:00+08:00')))).toBe(false)
+  })
+
+  it('is false for a log no period covers', () => {
+    // As needed until it was finished at noon: no period covers 15:00.
+    const finished = makeMed({ status: 'finished', periods: [asNeeded({ to: change })] })
+    const slot = at('2026-12-05T15:00+08:00')
+    expect(isAsNeededLog(finished, makeLog({ medId: finished.id, slotAt: slot, at: slot }))).toBe(false)
   })
 })

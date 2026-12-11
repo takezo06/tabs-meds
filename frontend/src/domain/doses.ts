@@ -82,7 +82,7 @@ export function dosesOnDate(
     }
     for (const log of nearLogs) {
       if (log.medId !== med.id || slots.has(log.slotAt)) continue
-      if (zonedParts(log.slotAt, tz).date === date && !isAsNeeded(med, log)) slots.add(log.slotAt)
+      if (zonedParts(log.slotAt, tz).date === date && !isAsNeededLog(med, log)) slots.add(log.slotAt)
     }
     for (const slotAt of slots) {
       const key = doseKey(med.id, slotAt)
@@ -146,6 +146,33 @@ export function lastDayOfCourse(med: Med, date: LocalDate): boolean {
 }
 
 /**
+ * R58: whether two schedules are the same: same kind and values, with times and days as sets.
+ * D2's med form tells an edit from a change of dates by it (R56): one rule, so form and engine agree.
+ */
+export function sameSchedule(a: Schedule, b: Schedule): boolean {
+  switch (a.kind) {
+    case 'daily':
+      return b.kind === 'daily' && sameSet(a.times, b.times)
+    case 'weekdays':
+      return b.kind === 'weekdays' && sameSet(a.days, b.days) && sameSet(a.times, b.times)
+    case 'interval':
+      return b.kind === 'interval' && a.everyHours === b.everyHours && a.startTime === b.startTime
+    case 'asNeeded':
+      return b.kind === 'asNeeded'
+  }
+}
+
+/**
+ * R9, R59: whether `log` is an as-needed log: written at its slot, as logAsNeeded does, under an
+ * as-needed period. A log no period covers is not one.
+ * History (F2) lists as-needed logs by it and dosesOnDate leaves the same ones out: each shows once.
+ */
+export function isAsNeededLog(med: Med, log: DoseLog): boolean {
+  if (log.at !== log.slotAt) return false // logged early or late: a scheduled dose
+  return med.periods.find((period) => covers(period, log.slotAt))?.schedule.kind === 'asNeeded'
+}
+
+/**
  * Bounds on the instants whose wall clock can read `date` in any zone: from a day before its
  * midnight in UTC to two days after, since no zone is a day or more away from UTC. Logs and
  * periods outside them are skipped without a call into Intl, which matters when History builds
@@ -197,20 +224,6 @@ function editedOn(periods: readonly SchedulePeriod[], index: number, date: Local
   return false // still current, or finished
 }
 
-/** R58: whether two schedules are the same: same kind and values, with times and days as sets. */
-function sameSchedule(a: Schedule, b: Schedule): boolean {
-  switch (a.kind) {
-    case 'daily':
-      return b.kind === 'daily' && sameSet(a.times, b.times)
-    case 'weekdays':
-      return b.kind === 'weekdays' && sameSet(a.days, b.days) && sameSet(a.times, b.times)
-    case 'interval':
-      return b.kind === 'interval' && a.everyHours === b.everyHours && a.startTime === b.startTime
-    case 'asNeeded':
-      return b.kind === 'asNeeded'
-  }
-}
-
 /** Whether two lists hold the same values in any order, repeats aside, as slotsOnDate reads them. */
 function sameSet<T>(a: readonly T[], b: readonly T[]): boolean {
   const inA = new Set(a)
@@ -220,15 +233,6 @@ function sameSet<T>(a: readonly T[], b: readonly T[]): boolean {
 
 function covers(period: SchedulePeriod, instant: number): boolean {
   return period.from <= instant && instant < (period.to ?? Infinity)
-}
-
-/**
- * R9, R59: whether `log` is an as-needed log: written at its slot, as logAsNeeded does, under an
- * as-needed period. A log no period covers is not one.
- */
-function isAsNeeded(med: Med, log: DoseLog): boolean {
-  if (log.at !== log.slotAt) return false // logged early or late: a scheduled dose
-  return med.periods.find((period) => covers(period, log.slotAt))?.schedule.kind === 'asNeeded'
 }
 
 function makeDose(
