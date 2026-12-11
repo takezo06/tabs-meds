@@ -136,7 +136,7 @@ export function useDoseActions(day: TodayData) {
 
   const time = (ms: number) => formatTime(ms, day.tz, day.timeFormat)
 
-  /** R85: a data write failed. Never silent: logged by kind only, and a toast says it didn't save. */
+  /** R85: a forward data write failed. Never silent: logged by kind only, and a toast says it didn't save. */
   function failed(action: string, error: unknown): void {
     console.error('Dose write failed:', action, errorKind(error))
     toast({ message: copy.today.writeFailed })
@@ -145,7 +145,8 @@ export function useDoseActions(day: TodayData) {
   /**
    * Shows the toast, then runs the action's notifier calls. Its Undo awaits the data undo only, and
    * its own notifier calls follow the action's, so the notifier hears of both in order. An Undo whose
-   * write fails says so (R85), and the notifier hears nothing of it.
+   * write fails is logged by kind and re-thrown (R86): the Toast, which awaits it, then shows the
+   * kit's "Couldn't undo that." (persistent when its toast was). The notifier hears nothing of it.
    */
   function toastThenNotify(message: string, calls: NotifierCall[], undo: () => Promise<NotifierCall[]>): void {
     let chain = Promise.resolve()
@@ -156,8 +157,8 @@ export function useDoseActions(day: TodayData) {
         try {
           after = await undo()
         } catch (error) {
-          failed('undo', error)
-          return
+          console.error('Dose write failed:', 'undo', errorKind(error))
+          throw error
         }
         chain = notifyInOrder(after, chain)
       },

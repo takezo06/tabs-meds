@@ -264,7 +264,7 @@ describe('Today: taps, Undo and the notifier', () => {
     await waitFor(async () => expect(await logsOf(amlodipine.id)).toHaveLength(1))
   })
 
-  it('a failed Undo says so and logs the kind only (R85)', async () => {
+  it("a failed Undo shows the kit's message and logs the kind only (R85, R86)", async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.mocked(logDose).mockImplementationOnce(async (...args) => {
       const written = await (await vi.importActual<typeof import('../../data/logs')>('../../data/logs')).logDose(...args)
@@ -277,7 +277,8 @@ describe('Today: taps, Undo and the notifier', () => {
     await waitFor(() => expect(toast()).toHaveTextContent(text(copy.today.logged(time(at('13:05'))))))
     pressUndo()
 
-    await waitFor(() => expect(toast()).toHaveTextContent(copy.today.writeFailed))
+    await waitFor(() => expect(toast()).toHaveTextContent(copy.common.undoFailed))
+    expect(toast()).not.toHaveTextContent(copy.today.writeFailed)
     expectLoggedByKind(error, 'Amlodipine')
     expect(await logsOf(amlodipine.id)).toHaveLength(1)
   })
