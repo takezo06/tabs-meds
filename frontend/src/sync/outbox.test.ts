@@ -322,6 +322,24 @@ describe('flushOutbox', () => {
     ])
   })
 
+  it('R99: inside the service worker, putSubscription reads the subscription from self.registration', async () => {
+    vi.stubGlobal(
+      'ServiceWorkerGlobalScope',
+      class {
+        static [Symbol.hasInstance]() {
+          return true // this test's global scope plays the worker's
+        }
+      },
+    )
+    vi.stubGlobal('registration', { pushManager: { getSubscription: async () => ({ toJSON: () => subscriptionJson }) } })
+    // The page's container is not used there (a worker has no navigator.serviceWorker registration of its own).
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: workerWith(null) })
+    await seed({ kind: 'putSubscription' })
+    const { calls, f } = recorder(204)
+    expect(await flushOutbox(NOW, f)).toEqual({ sent: 1, left: 0 })
+    expect(calls.map((call) => call.body)).toEqual([{ subscription: { endpoint: subscriptionJson.endpoint, keys: subscriptionJson.keys } }])
+  })
+
   it('drops a putSubscription without a request when there is no service worker or no subscription', async () => {
     await seed({ kind: 'putSubscription' })
     const { calls, f } = recorder()
@@ -381,6 +399,44 @@ describe('flushOutbox', () => {
     await flushOutbox(NOW, f)
     expect(calls.map((call) => call.method)).toEqual(['POST', 'DELETE'])
     expect(await outbox()).toEqual([])
+  })
+
+  it('R99: an item is marked attempted, with its backoff, before its request goes out', async () => {
+    await enqueue({ kind: 'createSnooze', snoozeId: S1, fireAt: NOW + 600_000 }, NOW)
+    let release = () => {}
+    const { calls, f: record } = recorder(201)
+    const f: FetchFn = async (input, init) => {
+      const response = await record(input, init)
+      await new Promise<void>((resolve) => (release = resolve))
+      return response
+    }
+    const flushing = flushOutbox(NOW, f)
+    try {
+      await vi.waitFor(() => expect(calls).toHaveLength(1))
+      // While the request is out (a page killed now keeps this row), the create counts as tried.
+      expect(await outbox()).toMatchObject([{ kind: 'createSnooze', attempts: 1, nextAttemptAt: NOW + 60_000 }])
+      // So its delete queues behind it instead of cancelling it.
+      await enqueue({ kind: 'deleteSnooze', snoozeId: S1 }, NOW)
+      expect((await outbox()).map((item) => item.kind)).toEqual(['createSnooze', 'deleteSnooze'])
+    } finally {
+      release() // a failed expectation must not leave the flush running for the next tests
+    }
+    expect(await flushing).toEqual({ sent: 1, left: 1 })
+  })
+
+  it('R99: a create tried by an earlier page (attempts 1, not being sent) is not cancelled by its delete', async () => {
+    // What a page killed mid-request leaves behind: the mark was written before the request.
+    await seed({ kind: 'createSnooze', snoozeId: S1, fireAt: NOW + 600_000 }, { attempts: 1, nextAttemptAt: NOW + 60_000 })
+    await enqueue({ kind: 'deleteSnooze', snoozeId: S1 }, NOW)
+    expect((await outbox()).map((item) => item.kind)).toEqual(['createSnooze', 'deleteSnooze'])
+  })
+
+  it('R99: a create cancelled by its delete before the flush reaches it is never sent', async () => {
+    await enqueue({ kind: 'createSnooze', snoozeId: S1, fireAt: NOW + 600_000 }, NOW)
+    await enqueue({ kind: 'deleteSnooze', snoozeId: S1 }, NOW)
+    const { calls, f } = recorder()
+    expect(await flushOutbox(NOW, f)).toEqual({ sent: 0, left: 0 })
+    expect(calls).toHaveLength(0)
   })
 
   it('a deleteSnooze waits while an earlier createSnooze for the same id is still queued', async () => {
