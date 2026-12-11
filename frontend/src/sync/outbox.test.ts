@@ -541,6 +541,57 @@ describe('startOutboxTriggers', () => {
   })
 })
 
+describe('startOutboxTriggers retries', () => {
+  it('when the browser comes back online, an item that failed while offline goes out at once, not after its backoff', async () => {
+    const { calls, f } = recorder()
+    vi.stubGlobal('fetch', f)
+    // As a flush while offline leaves it: tried once, its next attempt a minute away.
+    await seed({ kind: 'createSnooze', snoozeId: S1, fireAt: Date.now() + 600_000 }, { attempts: 1, nextAttemptAt: Date.now() + 60_000 })
+    const stop = startOutboxTriggers()
+    try {
+      await settle()
+      expect(calls).toHaveLength(0) // not due yet
+
+      window.dispatchEvent(new Event('online'))
+
+      await vi.waitFor(() => expect(calls).toHaveLength(1))
+      expect(calls[0].url).toBe(`${BASE}/v1/devices/${dev.deviceId}/snoozes`)
+      await vi.waitFor(async () => expect(await outbox()).toEqual([]))
+    } finally {
+      stop()
+    }
+  })
+
+  it('an item left waiting out its backoff is sent when the backoff ends, with no other trigger', async () => {
+    const { calls, f } = recorder()
+    vi.stubGlobal('fetch', f)
+    await seed({ kind: 'deleteSnooze', snoozeId: S1 }, { attempts: 1, nextAttemptAt: Date.now() + 300 })
+    const stop = startOutboxTriggers()
+    try {
+      await settle()
+      expect(calls).toHaveLength(0)
+
+      await vi.waitFor(() => expect(calls).toHaveLength(1), { timeout: 2_000 })
+      await vi.waitFor(async () => expect(await outbox()).toEqual([]))
+    } finally {
+      stop()
+    }
+  })
+
+  it('stop cancels a pending retry', async () => {
+    const { calls, f } = recorder()
+    vi.stubGlobal('fetch', f)
+    await seed({ kind: 'deleteSnooze', snoozeId: S1 }, { attempts: 1, nextAttemptAt: Date.now() + 300 })
+    const stop = startOutboxTriggers()
+    await settle()
+    stop()
+
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    expect(calls).toHaveLength(0)
+    expect(await outbox()).toHaveLength(1)
+  })
+})
+
 describe('startOutboxTriggers inside a caller transaction', () => {
   it('an enqueue nested in a caller transaction still flushes, outside that transaction', async () => {
     const { calls, f } = recorder(200)

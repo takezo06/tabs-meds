@@ -109,23 +109,49 @@ export async function flushOutbox(now: number, f?: FetchFn): Promise<FlushResult
 
 /**
  * Flushes on start, when the browser comes online, when the page becomes visible and after each
- * enqueue. Returns a function that removes every listener it added.
+ * enqueue. Coming online makes every queued item due at once (what failed offline need not wait
+ * out its backoff), and while items are left a timer flushes again when the earliest backoff ends.
+ * Returns a function that removes every listener it added and the timer.
  */
 export function startOutboxTriggers(): () => void {
-  const flush = () => {
-    flushOutbox(nowForEvent()).catch((error: unknown) => {
-      console.error('Outbox flush failed:', error instanceof Error ? error.name : typeof error)
-    })
+  let stopped = false
+  let retry: ReturnType<typeof setTimeout> | undefined
+  const failed = (error: unknown) => {
+    console.error('Outbox flush failed:', error instanceof Error ? error.name : typeof error)
+  }
+  /** One timer at most, for the earliest backoff to end (or a base backoff for an item held back). */
+  const scheduleRetry = async () => {
+    const earliest = await db.outbox.orderBy('nextAttemptAt').first()
+    clearTimeout(retry)
+    retry = undefined
+    if (stopped || earliest === undefined) return
+    const wait = earliest.nextAttemptAt - nowForEvent()
+    retry = setTimeout(flush, wait > 0 ? Math.min(wait, BACKOFF_MAX_MS) : BACKOFF_BASE_MS)
+  }
+  function flush() {
+    flushOutbox(nowForEvent())
+      .then(() => scheduleRetry())
+      .catch(failed)
+  }
+  const onOnline = () => {
+    const now = nowForEvent()
+    db.outbox
+      .where('nextAttemptAt')
+      .above(now)
+      .modify({ nextAttemptAt: now })
+      .then(flush, failed)
   }
   const onVisibilityChange = () => {
     if (document.visibilityState === 'visible') flush()
   }
-  window.addEventListener('online', flush)
+  window.addEventListener('online', onOnline)
   document.addEventListener('visibilitychange', onVisibilityChange)
   enqueueListeners.add(flush)
   flush()
   return () => {
-    window.removeEventListener('online', flush)
+    stopped = true
+    clearTimeout(retry)
+    window.removeEventListener('online', onOnline)
     document.removeEventListener('visibilitychange', onVisibilityChange)
     enqueueListeners.delete(flush)
   }
