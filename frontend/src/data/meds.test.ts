@@ -1,7 +1,7 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { db } from '../db/db'
-import type { Med } from '../domain/types'
+import type { Med, SchedulePeriod } from '../domain/types'
 import { makeLog, makeMed, makeSnooze, resetDb } from '../test/db'
 import { addMed, deleteMed, finishEndedCourses, finishMed, restartMed, updateMed, useMeds, type MedInput } from './meds'
 
@@ -302,6 +302,35 @@ describe('finishMed', () => {
     expect(await undo()).toStrictEqual([])
     expect(await snapshot()).toStrictEqual(before)
   })
+
+  it('ends the period where it began when the clock reads earlier than that, so it never ends before it starts', async () => {
+    // The clock was set back after the period began (EDITED is earlier than LATER).
+    const med = makeMed({
+      periods: [{ schedule: { kind: 'daily', times: ['08:00'] }, startDate: '2026-12-06', from: LATER }],
+    })
+    await db.meds.add(med)
+
+    const { undo } = await finishMed(med.id, EDITED)
+
+    expect(await db.meds.get(med.id)).toStrictEqual({
+      ...med,
+      periods: [{ schedule: { kind: 'daily', times: ['08:00'] }, startDate: '2026-12-06', from: LATER, to: LATER }],
+      status: 'finished',
+    })
+    await undo()
+    expect(await db.meds.toArray()).toStrictEqual([med])
+  })
+
+  it('closes only the current period, and leaves an earlier one as it was, when the clock reads earlier', async () => {
+    const earlier: SchedulePeriod = { schedule: { kind: 'daily', times: ['20:00'] }, startDate: '2026-11-01', from: 0, to: ADDED }
+    const current: SchedulePeriod = { schedule: { kind: 'daily', times: ['08:00'] }, startDate: '2026-12-06', from: LATER }
+    const med = makeMed({ periods: [earlier, current] })
+    await db.meds.add(med)
+
+    await finishMed(med.id, EDITED)
+
+    expect((await db.meds.get(med.id))?.periods).toStrictEqual([earlier, { ...current, to: LATER }])
+  })
 })
 
 describe('restartMed', () => {
@@ -567,6 +596,18 @@ describe('finishEndedCourses', () => {
     // Still 2026-12-09 in UTC: its last day.
     expect(await finishEndedCourses(NOW, 'UTC')).toStrictEqual({ names: [], cancelled: [] })
     expect(await finishEndedCourses(NOW, 'Asia/Manila')).toStrictEqual({ names: ['Amoxicillin'], cancelled: [] })
+  })
+
+  it('ends a period where it began, as finishMed does, when the clock reads earlier than that', async () => {
+    // Today is 2026-12-05, so the course that ended on the 4th is over, but its period began on the 6th (the clock was set back).
+    const med = makeMed({
+      periods: [{ schedule: { kind: 'daily', times: ['08:00'] }, startDate: '2026-12-01', endDate: '2026-12-04', from: LATER }],
+    })
+    await db.meds.add(med)
+
+    await finishEndedCourses(EDITED, 'Asia/Manila')
+
+    expect((await db.meds.get(med.id))?.periods).toStrictEqual([{ ...med.periods[0], to: LATER }])
   })
 })
 

@@ -2,10 +2,13 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { LIMITS, validateRules } from '@tabs-meds/shared'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { db } from '../db/db'
-import { COLORS, DEFAULT_SETTINGS, SHAPES, UNITS, type Settings } from '../domain/types'
+import { COLORS, DEFAULT_SETTINGS, SHAPES, UNITS, type SchedulePeriod, type Settings } from '../domain/types'
 import { makeLog, makeMed, makeSnooze, resetDb } from '../test/db'
 import { makeBackup, parseBackup, replaceAllData, type BackupFile } from './backup'
+import { clearLog, logAsNeeded, logDose } from './logs'
+import { addMed, deleteMed, finishEndedCourses, finishMed, restartMed, updateMed, type MedInput } from './meds'
 import { getSetting, setSetting, useSetting } from './settings'
+import { snoozeDose } from './snoozes'
 
 const at = (iso: string): number => Date.parse(iso)
 const byId = <T extends { id: string }>(rows: T[]): T[] => [...rows].sort((a, b) => a.id.localeCompare(b.id))
@@ -218,6 +221,124 @@ describe('makeBackup', () => {
     expect(Object.keys(written.settings as Json)).toStrictEqual(['theme', 'timeFormat'])
     expect(text).not.toContain('secret-token')
   })
+
+  // A phone can hold rows that parseBackup would refuse, so one file from it would never restore.
+  // makeBackup leaves them out or sets them right, and the file always restores.
+  it('leaves out the logs and snoozes of a med that is gone', async () => {
+    const rows = await seed()
+    await db.doseLogs.add(makeLog({ medId: 'deleted-med', slotAt: SLOT }))
+    await db.snoozes.add(makeSnooze({ medId: 'deleted-med', slotAt: SLOT }))
+
+    const backup = await makeBackup(NOW)
+
+    expect(backup.doseLogs).toStrictEqual(byId(rows.doseLogs))
+    expect(backup.snoozes).toStrictEqual(byId(rows.snoozes))
+  })
+
+  it('writes a period that ends before it starts as ending where it starts, and does not change the stored one', async () => {
+    const inverted: SchedulePeriod = { schedule: { kind: 'daily', times: ['08:00'] }, startDate: '2026-12-01', from: 5000, to: 1000 }
+    const open: SchedulePeriod = { schedule: { kind: 'daily', times: ['09:00'] }, startDate: '2026-12-10', from: 6000 }
+    const med = makeMed({ periods: [inverted, open] })
+    await db.meds.add(med)
+
+    const backup = await makeBackup(NOW)
+
+    expect(backup.meds[0].periods).toStrictEqual([{ ...inverted, to: 5000 }, open])
+    expect(await db.meds.get(med.id)).toStrictEqual(med)
+  })
+
+  it('leaves a period that ends where it starts, or later, as it is', async () => {
+    const empty: SchedulePeriod = { schedule: { kind: 'daily', times: ['08:00'] }, startDate: '2026-12-01', from: 5000, to: 5000 }
+    const closed: SchedulePeriod = { schedule: { kind: 'daily', times: ['09:00'] }, startDate: '2026-12-02', from: 5000, to: 9000 }
+    await db.meds.add(makeMed({ periods: [empty, closed] }))
+
+    const { meds } = await makeBackup(NOW)
+
+    expect(meds[0].periods).toStrictEqual([empty, closed])
+  })
+})
+
+describe('a backup and restore round trip', () => {
+  const ADDED = at('2026-12-01T09:00:00+08:00')
+  const DAILY: MedInput = { name: 'Metformin', amount: 1, unit: 'tablet', schedule: { kind: 'daily', times: ['08:00'] }, startDate: '2026-12-01' }
+
+  // An orphan is a log or snooze whose med is gone; an inverted period ends before it starts.
+
+  /** The backup of the tables as they are is a file a restore takes, and restoring it gives back `expected`. */
+  async function expectRestoresTo(expected: ReturnType<typeof sampleRows>): Promise<void> {
+    const backup = backupOf(JSON.stringify(await makeBackup(NOW)))
+    await resetDb()
+    await replaceAllData(backup)
+    expect({ meds: await db.meds.toArray(), doseLogs: await db.doseLogs.toArray(), snoozes: await db.snoozes.toArray() }).toStrictEqual(expected)
+  }
+
+  it('restores no orphan log, orphan snooze or inverted period from tables that had them', async () => {
+    const rows = await seed()
+    const inverted = makeMed({
+      id: 'med-inverted',
+      periods: [{ schedule: { kind: 'daily', times: ['08:00'] }, startDate: '2026-12-01', from: 5000, to: 1000 }],
+    })
+    await db.meds.add(inverted)
+    await db.doseLogs.add(makeLog({ medId: 'deleted-med', slotAt: SLOT }))
+    await db.snoozes.add(makeSnooze({ medId: 'deleted-med', slotAt: SLOT }))
+
+    await expectRestoresTo({
+      meds: byId([...rows.meds, { ...inverted, periods: [{ ...inverted.periods[0], to: 5000 }] }]),
+      doseLogs: byId(rows.doseLogs),
+      snoozes: byId(rows.snoozes),
+    })
+  })
+
+  it('restores after a log was cleared, its med deleted and the clear undone', async () => {
+    const med = await addMed(DAILY, ADDED)
+    await logDose(med.id, SLOT, 'taken', SLOT)
+    const undo = await clearLog(med.id, SLOT)
+    await deleteMed(med.id)
+    await undo()
+
+    expect(await db.doseLogs.count()).toBe(0) // the undo left no log without its med
+    await expectRestoresTo({ meds: [], doseLogs: [], snoozes: [] })
+  })
+
+  it('restores after a med was finished while the clock read earlier than its period began', async () => {
+    const med = await addMed(DAILY, SLOT)
+    await finishMed(med.id, ADDED) // ADDED is earlier than SLOT
+
+    const [stored] = await db.meds.toArray()
+    expect(stored.periods[0].to).toBeGreaterThanOrEqual(stored.periods[0].from) // finishing left no period that ends before it starts
+    await expectRestoresTo({ meds: [stored], doseLogs: [], snoozes: [] })
+  })
+
+  it('restores the same tables after a run of everything the data layer does', async () => {
+    const metformin = await addMed(
+      { ...DAILY, amount: 0.5, note: 'after breakfast', look: { shape: 'round', color: 'white' }, schedule: { kind: 'daily', times: ['08:00', '20:00'] } },
+      ADDED,
+    )
+    const alendronate = await addMed(
+      { name: 'Alendronate', amount: 1, unit: 'tablet', schedule: { kind: 'weekdays', days: [1, 4], times: ['07:00'] }, startDate: '2026-12-01', endDate: '2026-12-31' },
+      ADDED,
+    )
+    const course = await addMed(
+      { name: 'Amoxicillin', amount: 1, unit: 'capsule', schedule: { kind: 'interval', everyHours: 8, startTime: '06:00' }, startDate: '2026-12-01', endDate: '2026-12-04' },
+      ADDED,
+    )
+    const inhaler = await addMed({ name: 'Salbutamol', amount: 2, unit: 'puff', schedule: { kind: 'asNeeded' }, startDate: '2026-12-01' }, ADDED)
+
+    await updateMed(metformin.id, { ...DAILY, amount: 0.5, schedule: { kind: 'daily', times: ['09:00'] } }, at('2026-12-03T10:00:00+08:00'))
+    await logDose(metformin.id, at('2026-12-01T08:00:00+08:00'), 'taken', at('2026-12-01T08:03:00+08:00'))
+    await logDose(metformin.id, at('2026-12-01T20:00:00+08:00'), 'skipped', at('2026-12-01T20:10:00+08:00'))
+    await logAsNeeded(inhaler.id, at('2026-12-02T14:12:00+08:00'))
+    await snoozeDose(alendronate.id, at('2026-12-04T07:00:00+08:00'), at('2026-12-04T07:05:00+08:00'))
+    await (await clearLog(metformin.id, at('2026-12-01T20:00:00+08:00')))() // a log cleared and put back
+    await finishEndedCourses(at('2026-12-05T09:00:00+08:00'), 'Asia/Manila') // the course ended on the 4th
+    await restartMed(course.id, at('2026-12-05T09:30:00+08:00'), 'Asia/Manila')
+    await finishMed(course.id, at('2026-12-05T09:00:00+08:00')) // the clock reads earlier than the restart
+    await (await deleteMed(inhaler.id)).undo()
+
+    const before = { meds: await db.meds.toArray(), doseLogs: await db.doseLogs.toArray(), snoozes: await db.snoozes.toArray() }
+    expect([before.meds.length, before.doseLogs.length, before.snoozes.length]).toStrictEqual([4, 3, 1])
+    await expectRestoresTo(before)
+  })
 })
 
 // ---------------------------------------------------------------- parseBackup
@@ -372,6 +493,9 @@ describe('parseBackup', () => {
       ['no name', { name: undefined }],
       ['an empty name', { name: '' }],
       ['a name that is a number', { name: 5 }],
+      ['a name of only spaces', { name: '   ' }],
+      ['a name of only a tab and a line break', { name: '\t\n' }],
+      ['a name of only non-breaking spaces', { name: '\u00a0\u00a0' }],
       ['no amount', { amount: undefined }],
       ['an amount of 0', { amount: 0 }],
       ['a negative amount', { amount: -1 }],
@@ -419,6 +543,12 @@ describe('parseBackup', () => {
 
     it.each(COLORS)('accepts the look color %s', (color) => {
       expect(parseBackup(fileWithMed({ look: { shape: 'round', color } })).ok).toBe(true)
+    })
+
+    it('accepts a name with spaces around its words, and keeps it as it is', () => {
+      const result = parseBackup(fileWithMed({ name: '  Metformin  XR ' }))
+
+      expect(result.ok && result.backup.meds[0].name).toBe('  Metformin  XR ')
     })
 
     it('accepts a med with no note and no look, an empty note, and a half amount', () => {
@@ -472,275 +602,112 @@ describe('parseBackup', () => {
   })
 
   // A restored med must never carry a schedule the reminder server would reject: reminders
-  // built from it would silently stop. Each case is checked against validateRules itself,
-  // on the rule the phone would send for that period.
+  // built from it would silently stop. parseBackup asks validateRules, the server's own check,
+  // about the rule the phone would send for each period. These cases show the question is
+  // asked about every kind and every field; what the server accepts is tested in shared.
   describe('a schedule is held to what the reminder server accepts', () => {
-    /** Does a restore accept a med whose only period is `p`? */
-    const accepts = (p: Json): boolean => parseBackup(fileWithMed({ periods: [p] })).ok
-
-    /** The reminder rule for a period: its schedule with its dates (as-needed sends none). */
+    /** The reminder rule for a timed period: its schedule with its dates. */
     const ruleOf = (p: Json): unknown => ({
       ...(p.schedule as object),
       startDate: p.startDate,
       ...(p.endDate === undefined ? {} : { endDate: p.endDate }),
     })
 
-    /** A restore takes the period exactly when the server takes its rule, and both are as `ok` says. */
+    /** A restore takes a timed period exactly when the server takes its rule, as `ok` says. */
     function expectPeriod(p: Json, ok: boolean): void {
-      expect(accepts(p), 'restore').toBe(ok)
+      expect(parseBackup(fileWithMed({ periods: [p] })).ok, 'restore').toBe(ok)
       expect(validateRules([ruleOf(p)]).ok, 'server').toBe(ok)
     }
 
-    const daily = (times: unknown): Json => scheduled({ kind: 'daily', times })
-    const weekdays = (days: unknown, times: unknown = ['08:00']): Json => scheduled({ kind: 'weekdays', days, times })
-    const interval = (everyHours: unknown, startTime: unknown = '08:00'): Json => scheduled({ kind: 'interval', everyHours, startTime })
-
     /** n times that differ, n <= 24. */
     const times = (n: number): string[] => Array.from({ length: n }, (_, hour) => `${String(hour).padStart(2, '0')}:00`)
-    const pad = (n: number, width: number): string => String(n).padStart(width, '0')
+    const daily = (value: unknown): Json => scheduled({ kind: 'daily', times: value })
+    const weekdays = (days: unknown, value: unknown = ['08:00']): Json => scheduled({ kind: 'weekdays', days, times: value })
+    const interval = (everyHours: unknown, startTime: unknown = '08:00'): Json => scheduled({ kind: 'interval', everyHours, startTime })
 
-    describe('"HH:MM" is a real 24-hour time from 00:00 to 23:59', () => {
-      const cases: [unknown, boolean][] = [
-        ['00:00', true],
-        ['08:05', true],
-        ['12:59', true],
-        ['19:30', true],
-        ['23:59', true],
-        ['24:00', false],
-        ['25:00', false],
-        ['12:60', false],
-        ['99:99', false],
-        ['8:00', false],
-        ['08:0', false],
-        ['0800', false],
-        ['08.00', false],
-        ['08:00:00', false],
-        [' 08:00', false],
-        ['08:00 ', false],
-        ['08:00\n', false],
-        ['08:00 PM', false],
-        ['', false],
-        ['８:００', false], // full-width digits
-        [800, false],
-        [null, false],
-        [['08:00'], false],
-      ]
+    const cases: { label: string; period: Json; ok: boolean }[] = [
+      { label: 'daily at the first and last minute of the day', period: daily(['00:00', '23:59']), ok: true },
+      { label: 'daily with the most times a rule takes', period: daily(times(LIMITS.maxTimesPerRule)), ok: true },
+      { label: 'daily with one time too many', period: daily([...times(LIMITS.maxTimesPerRule), '08:30']), ok: false },
+      { label: 'daily at 24:00', period: daily(['24:00']), ok: false },
+      { label: 'daily with a bad time after good ones', period: daily(['08:00', '20:00', '8:00']), ok: false },
+      { label: 'daily with no times', period: daily([]), ok: false },
+      { label: 'daily with no times key', period: daily(undefined), ok: false },
+      { label: 'weekdays on Sunday and Saturday', period: weekdays([0, 6]), ok: true },
+      { label: 'weekdays on day 7', period: weekdays([7]), ok: false },
+      { label: 'weekdays on day 1.5', period: weekdays([1.5]), ok: false },
+      { label: 'weekdays on no days', period: weekdays([]), ok: false },
+      { label: 'weekdays on no days key', period: weekdays(undefined), ok: false },
+      { label: 'weekdays with a bad time', period: weekdays([1], ['12:60']), ok: false },
+      { label: 'weekdays with no times', period: weekdays([1], []), ok: false },
+      { label: 'an interval of every 24 hours', period: interval(LIMITS.maxEveryHours), ok: true },
+      { label: 'an interval of every 0 hours', period: interval(0), ok: false },
+      { label: 'an interval of every 25 hours', period: interval(LIMITS.maxEveryHours + 1), ok: false },
+      { label: 'an interval of every 1.5 hours', period: interval(1.5), ok: false },
+      { label: 'an interval with no everyHours', period: interval(undefined), ok: false },
+      { label: 'an interval starting at 24:00', period: interval(8, '24:00'), ok: false },
+      { label: 'an interval with no startTime', period: scheduled({ kind: 'interval', everyHours: 8 }), ok: false },
+      { label: 'the kind monthly', period: scheduled({ kind: 'monthly', times: ['08:00'] }), ok: false },
+      { label: 'the kind DAILY', period: scheduled({ kind: 'DAILY', times: ['08:00'] }), ok: false },
+      { label: 'a startDate of a leap day', period: period({ startDate: '2028-02-29' }), ok: true },
+      { label: 'a startDate that is not a real day', period: period({ startDate: '2026-02-30' }), ok: false },
+      { label: 'a startDate that is not padded', period: period({ startDate: '2026-12-1' }), ok: false },
+      { label: 'no startDate', period: period({ startDate: undefined }), ok: false },
+      { label: 'an endDate on the startDate', period: period({ endDate: '2026-12-01' }), ok: true },
+      { label: 'an endDate that is not a real day', period: period({ endDate: '2026-12-99' }), ok: false },
+      { label: 'an endDate before the startDate', period: period({ endDate: '2026-11-30' }), ok: false },
+      { label: 'a null endDate', period: period({ endDate: null }), ok: false },
+    ]
 
-      it.each(cases)('a daily time of %j: ok is %s', (time, ok) => {
-        expectPeriod(daily([time]), ok)
-      })
+    it.each(cases)('$label: ok is $ok', ({ period: p, ok }) => {
+      expectPeriod(p, ok)
+    })
 
-      it.each(cases)('a weekdays time of %j: ok is %s', (time, ok) => {
-        expectPeriod(weekdays([1], [time]), ok)
-      })
+    // As-needed sends the server no rule, but its dates are still checked, the same way.
+    it.each([
+      { label: 'good dates', patch: { endDate: '2026-12-31' }, ok: true },
+      { label: 'an endDate on the startDate', patch: { endDate: '2026-12-01' }, ok: true },
+      { label: 'no endDate', patch: {}, ok: true },
+      { label: 'a startDate that is not a real day', patch: { startDate: '2026-02-30' }, ok: false },
+      { label: 'no startDate', patch: { startDate: undefined }, ok: false },
+      { label: 'an endDate that is not a real day', patch: { endDate: '2026-12-99' }, ok: false },
+      { label: 'an endDate before the startDate', patch: { endDate: '2026-11-30' }, ok: false },
+      { label: 'a null endDate', patch: { endDate: null }, ok: false },
+    ])('as-needed with $label: ok is $ok', ({ patch, ok }) => {
+      const result = parseBackup(fileWithMed({ periods: [scheduled({ kind: 'asNeeded' }, patch)] }))
 
-      it.each(cases)('an interval startTime of %j: ok is %s', (time, ok) => {
-        expectPeriod(interval(8, time), ok)
-      })
+      expect(result.ok).toBe(ok)
+    })
 
-      it('takes a later bad time in the list', () => {
-        expectPeriod(daily(['08:00', '20:00', '24:00']), false)
-      })
+    it('keeps the dates of an as-needed period as they were', () => {
+      const result = parseBackup(fileWithMed({ periods: [scheduled({ kind: 'asNeeded' }, { startDate: '2026-12-03', endDate: '2026-12-20' })] }))
 
-      it('takes exactly the times from 00:00 to 23:59, as validateRules does', () => {
-        let accepted = 0
-        for (let hour = 0; hour <= 30; hour++) {
-          for (let minute = 0; minute <= 70; minute++) {
-            const p = daily([`${pad(hour, 2)}:${pad(minute, 2)}`])
-            expect(accepts(p), `${hour}:${minute}`).toBe(validateRules([ruleOf(p)]).ok)
-            if (accepts(p)) accepted++
-          }
-        }
-        expect(accepted).toBe(24 * 60)
-      })
-
-      it('treats a missing startTime as bad', () => {
-        expectPeriod(scheduled({ kind: 'interval', everyHours: 8 }), false)
+      expect(result.ok && result.backup.meds[0].periods[0]).toStrictEqual({
+        schedule: { kind: 'asNeeded' },
+        startDate: '2026-12-03',
+        endDate: '2026-12-20',
+        from: 0,
       })
     })
 
-    describe('times has 1 to LIMITS.maxTimesPerRule entries', () => {
-      // The server counts duplicate times toward the limit but does not refuse them.
-      const cases: { label: string; value: unknown; ok: boolean }[] = [
-        { label: 'one time', value: ['08:00'], ok: true },
-        { label: 'the most times allowed', value: times(LIMITS.maxTimesPerRule), ok: true },
-        { label: 'the same time twice', value: ['08:00', '08:00'], ok: true },
-        { label: 'no times', value: [], ok: false },
-        { label: 'one time too many', value: [...times(LIMITS.maxTimesPerRule), '08:30'], ok: false },
-        { label: 'a time that is not in a list', value: '08:00', ok: false },
-        { label: 'null', value: null, ok: false },
-        { label: 'an object', value: { 0: '08:00' }, ok: false },
-        { label: 'no times key', value: undefined, ok: false },
-      ]
+    // A file may carry more than a kind uses (an app that wrote more); that is dropped, not refused.
+    it.each([
+      { label: 'daily', schedule: { kind: 'daily', times: ['08:00'], days: [1], loud: true }, clean: { kind: 'daily', times: ['08:00'] } },
+      {
+        label: 'weekdays',
+        schedule: { kind: 'weekdays', days: [1], times: ['08:00'], everyHours: 8, loud: true },
+        clean: { kind: 'weekdays', days: [1], times: ['08:00'] },
+      },
+      {
+        label: 'interval',
+        schedule: { kind: 'interval', everyHours: 8, startTime: '08:00', times: ['24:00'], loud: true },
+        clean: { kind: 'interval', everyHours: 8, startTime: '08:00' },
+      },
+      { label: 'as-needed', schedule: { kind: 'asNeeded', times: ['24:00'], loud: true }, clean: { kind: 'asNeeded' } },
+    ])('drops the fields a $label schedule does not use, instead of refusing the file', ({ schedule, clean }) => {
+      const result = parseBackup(fileWithMed({ periods: [scheduled(schedule)] }))
 
-      it.each(cases)('daily with $label: ok is $ok', ({ value, ok }) => {
-        expectPeriod(daily(value), ok)
-      })
-
-      it.each(cases)('weekdays with $label: ok is $ok', ({ value, ok }) => {
-        expectPeriod(scheduled({ kind: 'weekdays', days: [1], times: value }), ok)
-      })
-    })
-
-    describe('days has 1 to 7 entries, each an integer from 0 to 6', () => {
-      // Likewise for days: the server limits the entries to 7 but does not refuse a repeated day.
-      const cases: { label: string; value: unknown; ok: boolean }[] = [
-        { label: 'Sunday', value: [0], ok: true },
-        { label: 'Saturday', value: [6], ok: true },
-        { label: 'Monday to Friday', value: [1, 2, 3, 4, 5], ok: true },
-        { label: 'every day', value: [0, 1, 2, 3, 4, 5, 6], ok: true },
-        { label: 'the same day seven times', value: [1, 1, 1, 1, 1, 1, 1], ok: true },
-        { label: 'no days', value: [], ok: false },
-        { label: 'eight entries', value: [0, 1, 2, 3, 4, 5, 6, 0], ok: false },
-        { label: 'day 7', value: [7], ok: false },
-        { label: 'day -1', value: [-1], ok: false },
-        { label: 'day 1.5', value: [1.5], ok: false },
-        { label: 'a day in text', value: ['1'], ok: false },
-        { label: 'a null day', value: [null], ok: false },
-        { label: 'one bad day among good ones', value: [1, 3, 7], ok: false },
-        { label: 'days that is not a list', value: '1', ok: false },
-        { label: 'null', value: null, ok: false },
-        { label: 'no days key', value: undefined, ok: false },
-      ]
-
-      it.each(cases)('$label: ok is $ok', ({ value, ok }) => {
-        expectPeriod(weekdays(value), ok)
-      })
-
-      it('takes exactly the integers from 0 to 6, as validateRules does', () => {
-        for (let day = -3; day <= 10; day++) {
-          const p = weekdays([day])
-          expect(accepts(p), `day ${day}`).toBe(validateRules([ruleOf(p)]).ok)
-        }
-      })
-    })
-
-    describe('everyHours is an integer from LIMITS.minEveryHours to LIMITS.maxEveryHours', () => {
-      const cases: [unknown, boolean][] = [
-        [1, true],
-        [8, true],
-        [LIMITS.minEveryHours, true],
-        [LIMITS.maxEveryHours, true],
-        [0, false],
-        [LIMITS.maxEveryHours + 1, false],
-        [-1, false],
-        [1.5, false],
-        [8.0001, false],
-        ['8', false],
-        [null, false],
-        [undefined, false],
-        [[8], false],
-      ]
-
-      it.each(cases)('everyHours %j: ok is %s', (everyHours, ok) => {
-        expectPeriod(interval(everyHours), ok)
-      })
-
-      it('takes exactly the integers from 1 to 24, as validateRules does', () => {
-        for (let hours = -2; hours <= 30; hours++) {
-          const p = interval(hours)
-          expect(accepts(p), `every ${hours} h`).toBe(validateRules([ruleOf(p)]).ok)
-        }
-      })
-    })
-
-    describe('a date is a real calendar date', () => {
-      const cases: [string, boolean][] = [
-        ['2026-12-01', true],
-        ['2026-12-31', true],
-        ['2026-01-31', true],
-        ['2026-02-28', true],
-        ['2026-04-30', true],
-        ['2028-02-29', true], // a leap year
-        ['2000-02-29', true], // a leap century
-        ['2026-02-29', false],
-        ['2027-02-29', false],
-        ['1900-02-29', false], // not a leap century
-        ['2100-02-29', false],
-        ['2026-02-30', false],
-        ['2026-04-31', false],
-        ['2026-06-31', false],
-        ['2026-09-31', false],
-        ['2026-11-31', false],
-        ['2026-13-01', false],
-        ['2026-00-10', false],
-        ['2026-12-00', false],
-        ['2026-12-32', false],
-        ['2026-1-1', false],
-        ['26-12-01', false],
-        ['2026/12/01', false],
-        ['20261201', false],
-        ['2026-12-01T00:00', false],
-        [' 2026-12-01', false],
-        ['2026-12-01 ', false],
-        ['2026-12-01\n', false],
-        ['', false],
-        ['tomorrow', false],
-      ]
-
-      it.each(cases)('a startDate of %j: ok is %s', (date, ok) => {
-        expectPeriod(period({ startDate: date }), ok)
-      })
-
-      it.each(cases)('an endDate of %j: ok is %s', (date, ok) => {
-        expectPeriod(period({ startDate: '1900-01-01', endDate: date }), ok)
-      })
-
-      it('rejects a date that is not text', () => {
-        expectPeriod(period({ startDate: 20261201 }), false)
-        expectPeriod(period({ startDate: null }), false)
-        expectPeriod(period({ startDate: undefined }), false)
-        expectPeriod(period({ endDate: 20261231 }), false)
-        expectPeriod(period({ endDate: null }), false)
-      })
-
-      it('takes exactly the dates validateRules takes, leap years included', () => {
-        const isLeap = (year: number): boolean => (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0
-        const years = [0, 1, 1900, 2000, 2023, 2024, 2026, 2100, 9999]
-        let accepted = 0
-        for (const year of years) {
-          for (let month = 0; month <= 13; month++) {
-            for (let day = 0; day <= 32; day++) {
-              const date = `${pad(year, 4)}-${pad(month, 2)}-${pad(day, 2)}`
-              const p = period({ startDate: date })
-              expect(accepts(p), date).toBe(validateRules([ruleOf(p)]).ok)
-              if (accepts(p)) accepted++
-            }
-          }
-        }
-        expect(accepted).toBe(years.reduce((days, year) => days + (isLeap(year) ? 366 : 365), 0))
-      })
-    })
-
-    describe('endDate is optional and not before startDate', () => {
-      // endDate is inclusive, so it may equal the startDate.
-      it.each([
-        { label: 'no endDate', endDate: undefined, ok: true },
-        { label: 'an endDate after the startDate', endDate: '2026-12-31', ok: true },
-        { label: 'an endDate the day after', endDate: '2026-12-02', ok: true },
-        { label: 'an endDate on the startDate', endDate: '2026-12-01', ok: true },
-        { label: 'an endDate the day before', endDate: '2026-11-30', ok: false },
-        { label: 'an endDate a year before', endDate: '2025-12-01', ok: false },
-      ])('$label: ok is $ok', ({ endDate, ok }) => {
-        expectPeriod(period({ endDate }), ok)
-      })
-
-      it('rejects an endDate that is not a date even when it sorts after the startDate', () => {
-        expectPeriod(period({ endDate: '2026-12-99' }), false)
-      })
-    })
-
-    describe('kind is daily, weekdays or interval (or as-needed, which sends no rule)', () => {
-      it.each([['monthly'], ['DAILY'], [''], [null], [7]])('rejects the kind %j', (kind) => {
-        expectPeriod(scheduled({ kind, times: ['08:00'], days: [1], everyHours: 8, startTime: '08:00' }), false)
-      })
-
-      it('accepts each real kind', () => {
-        expectPeriod(daily(['08:00']), true)
-        expectPeriod(weekdays([1]), true)
-        expectPeriod(interval(8), true)
-        expect(accepts(scheduled({ kind: 'asNeeded' }))).toBe(true)
-      })
+      expect(result.ok && result.backup.meds[0].periods[0].schedule).toStrictEqual(clean)
     })
 
     it('checks every period of a med, not just the current one', () => {

@@ -53,8 +53,9 @@ export async function updateMed(id: string, input: MedInput, now: number): Promi
 }
 
 /**
- * Finishes an active med: its current period ends now and its snoozes go, coming
- * back as `cancelled`. Its logs stay. A finished or unknown med changes nothing.
+ * Finishes an active med: its current period ends now (or where it began, if the
+ * clock reads earlier) and its snoozes go, coming back as `cancelled`. Its logs
+ * stay. A finished or unknown med changes nothing.
  */
 export async function finishMed(id: string, now: number): Promise<{ undo: Undo; cancelled: Snooze[] }> {
   return db.transaction('rw', db.meds, db.snoozes, async () => {
@@ -163,9 +164,13 @@ function currentPeriod(med: Med): SchedulePeriod {
   return med.periods[med.periods.length - 1]
 }
 
-/** `periods` with the current one ended at `now`. */
+/**
+ * `periods` with the current one ended at `now`, or where it began if `now` is
+ * earlier (the clock was set back): a period never ends before it starts.
+ */
 function closeCurrent(periods: SchedulePeriod[], now: number): SchedulePeriod[] {
-  return [...periods.slice(0, -1), { ...periods[periods.length - 1], to: now }]
+  const current = periods[periods.length - 1]
+  return [...periods.slice(0, -1), { ...current, to: Math.max(now, current.from) }]
 }
 
 /** The med's own fields from the input. An optional field left undefined gets no key. */

@@ -101,12 +101,14 @@ describe('useSetting', () => {
 
   it('ignores writes to other settings', async () => {
     await setSetting('theme', 'dark')
-    const { result } = renderHook(() => useSetting('theme'))
-    await waitFor(() => expect(result.current).toBe('dark'))
+    const { result } = renderHook(() => ({ theme: useSetting('theme'), timeFormat: useSetting('timeFormat') }))
+    await waitFor(() => expect(result.current.theme).toBe('dark'))
 
     await setSetting('timeFormat', '24h')
+    // Wait until the write has reached a live query, so every query had its chance to change.
+    await waitFor(() => expect(result.current.timeFormat).toBe('24h'))
 
-    expect(result.current).toBe('dark')
+    expect(result.current.theme).toBe('dark')
   })
 
   it("never gives the previous setting's value after the key changes", async () => {

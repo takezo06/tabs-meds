@@ -70,15 +70,18 @@ export async function logAsNeeded(medId: string, at: number): Promise<Undo> {
   })
 }
 
-/** Deletes the slot's log. The undo puts that exact row back, if the slot is still empty. */
+/**
+ * Deletes the slot's log. The undo puts that exact row back, if the slot is still
+ * empty and the med still exists: a log is never left without its med.
+ */
 export async function clearLog(medId: string, slotAt: number): Promise<Undo> {
   return db.transaction('rw', db.doseLogs, async () => {
     const cleared = await logIn(medId, slotAt)
     if (!cleared) return nothingToUndo
     await db.doseLogs.delete(cleared.id)
     return () =>
-      db.transaction('rw', db.doseLogs, async () => {
-        if (!(await logIn(medId, slotAt))) await db.doseLogs.add(cleared)
+      db.transaction('rw', db.doseLogs, db.meds, async () => {
+        if (!(await logIn(medId, slotAt)) && (await db.meds.get(medId))) await db.doseLogs.add(cleared)
         return []
       })
   })

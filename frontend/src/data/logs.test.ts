@@ -1,8 +1,9 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { db } from '../db/db'
-import { makeLog, makeSnooze, resetDb } from '../test/db'
+import { makeLog, makeMed, makeSnooze, resetDb } from '../test/db'
 import { clearLog, logAsNeeded, logDose, useLogsBetween } from './logs'
+import { deleteMed } from './meds'
 
 const at = (iso: string): number => Date.parse(iso)
 const byId = <T extends { id: string }>(rows: T[]): T[] => [...rows].sort((a, b) => a.id.localeCompare(b.id))
@@ -166,6 +167,11 @@ describe('logAsNeeded', () => {
 })
 
 describe('clearLog', () => {
+  // The undo of a clear puts the log back only while its med exists, so these meds exist.
+  beforeEach(async () => {
+    await db.meds.bulkAdd([makeMed({ id: MED }), makeMed({ id: 'med-2' })])
+  })
+
   it("deletes the slot's log and leaves other logs alone", async () => {
     const others = [makeLog({ medId: MED, slotAt: EVENING }), makeLog({ medId: 'med-2', slotAt: SLOT })]
     await db.doseLogs.bulkAdd([makeLog({ medId: MED, slotAt: SLOT }), ...others])
@@ -204,6 +210,27 @@ describe('clearLog', () => {
     expect(await undo()).toStrictEqual([])
 
     expect(await db.doseLogs.toArray()).toStrictEqual([other])
+  })
+
+  it('has an undo that brings no log back once the med was deleted, so no log is left without its med', async () => {
+    await db.doseLogs.add(makeLog({ medId: MED, slotAt: SLOT }))
+    const undo = await clearLog(MED, SLOT)
+    await deleteMed(MED)
+
+    expect(await undo()).toStrictEqual([])
+
+    expect(await db.doseLogs.count()).toBe(0)
+  })
+
+  it('has an undo that still brings the log back for the other meds, after one med was deleted', async () => {
+    const log = makeLog({ medId: 'med-2', slotAt: SLOT })
+    await db.doseLogs.add(log)
+    const undo = await clearLog('med-2', SLOT)
+    await deleteMed(MED)
+
+    expect(await undo()).toStrictEqual([])
+
+    expect(await db.doseLogs.toArray()).toStrictEqual([log])
   })
 })
 

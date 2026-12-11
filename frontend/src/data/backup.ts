@@ -1,15 +1,13 @@
-import { LIMITS } from '@tabs-meds/shared'
+import { validateRules } from '@tabs-meds/shared'
 import { db } from '../db/db'
 import {
   COLORS,
   SHAPES,
   UNITS,
   type DoseLog,
-  type LocalDate,
-  type LocalTime,
   type Med,
   type MedColor,
-  type Schedule,
+  type MedSchedule,
   type SchedulePeriod,
   type Settings,
   type Shape,
@@ -42,17 +40,31 @@ export type ParsedBackup =
   | { ok: true; backup: BackupFile; summary: { meds: number; logs: number; exportedAt: number } }
   | { ok: false; reason: BackupFailure }
 
-/** A backup of this phone's data, made at `now`. It is one consistent read. */
+/**
+ * A backup of this phone's data, made at `now`. It is one consistent read, and it
+ * holds only what parseBackup accepts, so a file made here always restores: a log
+ * or snooze whose med is gone is left out, and a period that ends before it starts
+ * (the clock was set back) is written as ending where it starts. The tables are not changed.
+ */
 export async function makeBackup(now: number): Promise<BackupFile> {
-  return db.transaction('r', db.meds, db.doseLogs, db.snoozes, db.settings, async (): Promise<BackupFile> => ({
-    app: 'tabs-meds',
-    version: 1,
-    exportedAt: now,
-    meds: await db.meds.toArray(),
-    doseLogs: await db.doseLogs.toArray(),
-    snoozes: await db.snoozes.toArray(),
-    settings: { theme: await getSetting('theme'), timeFormat: await getSetting('timeFormat') },
-  }))
+  return db.transaction('r', db.meds, db.doseLogs, db.snoozes, db.settings, async (): Promise<BackupFile> => {
+    const meds = (await db.meds.toArray()).map((med) => ({ ...med, periods: med.periods.map(clampEnd) }))
+    const medIds = new Set(meds.map((med) => med.id))
+    return {
+      app: 'tabs-meds',
+      version: 1,
+      exportedAt: now,
+      meds,
+      doseLogs: (await db.doseLogs.toArray()).filter((log) => medIds.has(log.medId)),
+      snoozes: (await db.snoozes.toArray()).filter((snooze) => medIds.has(snooze.medId)),
+      settings: { theme: await getSetting('theme'), timeFormat: await getSetting('timeFormat') },
+    }
+  })
+}
+
+/** The period, with an end before its start moved to its start. */
+function clampEnd(period: SchedulePeriod): SchedulePeriod {
+  return period.to === undefined ? period : { ...period, to: Math.max(period.to, period.from) }
 }
 
 /**
@@ -180,7 +192,7 @@ function readMed(value: unknown): Med | undefined {
   const { id, name, amount, unit, note, look, periods, status, createdAt } = value
   const clean = readList(periods, readPeriod)
   if (clean === undefined || clean.length === 0) return undefined // a med always has a period
-  if (!isText(id) || !isText(name) || !isNumber(amount) || amount <= 0 || !isOneOf(UNITS, unit)) return undefined
+  if (!isText(id) || !isName(name) || !isNumber(amount) || amount <= 0 || !isOneOf(UNITS, unit)) return undefined
   if (note !== undefined && typeof note !== 'string') return undefined
   if (look !== undefined && !isLook(look)) return undefined
   if (!isOneOf(STATUSES, status) || !isNumber(createdAt)) return undefined
@@ -203,90 +215,57 @@ function isLook(value: unknown): value is { shape: Shape; color: MedColor } {
 
 function readPeriod(value: unknown): SchedulePeriod | undefined {
   if (!isRecord(value)) return undefined
-  const { schedule, startDate, endDate, from, to } = value
-  const clean = readSchedule(schedule)
-  if (clean === undefined || !isNumber(from) || !isCalendarDate(startDate)) return undefined
+  const { from, to } = value
+  const plan = readMedSchedule(value)
+  if (plan === undefined || !isNumber(from)) return undefined
   if (to !== undefined && (!isNumber(to) || to < from)) return undefined
-  if (endDate !== undefined && (!isCalendarDate(endDate) || endDate < startDate)) return undefined
-  return {
-    schedule: clean,
-    startDate,
-    ...(endDate === undefined ? {} : { endDate }),
-    from,
-    ...(to === undefined ? {} : { to }),
-  }
+  return { ...plan, from, ...(to === undefined ? {} : { to }) }
 }
 
-// The checks on times, days, dates and everyHours below are those validateRules makes on
-// the rule built from a schedule (shared/src/validate.ts), so a schedule read here is one
-// the server accepts. They are copied because validate.ts does not export them, and the
-// limits come from LIMITS. backup.test.ts compares every case with validateRules itself,
-// so a change on either side shows up there.
+/**
+ * A period's schedule and dates, when the reminder server would accept them. The
+ * check is validateRules (@tabs-meds/shared), asked about the rule the phone sends
+ * for the period: its schedule with its dates, and no endDate key when it has none.
+ * So a restored med can never carry a schedule that makes its reminders silently stop,
+ * and no check is copied here.
+ */
+function readMedSchedule(value: Json): MedSchedule | undefined {
+  const picked = pickSchedule(value.schedule)
+  if (picked === undefined) return undefined
+  const asNeeded = picked.kind === 'asNeeded'
+  const checked = validateRules([
+    {
+      // As-needed sends the server no rule, but its dates still count (an edit can give the
+      // med times), so a daily rule stands in for it and its dates are checked the same way.
+      ...(asNeeded ? { kind: 'daily', times: ['00:00'] } : picked),
+      startDate: value.startDate,
+      ...(value.endDate === undefined ? {} : { endDate: value.endDate }),
+    },
+  ])
+  if (!checked.ok) return undefined
+  const { startDate, endDate, ...schedule } = checked.rules[0]
+  return { schedule: asNeeded ? { kind: 'asNeeded' } : schedule, startDate, ...(endDate === undefined ? {} : { endDate }) }
+}
 
-const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/
-const DATE = /^(\d{4})-(\d{2})-(\d{2})$/
-const DAYS_IN_WEEK = 7
-const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
-
-function readSchedule(value: unknown): Schedule | undefined {
+/**
+ * The fields a schedule of its kind has, as the file gave them and not yet checked.
+ * Anything else in it is left out, so a file with more than this app knows still
+ * restores. No kind, or one this app does not know, gives undefined.
+ */
+function pickSchedule(value: unknown): Json | undefined {
   if (!isRecord(value)) return undefined
   switch (value.kind) {
     case 'daily':
-      return isTimes(value.times) ? { kind: 'daily', times: [...value.times] } : undefined
+      return { kind: 'daily', times: value.times }
     case 'weekdays':
-      return isDays(value.days) && isTimes(value.times)
-        ? { kind: 'weekdays', days: [...value.days], times: [...value.times] }
-        : undefined
+      return { kind: 'weekdays', days: value.days, times: value.times }
     case 'interval':
-      return isEveryHours(value.everyHours) && isLocalTime(value.startTime)
-        ? { kind: 'interval', everyHours: value.everyHours, startTime: value.startTime }
-        : undefined
+      return { kind: 'interval', everyHours: value.everyHours, startTime: value.startTime }
     case 'asNeeded':
       return { kind: 'asNeeded' }
     default:
       return undefined
   }
-}
-
-/** "HH:MM", a real 24-hour time from 00:00 to 23:59. */
-function isLocalTime(value: unknown): value is LocalTime {
-  return typeof value === 'string' && TIME.test(value)
-}
-
-/** 1 to LIMITS.maxTimesPerRule times (duplicates count, and are allowed). */
-function isTimes(value: unknown): value is LocalTime[] {
-  return Array.isArray(value) && value.length >= 1 && value.length <= LIMITS.maxTimesPerRule && value.every(isLocalTime)
-}
-
-/** 1 to 7 weekdays, each an integer from 0 (Sunday) to 6. */
-function isDays(value: unknown): value is number[] {
-  return (
-    Array.isArray(value) &&
-    value.length >= 1 &&
-    value.length <= DAYS_IN_WEEK &&
-    value.every((day: unknown) => typeof day === 'number' && Number.isInteger(day) && day >= 0 && day < DAYS_IN_WEEK)
-  )
-}
-
-/** An integer from LIMITS.minEveryHours to LIMITS.maxEveryHours. */
-function isEveryHours(value: unknown): value is number {
-  return (
-    typeof value === 'number' &&
-    Number.isInteger(value) &&
-    value >= LIMITS.minEveryHours &&
-    value <= LIMITS.maxEveryHours
-  )
-}
-
-/** "YYYY-MM-DD", a real calendar date (February 29 only in leap years). */
-function isCalendarDate(value: unknown): value is LocalDate {
-  const match = typeof value === 'string' ? DATE.exec(value) : null
-  if (match === null) return false
-  const year = Number(match[1])
-  const month = Number(match[2])
-  const day = Number(match[3])
-  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
-  return month >= 1 && month <= 12 && day >= 1 && day <= (month === 2 && leap ? 29 : DAYS_IN_MONTH[month - 1])
 }
 
 function readDoseLog(value: unknown): DoseLog | undefined {
@@ -346,6 +325,11 @@ function isNumber(value: unknown): value is number {
 /** Text that is not empty. */
 function isText(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0
+}
+
+/** A med's name: text with more in it than white space. It is kept as written. */
+function isName(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0
 }
 
 function isOneOf<T extends string>(list: readonly T[], value: unknown): value is T {
