@@ -285,6 +285,31 @@ export const copy = {
     reportTitle: 'Tabs Meds report',
     printableReport: 'Printable report',
     csvFile: 'CSV file',
+    // No past day has a dose yet: History has nothing to show or export.
+    empty: 'No past doses yet. Each day shows here once it is over.', // DRAFT
+    progress: (taken: number, total: number) => `${taken} of ${total} taken`,
+    showEarlier: 'Show earlier',
+    export: 'Export',
+    exportTitle: 'Export your history', // DRAFT
+    range: 'Which days',
+    last7: 'Last 7 days',
+    last30: 'Last 30 days',
+    everything: 'Everything',
+    fileName: (date: string) => `tabs-meds-history-${date}.csv`,
+    saved: (fileName: string) => `Saved ${fileName}.`, // DRAFT
+    // An as-needed dose: its status in the report and the CSV file.
+    asNeeded: 'As needed',
+    // The CSV file's first line, one column each.
+    csvHeader: ['Date', 'Scheduled time', 'Med', 'Amount', 'Status', 'Taken at'],
+    // The report: its days, "Wednesday, 11 November to Thursday, 10 December".
+    reportRange: (from: string, to: string) => `${from} to ${to}`,
+    reportNothing: 'Nothing to show for these days.', // DRAFT
+    print: 'Print or save as PDF',
+    columns: { time: 'Time', med: 'Med', amount: 'Amount', status: 'Status', takenAt: 'Taken at' },
+    // A dose taken on another date than its own (late, past midnight): "6 Dec, 12:05 AM".
+    takenOn: (date: string, time: string) => `${date}, ${time}`,
+    // Under CSV file: what the file is for.
+    csvHint: 'For a spreadsheet app.', // DRAFT
   },
 
   // owner: Track F1

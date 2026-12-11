@@ -6,17 +6,28 @@ import type { Dose, LocalTime } from '../../domain/types'
 import { Button } from '../../ui/Button'
 import { Sheet } from '../../ui/Sheet'
 import { TimeInput } from '../../ui/TimeInput'
-import { useDoseActions } from './actions'
-import { useTodayDoses, type TodayData } from './useToday'
+import { useDoseActions, type DoseData } from './actions'
+import { useTodayDoses } from './useToday'
 import './doses.css'
 
 /**
  * Fixes a dose's log (Today's rows, History's days): "Metformin, 8:00 AM", then Taken at a time
  * (starting at now, or at the time a taken dose was taken), Skipped, and Clear when it is logged.
  * Each closes the sheet and shows a toast with Undo. Open while `dose` is set; `onClose` should clear it.
+ * It acts on Today's data, or on `data` when given: the data of the screen it opens from, whose
+ * logs cover the dose's day (History's past days), so the write stays guarded until it shows there (R87).
  */
-export function LogSheet({ dose, onClose }: { dose: Dose | null; onClose: () => void }): JSX.Element {
+export function LogSheet({ dose, onClose, data }: { dose: Dose | null; onClose: () => void; data?: DoseData }): JSX.Element {
+  return data ? <SheetFor dose={dose} onClose={onClose} day={data} /> : <TodaySheet dose={dose} onClose={onClose} />
+}
+
+/** The sheet on Today's data. */
+function TodaySheet({ dose, onClose }: { dose: Dose | null; onClose: () => void }): JSX.Element {
   const day = useTodayDoses()
+  return <SheetFor dose={dose} onClose={onClose} day={day} />
+}
+
+function SheetFor({ dose, onClose, day }: { dose: Dose | null; onClose: () => void; day: DoseData }): JSX.Element {
   // Kept while the sheet slides away, so its title and buttons don't vanish under it.
   const [shown, setShown] = useState(dose)
   if (dose !== null && dose !== shown) setShown(dose)
@@ -29,7 +40,7 @@ export function LogSheet({ dose, onClose }: { dose: Dose | null; onClose: () => 
   )
 }
 
-function LogForm({ dose, day, onDone }: { dose: Dose; day: TodayData; onDone: () => void }): JSX.Element {
+function LogForm({ dose, day, onDone }: { dose: Dose; day: DoseData; onDone: () => void }): JSX.Element {
   const actions = useDoseActions(day)
   // A taken dose starts at the time it was taken, so Taken keeps it as it was (H); any other at now.
   const [time, setTime] = useState<LocalTime | null>(
