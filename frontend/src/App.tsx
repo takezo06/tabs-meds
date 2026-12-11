@@ -1,4 +1,6 @@
 import { lazy, Suspense, useLayoutEffect, useRef } from 'react'
+import { EndedCourses } from './features/doses/EndedCourses'
+import { InAppReminder } from './features/doses/InAppReminder'
 import { pathOf, useRoute, type Route } from './router'
 import { HistoryScreen } from './screens/History'
 import { MedFormScreen } from './screens/MedForm'
@@ -80,8 +82,12 @@ export default function App() {
   return (
     // One toast for the whole app: a toast and its Undo outlive the screen that showed them.
     <ToastProvider>
+      {/* Courses that ended before today are finished on start and on each return to the app. */}
+      <EndedCourses />
       <div className="app">
         <main ref={main}>
+          {/* The in-app reminder: above every screen but the med form and the missed-dose screen. */}
+          <InAppReminder />
           {/* Keyed by path, so a screen starts fresh for each route (e.g. editing another med). */}
           <Screen key={path} route={route} />
         </main>

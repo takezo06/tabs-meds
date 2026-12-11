@@ -1,0 +1,407 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NowProvider } from '../../clock'
+import { copy } from '../../copy'
+import { db } from '../../db/db'
+import { formatFullDate, formatTime } from '../../domain/format'
+import type { DoseLog, Med } from '../../domain/types'
+import { logDose } from '../../data/logs'
+import { inAppNotifier } from '../../notify/notifier'
+import { TodayScreen } from '../../screens/Today'
+import { makeLog, makeMed, makeSnooze, resetDb } from '../../test/db'
+import { ToastProvider } from '../../ui/Toast'
+
+// Counts the calls while keeping the real write: the double-tap test needs both.
+vi.mock('../../data/logs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../data/logs')>()
+  return { ...actual, logDose: vi.fn(actual.logDose) }
+})
+
+const TZ = 'Asia/Manila'
+/** An instant on the wall clock of Manila, on Saturday 5 December 2026 unless another date is given. */
+const at = (time: string, date = '2026-12-05'): number => Date.parse(`${date}T${time}:00+08:00`)
+const time = (ms: number): string => formatTime(ms, TZ, 'device')
+/** Text as Testing Library reads it: every run of whitespace (the no-break space in a time too) one space. */
+const text = (words: string): string => words.replace(/\s+/g, ' ')
+const MIN = 60_000
+
+const daily = (...times: string[]): Med['periods'] => [{ schedule: { kind: 'daily', times }, startDate: '2026-12-01', from: 0 }]
+
+const metformin = makeMed({ name: 'Metformin', periods: daily('08:00', '21:00') })
+const vitaminD = makeMed({ name: 'Vitamin D', unit: 'capsule', look: { shape: 'capsule', color: 'yellow' }, periods: daily('08:00') })
+const amlodipine = makeMed({ name: 'Amlodipine', note: 'after lunch', periods: daily('13:00') })
+
+function tree(now: number) {
+  return (
+    <ToastProvider>
+      <NowProvider value={now}>
+        <TodayScreen />
+      </NowProvider>
+    </ToastProvider>
+  )
+}
+
+/** Renders Today at `now`; `setNow` moves the clock. */
+function renderToday(now: number) {
+  const view = render(tree(now))
+  return { ...view, setNow: (next: number) => view.rerender(tree(next)) }
+}
+
+const findNextCard = () => screen.findByRole('region', { name: /^Next/ })
+const row = (name: RegExp) => screen.getByRole('button', { name })
+const toast = () => document.querySelector('.toast[data-open]')
+const pressUndo = () => fireEvent.click(within(toast() as HTMLElement).getByRole('button', { name: copy.common.undo }))
+const logsOf = (medId: string) => db.doseLogs.where('medId').equals(medId).toArray()
+
+beforeEach(async () => {
+  await resetDb()
+  vi.mocked(logDose).mockClear()
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+describe('Today: the header', () => {
+  it('shows the date above the title, and how many doses are taken in words and as a progress bar', async () => {
+    await db.meds.bulkAdd([metformin, vitaminD, amlodipine])
+    await db.doseLogs.bulkAdd([
+      makeLog({ medId: metformin.id, slotAt: at('08:00'), at: at('08:02') }),
+      makeLog({ medId: vitaminD.id, slotAt: at('08:00'), at: at('08:03') }),
+    ])
+    renderToday(at('13:05'))
+
+    expect(screen.getByRole('heading', { level: 1, name: copy.today.title })).toBeInTheDocument()
+    expect(screen.getByText(formatFullDate('2026-12-05', '2026-12-05'))).toBeInTheDocument()
+    const bar = await screen.findByRole('progressbar', { name: copy.today.progress(2, 4) })
+    expect(bar).toHaveAttribute('aria-valuenow', '2')
+    expect(bar).toHaveAttribute('aria-valuemax', '4')
+    expect(bar).toHaveAttribute('aria-valuetext', copy.today.progress(2, 4))
+  })
+})
+
+describe('Today: the Next card', () => {
+  it('shows a dose due now with its note, a big Take and Snooze, and no Skip', async () => {
+    await db.meds.bulkAdd([amlodipine])
+    renderToday(at('13:05'))
+
+    const card = await findNextCard()
+    expect(card).toHaveAccessibleName(copy.today.next(time(at('13:00'))))
+    expect(within(card).getByText('Amlodipine', { ignore: '.visually-hidden' })).toBeInTheDocument()
+    expect(within(card).getByText('1 tablet')).toBeInTheDocument()
+    expect(within(card).getByText('after lunch')).toBeInTheDocument()
+    const take = within(card).getByRole('button', { name: /^Take/ })
+    expect(take).toHaveClass('button-large')
+    expect(within(card).getByRole('button', { name: copy.today.snooze })).toBeInTheDocument()
+    expect(within(card).queryByRole('button', { name: /skip/i })).toBeNull()
+    expect(within(card).queryByRole('button', { name: copy.today.takeAll })).toBeNull()
+  })
+
+  it('lists two meds at the same minute on one card, each with Take, plus Take all; no Snooze before the time', async () => {
+    await db.meds.bulkAdd([metformin, vitaminD])
+    renderToday(at('07:00'))
+
+    const card = await findNextCard()
+    expect(card).toHaveAccessibleName(copy.today.next(time(at('08:00'))))
+    expect(screen.getAllByRole('region', { name: /^Next/ })).toHaveLength(1)
+    expect(within(card).getByRole('button', { name: 'Take Metformin' })).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: 'Take Vitamin D' })).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: copy.today.takeAll })).toBeInTheDocument()
+    expect(within(card).queryByRole('button', { name: copy.today.snooze })).toBeNull()
+  })
+
+  it('Take logs the dose at now, says so in a toast, and Undo takes it back', async () => {
+    const cancelSnooze = vi.spyOn(inAppNotifier, 'cancelSnooze')
+    const snooze = vi.spyOn(inAppNotifier, 'snooze')
+    const pending = makeSnooze({ medId: amlodipine.id, slotAt: at('13:00'), fireAt: at('13:10') })
+    await db.meds.bulkAdd([amlodipine])
+    await db.snoozes.add(pending)
+    const now = at('13:05')
+    renderToday(now)
+
+    fireEvent.click(within(await findNextCard()).getByRole('button', { name: /^Take/ }))
+
+    await waitFor(() => expect(toast()).toHaveTextContent(text(copy.today.logged(time(now)))))
+    expect(await logsOf(amlodipine.id)).toMatchObject([{ slotAt: at('13:00'), action: 'taken', at: now }])
+    expect(cancelSnooze).toHaveBeenCalledWith(pending.id)
+
+    pressUndo()
+    await waitFor(async () => expect(await logsOf(amlodipine.id)).toEqual([]))
+    // The restored snooze still lies ahead, so the notifier gets it back.
+    await waitFor(() => expect(snooze).toHaveBeenCalledWith(pending))
+  })
+
+  it('Take all logs every med of the card, with one toast and one Undo that takes them all back', async () => {
+    await db.meds.bulkAdd([metformin, vitaminD])
+    const now = at('08:05')
+    renderToday(now)
+
+    fireEvent.click(within(await findNextCard()).getByRole('button', { name: copy.today.takeAll }))
+
+    await waitFor(() => expect(toast()).toHaveTextContent(text(copy.today.logged(time(now)))))
+    expect(await db.doseLogs.toArray()).toHaveLength(2)
+    expect(vi.mocked(logDose)).toHaveBeenCalledTimes(2)
+    expect(await db.doseLogs.toArray()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ medId: metformin.id, slotAt: at('08:00'), at: now }),
+        expect.objectContaining({ medId: vitaminD.id, slotAt: at('08:00'), at: now }),
+      ]),
+    )
+
+    pressUndo()
+    await waitFor(async () => expect(await db.doseLogs.toArray()).toEqual([]))
+  })
+
+  it('a double tap on Take logs once, and Undo leaves the dose untaken (Review Focus 4)', async () => {
+    await db.meds.bulkAdd([amlodipine])
+    renderToday(at('13:05'))
+
+    const take = within(await findNextCard()).getByRole('button', { name: /^Take/ })
+    fireEvent.click(take)
+    fireEvent.click(take)
+
+    await waitFor(() => expect(toast()).toHaveTextContent(text(copy.today.logged(time(at('13:05'))))))
+    expect(vi.mocked(logDose)).toHaveBeenCalledTimes(1)
+    expect(await logsOf(amlodipine.id)).toHaveLength(1)
+
+    pressUndo()
+    await waitFor(async () => expect(await logsOf(amlodipine.id)).toEqual([]))
+    await waitFor(() => expect(row(/^Amlodipine/)).toHaveTextContent(copy.status.due))
+  })
+
+  it('Snooze keeps the dose Due now 70 minutes after its time (Review Focus 1); Undo removes the snooze', async () => {
+    const notifierSnooze = vi.spyOn(inAppNotifier, 'snooze')
+    const cancelSnooze = vi.spyOn(inAppNotifier, 'cancelSnooze')
+    await db.meds.bulkAdd([amlodipine])
+    const { setNow } = renderToday(at('13:05'))
+
+    fireEvent.click(within(await findNextCard()).getByRole('button', { name: copy.today.snooze }))
+
+    await waitFor(() => expect(toast()).toHaveTextContent(text(copy.today.snoozed(time(at('13:15'))))))
+    const [snoozed] = await db.snoozes.toArray()
+    expect(snoozed).toMatchObject({ medId: amlodipine.id, slotAt: at('13:00'), fireAt: at('13:15') })
+    expect(notifierSnooze).toHaveBeenCalledWith(snoozed)
+
+    setNow(at('13:00') + 70 * MIN)
+    await waitFor(() => expect(row(/^Amlodipine/)).toHaveTextContent(copy.status.due))
+    expect(row(/^Amlodipine/)).not.toHaveTextContent(copy.status.missed)
+
+    pressUndo()
+    await waitFor(async () => expect(await db.snoozes.toArray()).toEqual([]))
+    expect(cancelSnooze).toHaveBeenCalledWith(snoozed.id)
+  })
+
+  it('Snooze on a card of two meds snoozes both, and one Undo removes both snoozes', async () => {
+    await db.meds.bulkAdd([metformin, vitaminD])
+    renderToday(at('08:05'))
+
+    fireEvent.click(within(await findNextCard()).getByRole('button', { name: copy.today.snooze }))
+
+    await waitFor(async () => expect(await db.snoozes.toArray()).toHaveLength(2))
+    pressUndo()
+    await waitFor(async () => expect(await db.snoozes.toArray()).toEqual([]))
+  })
+
+  it("shows yesterday's 23:30 dose snoozed past midnight, though the day's list leaves it out (R55)", async () => {
+    const late = makeMed({ name: 'Losartan', periods: daily('23:30') })
+    await db.meds.bulkAdd([late])
+    await db.snoozes.add(makeSnooze({ medId: late.id, slotAt: at('23:30', '2026-12-04'), fireAt: at('00:10') }))
+    renderToday(at('00:05'))
+
+    const card = await findNextCard()
+    expect(card).toHaveAccessibleName(copy.today.next(time(at('23:30', '2026-12-04'))))
+    expect(within(card).getByText('Losartan', { ignore: '.visually-hidden' })).toBeInTheDocument()
+    const rows = within(screen.getByRole('region', { name: copy.today.allDoses })).getAllByRole('button')
+    expect(rows).toHaveLength(1) // today's 23:30 only
+    expect(rows[0]).toHaveTextContent(copy.status.later)
+  })
+})
+
+describe('Today: the list and the log sheet', () => {
+  it('a row names the med, amount, time and status; Taken shows the time it was taken', async () => {
+    await db.meds.bulkAdd([metformin])
+    await db.doseLogs.add(makeLog({ medId: metformin.id, slotAt: at('08:00'), at: at('08:02') }))
+    renderToday(at('13:05'))
+
+    const taken = await screen.findByRole('button', { name: new RegExp(`^Metformin 1 tablet · ${time(at('08:00'))}`) })
+    expect(taken).toHaveTextContent(text(`${copy.status.taken} ${time(at('08:02'))}`))
+    expect(row(new RegExp(`Metformin 1 tablet · ${time(at('21:00'))}`))).toHaveTextContent(copy.status.later)
+  })
+
+  it('a missed row opens the log sheet; Taken at 9:15 logs that time and the chip says so; Undo', async () => {
+    await db.meds.bulkAdd([metformin])
+    renderToday(at('09:40'))
+
+    const missed = await screen.findByRole('button', { name: new RegExp(`Metformin.*${time(at('08:00'))}.*${copy.status.missed}`) })
+    fireEvent.click(missed)
+
+    const sheet = await screen.findByRole('dialog', { name: copy.today.sheetTitle('Metformin', time(at('08:00'))) })
+    const hour = within(sheet).getByRole('spinbutton', { name: /^hour,/ })
+    expect(within(sheet).getAllByRole('spinbutton').map((part) => part.textContent)).toEqual(['9', '40', 'AM'])
+    expect(within(sheet).queryByRole('button', { name: copy.today.clear })).toBeNull()
+    act(() => hour.focus())
+    type('9')
+    type('15')
+    fireEvent.click(within(sheet).getByRole('button', { name: copy.today.markTaken }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(toast()).toHaveTextContent(text(copy.today.logged(time(at('09:15'))))))
+    expect(await logsOf(metformin.id)).toMatchObject([{ slotAt: at('08:00'), action: 'taken', at: at('09:15') }])
+    await waitFor(() => expect(row(/Metformin.*8:00/)).toHaveTextContent(text(`${copy.status.taken} ${time(at('09:15'))}`)))
+
+    pressUndo()
+    await waitFor(() => expect(row(/Metformin.*8:00/)).toHaveTextContent(copy.status.missed))
+  })
+
+  it('Skipped marks the dose skipped; a logged dose offers Clear, which empties it again', async () => {
+    await db.meds.bulkAdd([metformin])
+    renderToday(at('08:10'))
+
+    fireEvent.click(await screen.findByRole('button', { name: /Metformin.*8:00/ }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: copy.today.markSkipped }))
+
+    await waitFor(() => expect(toast()).toHaveTextContent(copy.today.skipped))
+    await waitFor(() => expect(row(/Metformin.*8:00/)).toHaveTextContent(copy.status.skipped))
+    expect(await logsOf(metformin.id)).toMatchObject([{ action: 'skipped', at: at('08:10') }])
+
+    fireEvent.click(row(/Metformin.*8:00/))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: copy.today.clear }))
+
+    await waitFor(() => expect(toast()).toHaveTextContent(copy.today.cleared))
+    await waitFor(() => expect(row(/Metformin.*8:00/)).toHaveTextContent(copy.status.due))
+    pressUndo()
+    await waitFor(() => expect(row(/Metformin.*8:00/)).toHaveTextContent(copy.status.skipped))
+  })
+})
+
+describe('Today: the states of the day', () => {
+  it('says "All done for today." and "Ingat!" in place of the Next card once every dose is logged', async () => {
+    await db.meds.bulkAdd([metformin, vitaminD])
+    await db.doseLogs.bulkAdd([
+      makeLog({ medId: metformin.id, slotAt: at('08:00'), at: at('08:02') }),
+      makeLog({ medId: vitaminD.id, slotAt: at('08:00'), at: at('08:03') }),
+      makeLog({ medId: metformin.id, slotAt: at('21:00'), at: at('21:01'), action: 'skipped' }),
+    ])
+    renderToday(at('21:05'))
+
+    expect(await screen.findByText(copy.today.allDone)).toBeInTheDocument()
+    expect(screen.getByText(copy.today.ingat)).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: /^Next/ })).toBeNull()
+  })
+
+  it('says "Nothing scheduled today." when the active meds have no dose today', async () => {
+    await db.meds.add(makeMed({ name: 'Paracetamol', periods: [{ schedule: { kind: 'asNeeded' }, startDate: '2026-12-01', from: 0 }] }))
+    renderToday(at('10:00'))
+
+    expect(await screen.findByText(copy.today.nothingToday)).toBeInTheDocument()
+    expect(screen.queryByRole('progressbar')).toBeNull()
+  })
+
+  it('with no meds at all, invites to add the first one, and the button goes to the med form', async () => {
+    renderToday(at('10:00'))
+
+    expect(await screen.findByText(copy.today.empty)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: copy.today.addFirst }))
+    expect(location.pathname).toBe('/meds/new')
+  })
+})
+
+describe('Today: as needed', () => {
+  const paracetamol = makeMed({
+    name: 'Paracetamol',
+    amount: 2,
+    periods: [{ schedule: { kind: 'asNeeded' }, startDate: '2026-12-01', from: 0 }],
+  })
+  const asNeededLog = (when: number): DoseLog => makeLog({ medId: paracetamol.id, slotAt: when, at: when })
+
+  it('lists each as-needed med with Log a dose and when it was last taken today; never counted', async () => {
+    await db.meds.bulkAdd([paracetamol, amlodipine])
+    await db.doseLogs.add(asNeededLog(at('14:15')))
+    renderToday(at('15:00'))
+
+    const section = await screen.findByRole('region', { name: copy.today.asNeeded })
+    expect(within(section).getByText('Paracetamol', { ignore: '.visually-hidden' })).toBeInTheDocument()
+    expect(await within(section).findByText(text(copy.today.lastTaken(time(at('14:15')))))).toBeInTheDocument()
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuemax', '1')
+  })
+
+  it('says "yesterday" for a dose taken yesterday, and nothing for one older than that', async () => {
+    await db.meds.add(paracetamol)
+    await db.doseLogs.add(asNeededLog(at('14:15', '2026-12-04')))
+    const { unmount } = renderToday(at('09:00'))
+
+    expect(await screen.findByText(text(copy.today.lastTakenYesterday(time(at('14:15', '2026-12-04')))))).toBeInTheDocument()
+    unmount()
+
+    renderToday(at('09:00', '2026-12-06'))
+    await screen.findByRole('region', { name: copy.today.asNeeded })
+    expect(screen.queryByText(/^Last taken/)).toBeNull()
+  })
+
+  it('Log a dose logs it at now with a toast, and Undo takes it back', async () => {
+    await db.meds.add(paracetamol)
+    const now = at('15:00')
+    renderToday(now)
+
+    fireEvent.click(await screen.findByRole('button', { name: `${copy.today.logDose} Paracetamol` }))
+
+    await waitFor(() => expect(toast()).toHaveTextContent(text(copy.today.logged(time(now)))))
+    expect(await logsOf(paracetamol.id)).toMatchObject([{ slotAt: now, at: now, action: 'taken' }])
+    expect(await screen.findByText(text(copy.today.lastTaken(time(now))))).toBeInTheDocument()
+    pressUndo()
+    await waitFor(async () => expect(await logsOf(paracetamol.id)).toEqual([]))
+  })
+})
+
+describe('Today: a course that ends', () => {
+  const amoxicillin = makeMed({
+    name: 'Amoxicillin',
+    unit: 'capsule',
+    periods: [{ schedule: { kind: 'daily', times: ['08:00', '20:00'] }, startDate: '2026-11-29', endDate: '2026-12-05', from: 0 }],
+  })
+
+  it('says "Last day of Amoxicillin." on its last day', async () => {
+    await db.meds.add(amoxicillin)
+    renderToday(at('07:00'))
+
+    expect(await screen.findByText(copy.today.lastDay('Amoxicillin'))).toBeInTheDocument()
+  })
+
+  it('finishes the med when its last dose of the day is logged, and Undo brings both back', async () => {
+    const syncSchedule = vi.spyOn(inAppNotifier, 'syncSchedule')
+    await db.meds.add(amoxicillin)
+    await db.doseLogs.add(makeLog({ medId: amoxicillin.id, slotAt: at('08:00'), at: at('08:01') }))
+    renderToday(at('20:05'))
+
+    fireEvent.click(within(await findNextCard()).getByRole('button', { name: /^Take/ }))
+
+    await waitFor(() => expect(toast()).toHaveTextContent(copy.today.courseDone('Amoxicillin')))
+    expect((await db.meds.get(amoxicillin.id))?.status).toBe('finished')
+    expect(syncSchedule).toHaveBeenCalledTimes(1)
+
+    pressUndo()
+    await waitFor(async () => expect((await db.meds.get(amoxicillin.id))?.status).toBe('active'))
+    await waitFor(async () => expect(await logsOf(amoxicillin.id)).toHaveLength(1)) // the 08:00 log stays
+    expect(syncSchedule).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not finish the med while a later dose of it remains that day', async () => {
+    await db.meds.add(amoxicillin)
+    renderToday(at('08:05'))
+
+    fireEvent.click(within(await findNextCard()).getByRole('button', { name: /^Take/ }))
+
+    await waitFor(() => expect(toast()).toHaveTextContent(text(copy.today.logged(time(at('08:05'))))))
+    expect((await db.meds.get(amoxicillin.id))?.status).toBe('active')
+  })
+})
+
+/** Types into the time part in focus as a phone keyboard does: one beforeinput event per character. */
+function type(text: string) {
+  for (const data of text) {
+    act(() => {
+      const focused = document.activeElement as HTMLElement
+      focused.dispatchEvent(new InputEvent('beforeinput', { data, inputType: 'insertText', bubbles: true, cancelable: true }))
+    })
+  }
+}

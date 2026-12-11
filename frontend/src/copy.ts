@@ -118,6 +118,22 @@ export const copy = {
     timeFor: (name: string, amount: string) => `Time for ${name}, ${amount}.`,
     empty: 'No meds yet. Add your first one, it takes a minute.',
     addFirst: 'Add your first med',
+    takeAll: 'Take all',
+    snoozed: (time: string) => `Snoozed until ${time}.`,
+    skipped: 'Skipped.',
+    cleared: 'Cleared.',
+    nothingToday: 'Nothing scheduled today.',
+    lastTakenYesterday: (time: string) => `Last taken yesterday, ${time}`,
+    courseDone: (name: string) => `That was the last ${name}. Well done.`, // DRAFT
+    timeForGroup: (time: string) => `Time for your ${time} meds`,
+    // The log sheet: "Metformin, 8:00 AM", a time field, then Taken, Skipped and Clear.
+    sheetTitle: (name: string, time: string) => `${name}, ${time}`,
+    takenAt: 'Time taken',
+    markTaken: 'Taken',
+    markSkipped: 'Skipped',
+    clear: 'Clear',
+    enterTime: 'Enter the time you took it.', // DRAFT
+    pickPast: 'Pick a time that has passed.', // DRAFT
   },
 
   // owner: Track E

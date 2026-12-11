@@ -1,0 +1,118 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { NowProvider } from '../../clock'
+import { copy } from '../../copy'
+import { db } from '../../db/db'
+import { formatTime } from '../../domain/format'
+import type { Dose, Med } from '../../domain/types'
+import { makeMed, resetDb } from '../../test/db'
+import { ToastProvider } from '../../ui/Toast'
+import { LogSheet } from './LogSheet'
+
+const TZ = 'Asia/Manila'
+const at = (time: string, date = '2026-12-05'): number => Date.parse(`${date}T${time}:00+08:00`)
+const time = (ms: number): string => formatTime(ms, TZ, 'device')
+
+const losartan: Med = makeMed({
+  name: 'Losartan',
+  periods: [{ schedule: { kind: 'daily', times: ['23:30'] }, startDate: '2026-12-01', from: 0 }],
+})
+
+function renderSheet(dose: Dose, now: number, onClose = vi.fn()) {
+  render(
+    <ToastProvider>
+      <NowProvider value={now}>
+        <LogSheet dose={dose} onClose={onClose} />
+      </NowProvider>
+    </ToastProvider>,
+  )
+  return onClose
+}
+
+const part = (name: 'hour' | 'minute' | 'AM/PM') => screen.getByRole('spinbutton', { name: new RegExp(`^${name},`) })
+
+/** Sets the time field: hour and minute typed, AM/PM set by its first letter. */
+function setTime(hour: string, minute: string, half: 'a' | 'p') {
+  act(() => part('hour').focus())
+  for (const data of `${hour}${minute}${half}`) {
+    act(() => {
+      const focused = document.activeElement as HTMLElement
+      focused.dispatchEvent(new InputEvent('beforeinput', { data, inputType: 'insertText', bubbles: true, cancelable: true }))
+    })
+  }
+}
+
+const pressTaken = () => fireEvent.click(screen.getByRole('button', { name: copy.today.markTaken }))
+
+beforeEach(async () => {
+  await resetDb()
+  await db.meds.add(losartan)
+})
+
+describe('LogSheet: the time a dose was taken (R17)', () => {
+  const lateDose: Dose = { med: losartan, slotAt: at('23:30', '2026-12-04'), status: 'missed' }
+
+  it('titles the sheet with the med and its time, and starts the field at now', () => {
+    renderSheet(lateDose, at('00:20'))
+
+    expect(screen.getByRole('dialog', { name: copy.today.sheetTitle('Losartan', time(lateDose.slotAt)) })).toBeInTheDocument()
+    expect(screen.getAllByRole('spinbutton').map((p) => p.textContent)).toEqual(['12', '20', 'AM'])
+  })
+
+  it("logs 00:10 for last night's 23:30 dose as just after midnight, on the next date", async () => {
+    const onClose = renderSheet(lateDose, at('00:20'))
+
+    setTime('12', '10', 'a')
+    pressTaken()
+
+    expect(onClose).toHaveBeenCalled()
+    await waitFor(async () => expect(await db.doseLogs.toArray()).toMatchObject([{ slotAt: lateDose.slotAt, at: at('00:10') }]))
+  })
+
+  it('logs 23:45 for the same dose on its own date', async () => {
+    renderSheet(lateDose, at('00:20'))
+
+    setTime('11', '45', 'p')
+    pressTaken()
+
+    await waitFor(async () =>
+      expect(await db.doseLogs.toArray()).toMatchObject([{ slotAt: lateDose.slotAt, at: at('23:45', '2026-12-04') }]),
+    )
+  })
+
+  it('asks for a time that has passed when every reading of it is still ahead, and logs nothing', async () => {
+    const tomorrow: Dose = { med: losartan, slotAt: at('23:30', '2026-12-06'), status: 'later' }
+    const onClose = renderSheet(tomorrow, at('08:00'))
+
+    setTime('9', '00', 'a')
+    pressTaken()
+
+    expect(await screen.findByText(copy.today.pickPast)).toBeInTheDocument()
+    expect(part('hour')).toHaveFocus() // the field, which the message describes
+    expect(onClose).not.toHaveBeenCalled()
+    expect(await db.doseLogs.toArray()).toEqual([])
+  })
+
+  it('asks for a time while the field is incomplete, and logs nothing', async () => {
+    const onClose = renderSheet(lateDose, at('00:20'))
+
+    act(() => part('minute').focus())
+    fireEvent.keyDown(part('minute'), { key: 'Backspace' })
+    fireEvent.keyDown(part('minute'), { key: 'Backspace' })
+    pressTaken()
+
+    expect(await screen.findByText(copy.today.enterTime)).toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('offers Clear only for a logged dose', () => {
+    const taken: Dose = {
+      ...lateDose,
+      status: 'taken',
+      log: { id: 'l', medId: losartan.id, slotAt: lateDose.slotAt, action: 'taken', at: lateDose.slotAt },
+    }
+    renderSheet(taken, at('00:20'))
+
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: copy.today.clear })).toBeInTheDocument()
+  })
+})
