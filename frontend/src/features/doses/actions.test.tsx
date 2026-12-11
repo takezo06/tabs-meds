@@ -14,6 +14,7 @@ import { TodayScreen } from '../../screens/Today'
 import { makeMed, makeSnooze, resetDb } from '../../test/db'
 import { ToastProvider } from '../../ui/Toast'
 import { notifyInOrder, resetTakeGuard, useDoseActions, type DoseData } from './actions'
+import { pressClock } from './pressGuard'
 import { useTodayDoses } from './useToday'
 
 // Counts the calls while keeping the real write.
@@ -98,6 +99,10 @@ describe('the dose actions (R87)', () => {
   })
 
   it('Take all whose second write fails takes back the first, says so, and can be tried again (3)', async () => {
+    // R120's press guard clock, held still and moved on only here: no real waiting.
+    let clock = 0
+    vi.spyOn(pressClock, 'now').mockImplementation(() => clock)
+    const press = { advance: (ms: number) => (clock += ms) }
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const metformin = makeMed({ name: 'Metformin', periods: daily('08:00') })
     const vitaminD = makeMed({ name: 'Vitamin D', unit: 'capsule', periods: daily('08:00') })
@@ -124,9 +129,11 @@ describe('the dose actions (R87)', () => {
     expect(error.mock.calls.flat().map(String).join(' ')).toContain('QuotaExceededError')
     expect(error.mock.calls.flat().map(String).join(' ')).not.toMatch(/Metformin|Vitamin D/)
 
-    // The guard is free again: the same Take all writes both now.
+    // The guard is free again: the same Take all writes both now. (The card may have shown Vitamin D
+    // alone for a moment while the first write stood: a retry comes after R120's 600 ms.)
     const takeAll = within(card).getByRole('button', { name: copy.today.takeAll })
     await waitFor(() => expect(takeAll).toBeEnabled())
+    press.advance(600)
     fireEvent.click(takeAll)
     await waitFor(async () => expect(await logsOf(metformin.id)).toHaveLength(1))
     await waitFor(async () => expect(await logsOf(vitaminD.id)).toHaveLength(1))

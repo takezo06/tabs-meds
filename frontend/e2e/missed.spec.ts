@@ -53,8 +53,12 @@ test('the app opens on Today, then asks about the misses one at a time', async (
   await expect(page.getByText(copy.missed.position(2, 3))).toBeVisible()
   await expect(page.locator('.toast[data-open]')).toContainText('Got it. Logged at')
 
-  await page.getByRole('button', { name: copy.missed.reviewLater }).click()
-  await expect(page.getByRole('heading', { level: 1, name: copy.today.title })).toBeVisible()
+  // R120: just after the next dose took the screen, its buttons ignore a tap for 600 ms (the second
+  // tap of a double tap); a person's next tap comes later. Tap again until one counts.
+  await expect(async () => {
+    await page.getByRole('button', { name: copy.missed.reviewLater }).click({ timeout: 1000 })
+    await expect(page.getByRole('heading', { level: 1, name: copy.today.title })).toBeVisible({ timeout: 1000 })
+  }).toPass()
 })
 
 test('a dose of several meets the UI Definition of Done', async ({ page }) => {

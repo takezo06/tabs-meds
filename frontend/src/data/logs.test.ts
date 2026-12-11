@@ -4,6 +4,7 @@ import { db } from '../db/db'
 import { makeLog, makeMed, makeSnooze, resetDb } from '../test/db'
 import { clearLog, logAsNeeded, logDose, useLogsBetween } from './logs'
 import { deleteMed } from './meds'
+import { nothingToUndo } from './snoozes'
 
 const at = (iso: string): number => Date.parse(iso)
 const byId = <T extends { id: string }>(rows: T[]): T[] => [...rows].sort((a, b) => a.id.localeCompare(b.id))
@@ -154,15 +155,18 @@ describe('logAsNeeded', () => {
     ])
   })
 
-  it('replaces a dose logged at the same moment, and its undo puts that one back', async () => {
-    await logAsNeeded(MED, FIRST_TAP)
+  it('never replaces a dose logged at the same moment: it writes nothing and gives nothingToUndo (R121)', async () => {
+    const first = await logAsNeeded(MED, FIRST_TAP)
     const earlier = await db.doseLogs.toArray()
 
-    const undo = await logAsNeeded(MED, FIRST_TAP)
-    expect(await db.doseLogs.count()).toBe(1)
+    const second = await logAsNeeded(MED, FIRST_TAP)
+    expect(second).toBe(nothingToUndo)
+    expect(await db.doseLogs.toArray()).toStrictEqual(earlier) // the first row, untouched
 
-    expect(await undo()).toStrictEqual([])
+    expect(await second()).toStrictEqual([])
     expect(await db.doseLogs.toArray()).toStrictEqual(earlier)
+    await first() // the first tap's Undo still takes the dose back: none is left
+    expect(await db.doseLogs.toArray()).toStrictEqual([])
   })
 })
 

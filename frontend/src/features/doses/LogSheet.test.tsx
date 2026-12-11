@@ -172,6 +172,30 @@ describe('LogSheet: the time a dose was taken (R17)', () => {
     error.mockRestore()
   })
 
+  it('takes a time just passed as passed, though the screen last ticked before it (C, R88)', async () => {
+    // The real clock: the screen's time (useNow) last moved at 8:04:50; Taken is pressed at 8:05:10.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(at('08:04') + 50_000)
+      const morning: Dose = { med: losartan, slotAt: at('08:00'), status: 'due' }
+      render(
+        <ToastProvider>
+          <LogSheet dose={morning} onClose={vi.fn()} />
+        </ToastProvider>,
+      )
+      expect(screen.getAllByRole('spinbutton').map((p) => p.textContent)).toEqual(['8', '04', 'AM'])
+
+      vi.setSystemTime(at('08:05') + 10_000)
+      setTime('8', '05', 'a')
+      pressTaken()
+
+      await waitFor(async () => expect(await db.doseLogs.toArray()).toMatchObject([{ slotAt: morning.slotAt, at: at('08:05') }]))
+      expect(screen.queryByText(copy.today.pickPast)).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('offers Clear only for a logged dose', () => {
     const taken: Dose = {
       ...lateDose,

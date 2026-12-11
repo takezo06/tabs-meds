@@ -10,6 +10,7 @@ import { dosesOnDate } from '../domain/doses'
 import { formatTime } from '../domain/format'
 import type { Med } from '../domain/types'
 import { resetTakeGuard } from '../features/doses/actions'
+import { pressClock } from '../features/doses/pressGuard'
 import { inAppNotifier } from '../notify/notifier'
 import { navigate, useRoute } from '../router'
 import { makeMed, makeSnooze, resetDb } from '../test/db'
@@ -71,6 +72,19 @@ const button = (name: string) => screen.getByRole('button', { name })
 const toast = () => document.querySelector('.toast[data-open]')
 const logsOf = (medId: string) => db.doseLogs.where('medId').equals(medId).sortBy('slotAt')
 
+/** R120: how long after the dose on screen changes its buttons wait before they answer again. */
+const SETTLE_MS = 600
+
+/**
+ * R120: the press guard's clock (pressClock), held still and moved only by `advance`, so a test says
+ * exactly how long after a change a tap comes, however slow the machine. performance.now() runs on.
+ */
+function mockPressClock() {
+  let clock = 0
+  vi.spyOn(pressClock, 'now').mockImplementation(() => clock)
+  return { advance: (ms: number) => (clock += ms) }
+}
+
 beforeEach(async () => {
   await resetDb()
   resetTakeGuard()
@@ -122,6 +136,7 @@ describe('Missed dose: one at a time', () => {
   })
 
   it('Skip this dose logs it skipped, and after the last one goes back to Today, the toast still showing', async () => {
+    const press = mockPressClock()
     await db.meds.bulkAdd([metformin, amlodipine])
     renderMissed()
     await findMissedHeading(at('21:00', '2026-12-04'))
@@ -129,10 +144,12 @@ describe('Missed dose: one at a time', () => {
     fireEvent.click(button(copy.missed.skip))
     await findMissedHeading(at('08:00'))
     expect(toast()).toHaveTextContent(copy.today.skipped)
+    press.advance(SETTLE_MS) // R120: a tap meant for the dose now shown
     fireEvent.click(button(copy.missed.skip))
     await findMissedHeading(at('13:00'))
     expect(screen.getByText(copy.missed.position(3, 3))).toBeInTheDocument()
     expect(screen.getByText('Amlodipine')).toBeInTheDocument()
+    press.advance(SETTLE_MS)
     fireEvent.click(button(copy.missed.take))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Today stand-in' })).toBeInTheDocument()
@@ -183,6 +200,37 @@ describe('Missed dose: one at a time', () => {
     fireEvent.click(button(copy.missed.take))
     await waitFor(async () => expect(await logsOf(amlodipine.id)).toHaveLength(1))
   })
+
+  it('a second tap just after the next dose takes the screen, within 600 ms, does nothing; one after that answers it (R120)', async () => {
+    const press = mockPressClock()
+    await db.meds.bulkAdd([metformin, amlodipine])
+    renderMissed()
+    await findMissedHeading(at('21:00', '2026-12-04'))
+    const take = button(copy.missed.take)
+
+    fireEvent.click(take)
+    // The first write shows: its toast, and the next dose under the same buttons.
+    await findMissedHeading(at('08:00'))
+    await waitFor(() => expect(toast()).toHaveTextContent(text(copy.today.logged(time(NOW)))))
+    expect(button(copy.missed.take)).toBe(take) // the same button, never remounted
+
+    press.advance(300) // a tap 300 ms after the change
+    fireEvent.click(take)
+    fireEvent.click(button(copy.missed.skip))
+    fireEvent.click(button(copy.missed.reviewLater))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 30)))
+    expect(logDose).toHaveBeenCalledTimes(1)
+    expect(location.pathname).toBe('/missed')
+    expect(heading()).toHaveAccessibleName(copy.missed.youMissed(time(at('08:00'))))
+
+    press.advance(300) // 600 ms after the change
+    fireEvent.click(button(copy.missed.skip))
+    await findMissedHeading(at('13:00'))
+    expect(await logsOf(metformin.id)).toMatchObject([
+      { slotAt: at('21:00', '2026-12-04'), action: 'taken' },
+      { slotAt: at('08:00'), action: 'skipped' },
+    ])
+  })
 })
 
 describe('Missed dose: what leaving marks reviewed (R90)', () => {
@@ -223,6 +271,7 @@ describe('Missed dose: what leaving marks reviewed (R90)', () => {
     await findMissedHeading(at('13:00'))
     expect(screen.getByText(copy.missed.position(1, 2))).toBeInTheDocument()
   })
+
 })
 
 describe('Missed dose: leaving keeps history tidy (E) and other ways to leave (F)', () => {
@@ -263,6 +312,7 @@ describe('Missed dose: leaving keeps history tidy (E) and other ways to leave (F
   })
 
   it('a double tap on Take it now, or on Skip this dose, writes once', async () => {
+    const press = mockPressClock()
     await db.meds.bulkAdd([metformin, amlodipine])
     renderMissed()
     await findMissedHeading(at('21:00', '2026-12-04'))
@@ -270,6 +320,7 @@ describe('Missed dose: leaving keeps history tidy (E) and other ways to leave (F
     fireEvent.click(button(copy.missed.take))
     fireEvent.click(button(copy.missed.take))
     await findMissedHeading(at('08:00'))
+    press.advance(SETTLE_MS) // R120: past the moment the next dose took the screen
     fireEvent.click(button(copy.missed.skip))
     fireEvent.click(button(copy.missed.skip))
     await findMissedHeading(at('13:00'))
