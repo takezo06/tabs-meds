@@ -41,9 +41,15 @@ export function statusOf(
  * is never born Missed. A slot belongs to the day it was scheduled on, so a 23:30 dose logged at
  * 00:10 stays on the day before.
  *
+ * A schedule edit applies from now, and the old schedule's past unlogged slots that day drop out
+ * (the spec, R53). So a period an edit closed, one whose next period starts exactly at its `to`,
+ * gives no slots on the local date of its `to`, and its usual slots on every earlier date. A finish
+ * is no edit, even with a restart later: it keeps its slots before `to`.
+ *
  * Logged doses never vanish: a log on `date` that no slot matches any more still shows, unless the
- * period covering its slot is as needed (those logs are History's, not this list's). A dose's snooze
- * is the latest `fireAt` among the snoozes for its med and slot.
+ * period covering its slot is as needed (those logs are History's, not this list's). That is also
+ * how the logged doses of an edited period stay on the day of the edit. A dose's snooze is the
+ * latest `fireAt` among the snoozes for its med and slot.
  */
 export function dosesOnDate(
   meds: Med[],
@@ -61,8 +67,9 @@ export function dosesOnDate(
   const doses: Dose[] = []
   for (const med of meds) {
     const slots = new Set<number>()
-    for (const period of med.periods) {
+    for (const [index, period] of med.periods.entries()) {
       if (period.from >= near.end || (period.to ?? Infinity) <= near.start) continue
+      if (editedOn(period, med.periods[index + 1], date, tz)) continue
       for (const slotAt of periodSlots(period, date, tz)) slots.add(slotAt)
     }
     for (const log of nearLogs) {
@@ -164,6 +171,14 @@ function periodSlots(period: SchedulePeriod, date: LocalDate, tz: string): numbe
   return slotsOnDate(rule, date)
     .map((time) => localToUtc(date, time, tz))
     .filter((slotAt) => covers(period, slotAt))
+}
+
+/**
+ * R53: whether an edit closed `period` on `date`. The next period starts exactly at its `to` (a finish
+ * has no next period, and a restart starts later), and that `to` falls on `date` in `tz`.
+ */
+function editedOn(period: SchedulePeriod, next: SchedulePeriod | undefined, date: LocalDate, tz: string): boolean {
+  return period.to !== undefined && next?.from === period.to && zonedParts(period.to, tz).date === date
 }
 
 function covers(period: SchedulePeriod, instant: number): boolean {

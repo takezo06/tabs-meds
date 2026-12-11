@@ -168,10 +168,10 @@ describe('dosesOnDate', () => {
     })
     const now = at('2026-12-05T10:30+08:00')
 
-    it('keeps the old schedule before the edit and the new one from it', () => {
-      // The new 09:00 came before the edit, so it is not a slot that day.
+    // R53, from the spec: "Past unlogged slots of the old schedule today drop out."
+    it('drops the unlogged old 08:00 on the day of the edit but keeps it on the days before', () => {
+      // The new 09:00 came before the edit, so it is no slot that day either: only 20:00 is.
       expect(summary(dosesOnDate([med], [], [], '2026-12-05', TZ, now))).toEqual([
-        { med: 'Metformin', slotAt: at('2026-12-05T08:00+08:00'), status: 'missed' },
         { med: 'Metformin', slotAt: at('2026-12-05T20:00+08:00'), status: 'later' },
       ])
       expect(summary(dosesOnDate([med], [], [], '2026-12-04', TZ, now))).toEqual([
@@ -192,20 +192,55 @@ describe('dosesOnDate', () => {
       ])
       expect(doses[0].log).toBe(log)
     })
+
+    it('does not send the dropped 08:00 to the missed-dose screen', () => {
+      expect(missedToReview([med], [], [], TZ, at('2026-12-05T11:00+08:00'), 0)).toEqual([])
+    })
   })
 
-  it('counts a slot at the exact moment of an edit under the new schedule only', () => {
-    const edit = at('2026-12-05T20:00+08:00')
-    const dropped = makeMed({
-      name: 'Dropped',
-      periods: [daily(['08:00', '20:00'], { to: edit }), daily(['21:00'], { from: edit })],
+  it('keeps the unlogged slots of a med finished and restarted the same day', () => {
+    // A finish is no edit, even when a restart follows: the restarted period starts later than the old one ends.
+    const finished = at('2026-12-05T10:00+08:00')
+    const restarted = at('2026-12-05T10:30+08:00')
+    const med = makeMed({
+      periods: [daily(['08:00'], { to: finished }), daily(['08:00'], { startDate: '2026-12-05', from: restarted })],
     })
-    const kept = makeMed({ name: 'Kept', periods: [daily(['08:00'], { to: edit }), daily(['20:00'], { from: edit })] })
-    expect(summary(dosesOnDate([dropped, kept], [], [], '2026-12-05', TZ, edit))).toEqual([
-      { med: 'Dropped', slotAt: at('2026-12-05T08:00+08:00'), status: 'missed' },
-      { med: 'Kept', slotAt: at('2026-12-05T08:00+08:00'), status: 'missed' },
-      { med: 'Kept', slotAt: at('2026-12-05T20:00+08:00'), status: 'due' },
-      { med: 'Dropped', slotAt: at('2026-12-05T21:00+08:00'), status: 'later' },
+    const now = at('2026-12-05T11:00+08:00')
+    const missed = [{ med: 'Metformin', slotAt: at('2026-12-05T08:00+08:00'), status: 'missed' }]
+    expect(summary(dosesOnDate([med], [], [], '2026-12-05', TZ, now))).toEqual(missed)
+    expect(summary(missedToReview([med], [], [], TZ, now, 0))).toEqual(missed)
+  })
+
+  it('drops old slots on the date of the edit, so an edit just after midnight drops nothing the day before', () => {
+    const edit = at('2026-12-06T00:05+08:00')
+    const med = makeMed({ periods: [daily(['00:00', '23:30'], { to: edit }), daily(['09:00'], { from: edit })] })
+    const now = at('2026-12-06T00:10+08:00')
+    expect(summary(dosesOnDate([med], [], [], '2026-12-05', TZ, now))).toEqual([
+      { med: 'Metformin', slotAt: at('2026-12-05T00:00+08:00'), status: 'missed' },
+      { med: 'Metformin', slotAt: at('2026-12-05T23:30+08:00'), status: 'due' },
+    ])
+    // The old 00:00 on the 6th came before the edit, unlogged: it drops out like any other.
+    expect(summary(dosesOnDate([med], [], [], '2026-12-06', TZ, now))).toEqual([
+      { med: 'Metformin', slotAt: at('2026-12-06T09:00+08:00'), status: 'later' },
+    ])
+  })
+
+  it('counts a slot at the exact moment a period ends under what comes after', () => {
+    const moment = at('2026-12-05T20:00+08:00')
+    // Finished at 20:00: its 20:00 is past the end; a finish keeps its 08:00.
+    const finished = makeMed({
+      name: 'Finished',
+      status: 'finished',
+      periods: [daily(['08:00', '20:00'], { to: moment })],
+    })
+    // Edited at 20:00: the new period's first slot is at its start; the old 08:00 dropped out with the edit.
+    const edited = makeMed({
+      name: 'Edited',
+      periods: [daily(['08:00'], { to: moment }), daily(['20:00'], { from: moment })],
+    })
+    expect(summary(dosesOnDate([finished, edited], [], [], '2026-12-05', TZ, moment))).toEqual([
+      { med: 'Finished', slotAt: at('2026-12-05T08:00+08:00'), status: 'missed' },
+      { med: 'Edited', slotAt: at('2026-12-05T20:00+08:00'), status: 'due' },
     ])
   })
 
@@ -248,14 +283,14 @@ describe('dosesOnDate', () => {
     })
 
     it('keeps a dose logged for a time the new schedule no longer has', () => {
-      // The 20:00 dose was taken early, then the evening dose moved to 21:00.
+      // The 20:00 dose was taken early, then the evening dose moved to 21:00. The unlogged 08:00 of the
+      // old schedule drops out that day (R53); the logged 20:00 stays.
       const edit = at('2026-12-05T10:00+08:00')
       const med = makeMed({
         periods: [daily(['08:00', '20:00'], { to: edit }), daily(['08:00', '21:00'], { from: edit })],
       })
       const log = makeLog({ medId: med.id, slotAt: at('2026-12-05T20:00+08:00'), at: at('2026-12-05T09:00+08:00') })
       expect(summary(dosesOnDate([med], [log], [], '2026-12-05', TZ, at('2026-12-05T10:30+08:00')))).toEqual([
-        { med: 'Metformin', slotAt: at('2026-12-05T08:00+08:00'), status: 'missed' },
         { med: 'Metformin', slotAt: at('2026-12-05T20:00+08:00'), status: 'taken' },
         { med: 'Metformin', slotAt: at('2026-12-05T21:00+08:00'), status: 'later' },
       ])
@@ -280,7 +315,8 @@ describe('dosesOnDate', () => {
 
     it("goes by the period covering the log's slot, not the current one", () => {
       // Scheduled until noon, as needed after. 07:00 is not a slot of the old schedule (say it was logged in
-      // another zone) but falls in the scheduled period, so it shows; 15:00 falls in the as-needed one.
+      // another zone) but falls in the scheduled period, so it shows; 15:00 falls in the as-needed one. The
+      // switch is an edit, so the unlogged 08:00 drops out that day (R53).
       const change = at('2026-12-05T12:00+08:00')
       const med = makeMed({ periods: [daily(['08:00'], { to: change }), asNeeded({ from: change })] })
       const logs = [
@@ -289,7 +325,6 @@ describe('dosesOnDate', () => {
       ]
       expect(summary(dosesOnDate([med], logs, [], '2026-12-05', TZ, at('2026-12-05T16:00+08:00')))).toEqual([
         { med: 'Metformin', slotAt: at('2026-12-05T07:00+08:00'), status: 'taken' },
-        { med: 'Metformin', slotAt: at('2026-12-05T08:00+08:00'), status: 'missed' },
       ])
     })
   })
@@ -358,27 +393,23 @@ describe('dosesOnDate', () => {
   ])('finds periods and logs at both ends of the day in %s, far from UTC', (tz, offset) => {
     const local = (date: string, time: string) => at(`${date}T${time}${offset}`)
     const day = (time: string) => local('2026-12-05', time)
-    // One period ends just after 00:30, one covers the day, one starts just before 23:30.
-    const med = makeMed({
-      periods: [
-        daily(['00:30'], { to: day('00:45') }),
-        daily(['12:00'], { from: day('00:45'), to: day('23:00') }),
-        daily(['23:30'], { from: day('23:00') }),
-      ],
-    })
+    // One med finished just after its 00:30, one for the whole day, one added just before its 23:30.
+    const early = makeMed({ name: 'Early', status: 'finished', periods: [daily(['00:30'], { to: day('00:45') })] })
+    const allDay = makeMed({ name: 'All day', periods: [daily(['12:00'])] })
+    const late = makeMed({ name: 'Late', periods: [daily(['23:30'], { from: day('23:00') })] })
     // Doses taken at times no schedule has: those on the day show, those just before or after it do not.
     const logs = [
       local('2026-12-04', '23:45'),
       day('00:15'),
       day('23:45'),
       local('2026-12-06', '00:15'),
-    ].map((slotAt) => makeLog({ medId: med.id, slotAt, at: slotAt }))
-    expect(summary(dosesOnDate([med], logs, [], '2026-12-05', tz, day('12:00')))).toEqual([
-      { med: 'Metformin', slotAt: day('00:15'), status: 'taken' },
-      { med: 'Metformin', slotAt: day('00:30'), status: 'missed' },
-      { med: 'Metformin', slotAt: day('12:00'), status: 'due' },
-      { med: 'Metformin', slotAt: day('23:30'), status: 'later' },
-      { med: 'Metformin', slotAt: day('23:45'), status: 'taken' },
+    ].map((slotAt) => makeLog({ medId: allDay.id, slotAt, at: slotAt }))
+    expect(summary(dosesOnDate([early, allDay, late], logs, [], '2026-12-05', tz, day('12:00')))).toEqual([
+      { med: 'All day', slotAt: day('00:15'), status: 'taken' },
+      { med: 'Early', slotAt: day('00:30'), status: 'missed' },
+      { med: 'All day', slotAt: day('12:00'), status: 'due' },
+      { med: 'Late', slotAt: day('23:30'), status: 'later' },
+      { med: 'All day', slotAt: day('23:45'), status: 'taken' },
     ])
   })
 })
