@@ -39,6 +39,22 @@ async function jumpTo(page: Page, target: number) {
 /** The page's own time: what a toast's "Logged at" reads. */
 const pageNow = (page: Page) => page.evaluate(() => Date.now())
 
+/**
+ * Clicks `target` within one known minute and returns the page's time just before the click, which
+ * a "Logged at" toast or a Taken chip then shows. Within 5 s of the next minute, the clock first
+ * moves on to just past it, so the click never lands across a minute boundary.
+ */
+async function clickInOneMinute(page: Page, target: ReturnType<Page['getByRole']>): Promise<number> {
+  let now = await pageNow(page)
+  const intoMinute = now % 60_000
+  if (intoMinute > 55_000) {
+    await page.clock.fastForward(60_000 - intoMinute + 1_000)
+    now = await pageNow(page)
+  }
+  await target.click()
+  return now
+}
+
 const heading = (page: Page) => page.getByRole('heading', { level: 1 })
 const toast = (page: Page) => page.locator('.toast[data-open]')
 const banners = (page: Page) => page.locator('.reminder').getByRole('region')
@@ -132,8 +148,8 @@ test('phase 1: add two meds, take, undo, reload, offline, the missed screen, his
   await expectA11yBothThemes(page)
 
   // Take on the banner, then Undo on its toast.
-  await banner.getByRole('button', { name: copy.today.take }).click()
-  await expect(toast(page)).toContainText(copy.today.logged(time(await pageNow(page))))
+  const bannerTakenAt = await clickInOneMinute(page, banner.getByRole('button', { name: copy.today.take }))
+  await expect(toast(page)).toContainText(copy.today.logged(time(bannerTakenAt)))
   await expect(progress(page, 1, 4)).toBeVisible()
   await expect(banners(page)).toHaveCount(0)
   await toast(page).getByRole('button', { name: copy.common.undo }).click()
@@ -147,9 +163,8 @@ test('phase 1: add two meds, take, undo, reload, offline, the missed screen, his
   // Take again, from the Next card: one med in the group, so its button is Take.
   const next = page.getByRole('region', { name: copy.today.next(time(at('08:00'))) })
   await expect(next.getByRole('button', { name: copy.today.takeAll })).toHaveCount(0)
-  await next.getByRole('button', { name: new RegExp(`^${copy.today.take}`) }).click()
+  const takenAt = await clickInOneMinute(page, next.getByRole('button', { name: new RegExp(`^${copy.today.take}`) }))
   await expect(progress(page, 1, 4)).toBeVisible()
-  const takenAt = await pageNow(page)
 
   // Reload: the log survives. Phase 1 has no service worker yet (H1 is phase 2), so a reload
   // while offline cannot load the page at all; the reload is online, then the already-open app
@@ -168,8 +183,8 @@ test('phase 1: add two meds, take, undo, reload, offline, the missed screen, his
   await jumpTo(page, at('14:00') + 5_000)
   const afternoon = page.getByRole('region', { name: copy.today.timeFor('Amoxicillin', AMOXICILLIN_AMOUNT) })
   await expect(banners(page)).toHaveCount(1)
-  await afternoon.getByRole('button', { name: copy.today.take }).click()
-  await expect(toast(page)).toContainText(copy.today.logged(time(await pageNow(page))))
+  const afternoonTakenAt = await clickInOneMinute(page, afternoon.getByRole('button', { name: copy.today.take }))
+  await expect(toast(page)).toContainText(copy.today.logged(time(afternoonTakenAt)))
   await expect(progress(page, 2, 4)).toBeVisible()
   await expect(metforminMorning).toBeVisible()
   await context.setOffline(false)
