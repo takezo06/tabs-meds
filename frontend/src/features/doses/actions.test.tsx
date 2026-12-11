@@ -1,0 +1,132 @@
+import { localToUtc } from '@tabs-meds/shared'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { useMemo, type JSX } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NowProvider } from '../../clock'
+import { copy } from '../../copy'
+import { logDose } from '../../data/logs'
+import { db } from '../../db/db'
+import { dosesOnDate } from '../../domain/doses'
+import type { Dose, Med } from '../../domain/types'
+import { TodayScreen } from '../../screens/Today'
+import { makeMed, resetDb } from '../../test/db'
+import { ToastProvider } from '../../ui/Toast'
+import { notifyInOrder, resetTakeGuard, useDoseActions } from './actions'
+import { useTodayDoses } from './useToday'
+
+// Counts the calls while keeping the real write.
+vi.mock('../../data/logs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../data/logs')>()
+  return { ...actual, logDose: vi.fn(actual.logDose) }
+})
+
+const TZ = 'Asia/Manila'
+const at = (time: string, date = '2026-12-05'): number => Date.parse(`${date}T${time}:00+08:00`)
+const daily = (...times: string[]): Med['periods'] => [{ schedule: { kind: 'daily', times }, startDate: '2026-12-01', from: 0 }]
+const toast = () => document.querySelector('.toast[data-open]')
+const logsOf = (medId: string) => db.doseLogs.where('medId').equals(medId).toArray()
+
+beforeEach(async () => {
+  await resetDb()
+  resetTakeGuard()
+  vi.mocked(logDose).mockClear()
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+/**
+ * A screen whose data covers today's slots only (as History's days each cover one), acting on a
+ * dose whose slot lies outside that: its write can never show in this data.
+ */
+function TodayOnly({ dose }: { dose: Dose }): JSX.Element {
+  const day = useTodayDoses()
+  const from = localToUtc(day.today, '00:00', TZ)
+  const data = useMemo(() => ({ ...day, logs: day.logs.filter((log) => log.slotAt >= from), logsFrom: from }), [day, from])
+  const actions = useDoseActions(data)
+  return (
+    <button type="button" onClick={() => void actions.log(dose, 'taken', data.now)} disabled={actions.isTaking(dose)}>
+      Log it
+    </button>
+  )
+}
+
+describe('the dose actions (R87)', () => {
+  it('frees a dose whose slot lies outside the data the screen sees, so it is not locked for good (1)', async () => {
+    const metformin = makeMed({ name: 'Metformin', periods: daily('21:00') })
+    await db.meds.add(metformin)
+    const now = at('14:30')
+    const yesterdays = dosesOnDate([metformin], [], [], '2026-12-04', TZ, now)[0]
+    expect(yesterdays.status).toBe('missed')
+    render(
+      <ToastProvider>
+        <NowProvider value={now}>
+          <TodayOnly dose={yesterdays} />
+        </NowProvider>
+      </ToastProvider>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Log it' }))
+    await waitFor(() => expect(toast()).not.toBeNull())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Log it' })).toBeEnabled())
+
+    // Not locked: a later tap writes again.
+    fireEvent.click(screen.getByRole('button', { name: 'Log it' }))
+    await waitFor(() => expect(logDose).toHaveBeenCalledTimes(2))
+    expect(await logsOf(metformin.id)).toMatchObject([{ slotAt: at('21:00', '2026-12-04'), action: 'taken', at: now }])
+  })
+
+  it('a notifier call that throws at once is logged by kind, and the next call still runs (2)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const next = vi.fn(() => Promise.resolve())
+
+    await notifyInOrder([
+      {
+        kind: 'cancelSnooze',
+        run: () => {
+          throw new DOMException('gone', 'InvalidStateError')
+        },
+      },
+      { kind: 'syncSchedule', run: next },
+    ])
+
+    expect(next).toHaveBeenCalledTimes(1)
+    expect(warn).toHaveBeenCalledWith('Notifier call failed:', 'cancelSnooze', 'InvalidStateError')
+  })
+
+  it('Take all whose second write fails takes back the first, says so, and can be tried again (3)', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const metformin = makeMed({ name: 'Metformin', periods: daily('08:00') })
+    const vitaminD = makeMed({ name: 'Vitamin D', unit: 'capsule', periods: daily('08:00') })
+    await db.meds.bulkAdd([metformin, vitaminD])
+    const real = vi.mocked(logDose).getMockImplementation()!
+    vi.mocked(logDose)
+      .mockImplementationOnce(real)
+      .mockImplementationOnce(() => Promise.reject(new DOMException('full', 'QuotaExceededError')))
+    render(
+      <ToastProvider>
+        <NowProvider value={at('08:10')}>
+          <TodayScreen />
+        </NowProvider>
+      </ToastProvider>,
+    )
+
+    const card = await screen.findByRole('region', { name: /^Next/ })
+    fireEvent.click(within(card).getByRole('button', { name: copy.today.takeAll }))
+
+    await waitFor(() => expect(toast()).toHaveTextContent(copy.today.writeFailed))
+    expect(logDose).toHaveBeenCalledTimes(2)
+    expect(await logsOf(metformin.id)).toEqual([]) // the first write, rolled back
+    expect(await logsOf(vitaminD.id)).toEqual([])
+    expect(error.mock.calls.flat().map(String).join(' ')).toContain('QuotaExceededError')
+    expect(error.mock.calls.flat().map(String).join(' ')).not.toMatch(/Metformin|Vitamin D/)
+
+    // The guard is free again: the same Take all writes both now.
+    const takeAll = within(card).getByRole('button', { name: copy.today.takeAll })
+    await waitFor(() => expect(takeAll).toBeEnabled())
+    fireEvent.click(takeAll)
+    await waitFor(async () => expect(await logsOf(metformin.id)).toHaveLength(1))
+    await waitFor(async () => expect(await logsOf(vitaminD.id)).toHaveLength(1))
+  })
+})

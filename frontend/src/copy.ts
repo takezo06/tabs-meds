@@ -149,6 +149,11 @@ export const copy = {
     take: 'Take it now',
     skip: 'Skip this dose',
     reviewLater: 'Review later',
+    // Above the heading when several doses were missed: "1 of 3".
+    position: (position: number, total: number) => `${position} of ${total}`,
+    // /missed with nothing left to ask about, e.g. opened from an old notification.
+    nothingToReview: 'Nothing to review.', // DRAFT
+    backToToday: 'Back to Today', // DRAFT
   },
 
   // owner: Track D

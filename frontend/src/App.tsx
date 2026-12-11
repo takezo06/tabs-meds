@@ -1,6 +1,7 @@
-import { lazy, Suspense, useLayoutEffect, useRef } from 'react'
+import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react'
 import { EndedCourses } from './features/doses/EndedCourses'
 import { InAppReminder } from './features/doses/InAppReminder'
+import { MissedRedirect } from './features/doses/MissedRedirect'
 import { pathOf, useRoute, type Route } from './router'
 import { HistoryScreen } from './screens/History'
 import { MedFormScreen } from './screens/MedForm'
@@ -57,6 +58,7 @@ export default function App() {
   const path = pathOf(route)
   const main = useRef<HTMLElement>(null)
   const shownPath = useRef(path)
+  const [coursesChecked, setCoursesChecked] = useState(0) // finished ended-course checks
 
   // After a navigation to another screen (not on first load, and not when only the
   // query string changes), the new screen starts at the top and its heading takes
@@ -83,7 +85,9 @@ export default function App() {
     // One toast for the whole app: a toast and its Undo outlive the screen that showed them.
     <ToastProvider>
       {/* Courses that ended before today are finished on start and on each return to the app. */}
-      <EndedCourses />
+      <EndedCourses onChecked={() => setCoursesChecked((count) => count + 1)} />
+      {/* Then, from Today on start and on each return to the app, the missed-dose screen if a dose was missed. */}
+      <MissedRedirect checks={coursesChecked} />
       <div className="app">
         <main ref={main}>
           {/* The in-app reminder: above every screen but the med form and the missed-dose screen. */}
