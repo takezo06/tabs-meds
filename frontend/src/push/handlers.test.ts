@@ -1,3 +1,5 @@
+// @vitest-environment node
+// Worker code: no DOM, as in a service worker.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { logDose } from '../data/logs'
 import { setSetting } from '../data/settings'
