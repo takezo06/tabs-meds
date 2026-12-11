@@ -1,5 +1,5 @@
 import { localToUtc } from '@tabs-meds/shared'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useMemo, type JSX } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NowProvider } from '../../clock'
@@ -8,8 +8,10 @@ import { logDose } from '../../data/logs'
 import { db } from '../../db/db'
 import { dosesOnDate } from '../../domain/doses'
 import type { Dose, Med } from '../../domain/types'
+import { inAppNotifier } from '../../notify/notifier'
+import { navigate, useRoute } from '../../router'
 import { TodayScreen } from '../../screens/Today'
-import { makeMed, resetDb } from '../../test/db'
+import { makeMed, makeSnooze, resetDb } from '../../test/db'
 import { ToastProvider } from '../../ui/Toast'
 import { notifyInOrder, resetTakeGuard, useDoseActions } from './actions'
 import { useTodayDoses } from './useToday'
@@ -128,5 +130,48 @@ describe('the dose actions (R87)', () => {
     fireEvent.click(takeAll)
     await waitFor(async () => expect(await logsOf(metformin.id)).toHaveLength(1))
     await waitFor(async () => expect(await logsOf(vitaminD.id)).toHaveLength(1))
+  })
+})
+
+describe('a late Undo (R88)', () => {
+  /** Today on /, a stand-in elsewhere, so Today can unmount while the toast (in the provider) stays. */
+  function Shell(): JSX.Element {
+    const route = useRoute()
+    return route.name === 'today' ? <TodayScreen /> : <h1 tabIndex={-1}>Elsewhere</h1>
+  }
+  const tree = (now: number) => (
+    <ToastProvider>
+      <NowProvider value={now}>
+        <Shell />
+      </NowProvider>
+    </ToastProvider>
+  )
+
+  it('after Today has gone, does not send back a snooze whose time passed before the Undo, and still resyncs', async () => {
+    const snooze = vi.spyOn(inAppNotifier, 'snooze')
+    const syncSchedule = vi.spyOn(inAppNotifier, 'syncSchedule')
+    // The last day of a course: taking its 1 PM dose finishes it, so the Undo resyncs the schedule.
+    const course = makeMed({
+      name: 'Amoxicillin',
+      periods: [{ schedule: { kind: 'daily', times: ['13:00'] }, startDate: '2026-12-01', endDate: '2026-12-05', from: 0 }],
+    })
+    const pending = makeSnooze({ medId: course.id, slotAt: at('13:00'), fireAt: at('13:10') })
+    await db.meds.add(course)
+    await db.snoozes.add(pending)
+    const view = render(tree(at('13:05')))
+
+    const card = await screen.findByRole('region', { name: /^Next/ })
+    fireEvent.click(within(card).getByRole('button', { name: /^Take/ }))
+    await waitFor(() => expect(toast()).toHaveTextContent(copy.today.courseDone('Amoxicillin')))
+    await waitFor(() => expect(syncSchedule).toHaveBeenCalledTimes(1))
+
+    act(() => navigate({ name: 'history' })) // Today unmounts; the toast stays
+    view.rerender(tree(at('13:20'))) // the snooze's time has passed
+    fireEvent.click(within(toast() as HTMLElement).getByRole('button', { name: copy.common.undo }))
+
+    await waitFor(async () => expect(await logsOf(course.id)).toEqual([]))
+    expect(await db.snoozes.get(pending.id)).toEqual(pending) // put back in the data
+    await waitFor(() => expect(syncSchedule).toHaveBeenCalledTimes(2))
+    expect(snooze).not.toHaveBeenCalled() // but not sent to the notifier: its time is gone
   })
 })

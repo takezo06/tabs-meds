@@ -92,6 +92,19 @@ describe('MissedRedirect', () => {
     expect(location.pathname).toBe('/')
   })
 
+  it('waits while the review setting loads: loading is not "never reviewed"', async () => {
+    await db.meds.add(amlodipine)
+    await setSetting('missedReviewedUntil', at('13:30')) // stored, but still loading below
+    // The read of that one setting never answers: it stays loading.
+    const get = db.settings.get.bind(db.settings) as (key: string) => Promise<unknown>
+    const heldBack = (key: string) => (key === 'missedReviewedUntil' ? new Promise(() => {}) : get(key))
+    vi.spyOn(db.settings, 'get').mockImplementation(heldBack as unknown as typeof db.settings.get)
+    renderRedirect(NOW, 1)
+    await settle()
+
+    expect(location.pathname).toBe('/')
+  })
+
   it('never opens it from another screen, such as the med form mid-way', async () => {
     await db.meds.add(amlodipine)
     history.pushState(null, '', '/meds/new')
@@ -148,7 +161,7 @@ describe('MissedRedirect in the app', () => {
     fireEvent.click(screen.getByRole('button', { name: copy.missed.reviewLater }))
     expect(await screen.findByRole('heading', { level: 1, name: copy.today.title })).toBeInTheDocument()
     // The review is stored (a real return to the app comes long after that).
-    await waitFor(async () => expect(await getSetting('missedReviewedUntil')).toBe(NOW))
+    await waitFor(async () => expect(await getSetting('missedReviewedUntil')).toBe(at('13:00'))) // the latest listed (R89)
     await settle()
 
     const checks = vi.mocked(finishEndedCourses).mock.calls.length

@@ -11,7 +11,7 @@ import { formatTime } from '../domain/format'
 import type { Med } from '../domain/types'
 import { resetTakeGuard } from '../features/doses/actions'
 import { inAppNotifier } from '../notify/notifier'
-import { useRoute } from '../router'
+import { navigate, useRoute } from '../router'
 import { makeMed, makeSnooze, resetDb } from '../test/db'
 import { ToastProvider } from '../ui/Toast'
 import { MissedScreen } from './Missed'
@@ -182,8 +182,28 @@ describe('Missed dose: one at a time', () => {
   })
 })
 
+describe('Missed dose: a late Undo (R88)', () => {
+  it('after the screen has gone, the Undo puts the dose and its snooze back but sends no past snooze', async () => {
+    const snooze = vi.spyOn(inAppNotifier, 'snooze')
+    const snoozed = makeSnooze({ medId: amlodipine.id, slotAt: at('13:00'), fireAt: at('13:10') })
+    await db.meds.add(amlodipine)
+    await db.snoozes.add(snoozed)
+    const view = renderMissed()
+    await findMissedHeading(at('13:00'))
+
+    fireEvent.click(button(copy.missed.take))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Today stand-in' })).toBeInTheDocument()
+    view.rerender(tree(at('16:00'))) // much later
+    fireEvent.click(within(toast() as HTMLElement).getByRole('button', { name: copy.common.undo }))
+
+    await waitFor(async () => expect(await logsOf(amlodipine.id)).toEqual([]))
+    expect(await db.snoozes.get(snoozed.id)).toEqual(snoozed)
+    expect(snooze).not.toHaveBeenCalled()
+  })
+})
+
 describe('Missed dose: leaving counts as Review later', () => {
-  it('Review later goes back to Today and stores now as reviewed up to', async () => {
+  it('Review later goes back to Today and stores the latest slot it listed as reviewed up to (R89)', async () => {
     await db.meds.bulkAdd([metformin, amlodipine])
     renderMissed()
     await findMissedHeading(at('21:00', '2026-12-04'))
@@ -191,7 +211,7 @@ describe('Missed dose: leaving counts as Review later', () => {
     fireEvent.click(button(copy.missed.reviewLater))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Today stand-in' })).toBeInTheDocument()
-    await waitFor(async () => expect(await getSetting('missedReviewedUntil')).toBe(NOW))
+    await waitFor(async () => expect(await getSetting('missedReviewedUntil')).toBe(at('13:00')))
     expect(await db.doseLogs.count()).toBe(0)
   })
 
@@ -203,7 +223,7 @@ describe('Missed dose: leaving counts as Review later', () => {
     fireEvent.click(screen.getByRole('link', { name: copy.nav.today }))
 
     expect(location.pathname).toBe('/today')
-    await waitFor(async () => expect(await getSetting('missedReviewedUntil')).toBe(NOW))
+    await waitFor(async () => expect(await getSetting('missedReviewedUntil')).toBe(at('13:00')))
   })
 
   it("the browser's back does the same", async () => {
@@ -219,7 +239,35 @@ describe('Missed dose: leaving counts as Review later', () => {
     })
 
     expect(location.pathname).toBe('/')
-    await waitFor(async () => expect(await getSetting('missedReviewedUntil')).toBe(NOW))
+    await waitFor(async () => expect(await getSetting('missedReviewedUntil')).toBe(at('13:00')))
+  })
+
+  it('a dose still Due now when the screen is left shows once it turns Missed; the ones listed do not (R89)', async () => {
+    await db.meds.add(makeMed({ name: 'Amlodipine', periods: daily('13:00', '14:00') }))
+    const view = renderMissed() // 14:30: 1 PM missed, 2 PM still Due now
+    await findMissedHeading(at('13:00'))
+    expect(screen.queryByText(/ of /)).toBeNull()
+
+    fireEvent.click(button(copy.missed.reviewLater))
+    await waitFor(async () => expect(await getSetting('missedReviewedUntil')).toBe(at('13:00')))
+
+    view.rerender(tree(at('15:30'))) // 2 PM is Missed now
+    act(() => navigate({ name: 'missed' }))
+
+    await findMissedHeading(at('14:00'))
+    expect(screen.queryByText(/ of /)).toBeNull() // the 1 PM dose is not asked about again
+  })
+
+  it('leaving with nothing listed leaves the review as it was (R89)', async () => {
+    await setSetting('missedReviewedUntil', at('09:00'))
+    renderMissed()
+    expect(await screen.findByText(copy.missed.nothingToReview)).toBeInTheDocument()
+
+    fireEvent.click(button(copy.missed.backToToday))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Today stand-in' })).toBeInTheDocument()
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(await getSetting('missedReviewedUntil')).toBe(at('09:00'))
   })
 
   it('a miss already reviewed is not asked about again', async () => {

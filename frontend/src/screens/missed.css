@@ -3,7 +3,8 @@
    in thumb reach. Built on ui.css; the card has the app's one radius and a 1px border, no shadow. */
 
 /* A column that fills main (which fills the window), so the foot sits at the bottom when there
-   is room. Under large text it simply follows the rest and the page scrolls. */
+   is room. Under large text it simply follows the rest and the page scrolls. Where :has() is not
+   supported main stays a block: the foot then follows the card, and nothing else changes. */
 .app main:has(> .missed) {
   display: flex;
   flex-direction: column;

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import { copy } from '../copy'
-import { setSetting } from '../data/settings'
+import { getSetting, setSetting } from '../data/settings'
 import { formatAmount, formatTime, lookLabel } from '../domain/format'
 import type { Dose } from '../domain/types'
 import { errorKind, useDoseActions } from '../features/doses/actions'
@@ -14,21 +14,32 @@ import { StatusChip } from '../ui/StatusChip'
 import './missed.css'
 
 const keyOf = (dose: Dose): string => `${dose.med.id}|${dose.slotAt}`
+
+/**
+ * R89: "reviewed" means the misses that were listed, not the clock. Moves missedReviewedUntil up to
+ * the latest slot among them, never back; with nothing listed, it stays as it is.
+ */
+async function reviewUpTo(listed: Dose[]): Promise<void> {
+  if (listed.length === 0) return
+  const latest = Math.max(...listed.map((dose) => dose.slotAt))
+  if (latest > (await getSetting('missedReviewedUntil'))) await setSetting('missedReviewedUntil', latest)
+}
 const TODAY = { name: 'today' } as const
 
 /**
  * The missed-dose screen (DESIGN.md §4, kit "Missed dose"): the doses missed in the last 24 hours,
  * one at a time, oldest first. Take it now, Skip this dose, or Review later. Leaving it any way
- * counts as Review later: the doses missed so far are not asked about again (a later miss is).
+ * counts as Review later: the misses it listed are not asked about again; a dose that turns Missed
+ * later is, even one that was Due now when the screen was left (R89).
  */
 export function MissedScreen(): JSX.Element {
   const data = useMissedDoses()
   const actions = useDoseActions(data)
   const root = useRef<HTMLDivElement>(null)
-  const latestNow = useRef(data.now)
+  const listed = useRef(data.missed)
 
   useEffect(() => {
-    latestNow.current = data.now
+    listed.current = data.missed
   })
 
   // Leaving, by Review later, the back link, a finished list or the browser's back, stores the review.
@@ -36,7 +47,7 @@ export function MissedScreen(): JSX.Element {
     () => () => {
       // Still on /missed: not a leave (StrictMode trying the cleanup in development).
       if (parsePath(location.pathname).name === 'missed') return
-      setSetting('missedReviewedUntil', latestNow.current).catch((error: unknown) => {
+      reviewUpTo(listed.current).catch((error: unknown) => {
         console.error('Saving the missed-dose review failed:', errorKind(error))
       })
     },

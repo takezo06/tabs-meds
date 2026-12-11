@@ -1,4 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { nowForEvent } from '../../clock'
 import { copy } from '../../copy'
 import { clearLog, logAsNeeded, logDose } from '../../data/logs'
 import { finishMed } from '../../data/meds'
@@ -160,11 +161,17 @@ export function useDoseActions(day: DoseData) {
   const cancelCalls = (snoozes: Snooze[]): NotifierCall[] =>
     snoozes.map((snooze) => ({ kind: 'cancelSnooze', run: () => notifier.cancelSnooze(snooze.id) }))
   const syncCall: NotifierCall = { kind: 'syncSchedule', run: () => notifier.syncSchedule() }
-  /** R33: the snoozes an undo put back that still lie ahead go back to the notifier. */
-  const rearmCalls = (restored: Snooze[]): NotifierCall[] =>
-    restored
-      .filter((snooze) => snooze.fireAt > latest.current.now)
+  /**
+   * R33: the snoozes an undo put back that still lie ahead go back to the notifier. Called after the
+   * undo's write, so "ahead" is judged at that moment (R88): the toast outlives its screen, and an
+   * Undo pressed long after the screen last rendered must not send a snooze whose time has passed.
+   */
+  const rearmCalls = (restored: Snooze[]): NotifierCall[] => {
+    const now = nowForEvent()
+    return restored
+      .filter((snooze) => snooze.fireAt > now)
       .map((snooze) => ({ kind: 'snooze', run: () => notifier.snooze(snooze) }))
+  }
 
   const time = (ms: number) => formatTime(ms, day.tz, day.timeFormat)
 

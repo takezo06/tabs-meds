@@ -18,7 +18,11 @@ export interface MissedData extends DoseData {
 
 const NONE: never[] = []
 
-/** Whether the med's course ended before `today` (what finishEndedCourses finishes). */
+/**
+ * Whether the med's course ended before `today`: finishEndedCourses's own rule (data/meds.ts: the
+ * current period, the last one, has an endDate before today). That file keeps the rule private
+ * (`currentPeriod`), and no exported helper gives it, so it is restated here word for word.
+ */
 const endedBefore = (med: Med, today: LocalDate): boolean => {
   const endDate = med.periods.at(-1)?.endDate
   return endDate !== undefined && endDate < today
