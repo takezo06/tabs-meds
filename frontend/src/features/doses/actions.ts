@@ -33,15 +33,20 @@ export interface DoseData {
 /** What a guard key waits for: true once the write it guarded shows in the data on screen. */
 type Shows = (day: DoseData) => boolean
 
-/**
- * A write that is over: its key stays guarded until `shows`, or until `slotAt` lies outside the
- * data's logs (R87): a write there can never show in it, and the dose would stay locked for good.
- */
-type Written = { shows: Shows; slotAt: number }
+/** What a write leaves to wait for: `shows` once it is in the data, for the dose at `slotAt`. */
+type Pending = { shows: Shows; slotAt: number }
 
-/** Whether a written key may be written again: what it wrote shows, or never can in this data. */
-const settled = ({ shows, slotAt }: Written, day: DoseData): boolean =>
-  shows(day) || slotAt < day.logsFrom || slotAt >= day.logsTo
+/**
+ * A write that is over: its key stays guarded until `shows`, in any screen's data, or at once when
+ * `slotAt` lies outside the range of logs the writing screen had (R87): a write there can never show
+ * in that screen, and the dose would stay locked for good. Only the writer's range counts (B): a screen
+ * with a narrower range must not free a key whose write can still show where it was made.
+ */
+type Written = Pending & { logsFrom: number; logsTo: number }
+
+/** Whether a written key may be written again: what it wrote shows, or never can where it was written. */
+const settled = ({ shows, slotAt, logsFrom, logsTo }: Written, day: DoseData): boolean =>
+  shows(day) || slotAt < logsFrom || slotAt >= logsTo
 
 /** A dose's log and its snooze (one med at one slot), and a med's as-needed log: what the guard keys on. */
 const logKey = (dose: Dose): string => `log|${dose.med.id}|${dose.slotAt}`
@@ -220,11 +225,11 @@ export function useDoseActions(day: DoseData) {
   }
 
   /** Logs each dose, finishes a course whose last dose of the day this was, and toasts once with one Undo. */
-  async function logAll(doses: Dose[], action: 'taken' | 'skipped', at: number, message: string): Promise<Map<string, Written>> {
+  async function logAll(doses: Dose[], action: 'taken' | 'skipped', at: number, message: string): Promise<Map<string, Pending>> {
     const undos: Undo[] = []
     const finished: { name: string; undo: Undo }[] = []
     const calls: NotifierCall[] = []
-    const shows = new Map<string, Written>()
+    const shows = new Map<string, Pending>()
     const done: Undo[] = [] // every write so far, in order, for a roll-back
     try {
       for (const dose of doses) {
@@ -284,13 +289,15 @@ export function useDoseActions(day: DoseData) {
     action: string,
     items: T[],
     keyOf: (item: T) => string,
-    write: (fresh: T[]) => Promise<Map<string, Written>>,
+    write: (fresh: T[]) => Promise<Map<string, Pending>>,
   ): Promise<void> {
     const fresh = claim(items, keyOf)
     if (fresh.length === 0) return
+    const { logsFrom, logsTo } = latest.current // the writing screen's range, kept with each key (B)
     let shows: Map<string, Written> | null = null
     try {
-      shows = await write(fresh)
+      const pending = await write(fresh)
+      shows = new Map([...pending].map(([key, entry]) => [key, { ...entry, logsFrom, logsTo }]))
     } catch (error) {
       failed(action, error)
     } finally {
@@ -314,7 +321,7 @@ export function useDoseActions(day: DoseData) {
     const now = latest.current.now
     await guarded('snooze', doses, snoozeKey, async (fresh) => {
       const snoozes: Snooze[] = []
-      const shows = new Map<string, Written>()
+      const shows = new Map<string, Pending>()
       try {
         for (const dose of fresh) {
           const snoozed = await snoozeDose(dose.med.id, dose.slotAt, now)

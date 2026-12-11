@@ -7,6 +7,7 @@ import { copy } from '../../copy'
 import { finishEndedCourses } from '../../data/meds'
 import { getSetting, setSetting } from '../../data/settings'
 import { db } from '../../db/db'
+import { missedToReview } from '../../domain/doses'
 import { formatTime } from '../../domain/format'
 import type { Med } from '../../domain/types'
 import { navigate, useRoute } from '../../router'
@@ -14,6 +15,11 @@ import { makeMed, resetDb } from '../../test/db'
 import { resetTakeGuard } from './actions'
 import { MissedRedirect } from './MissedRedirect'
 
+// Counts the looks at the missed doses while keeping the real one (H).
+vi.mock('../../domain/doses', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../domain/doses')>()
+  return { ...actual, missedToReview: vi.fn(actual.missedToReview) }
+})
 // Counts the ended-course checks while keeping the real one.
 vi.mock('../../data/meds', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../data/meds')>()
@@ -105,6 +111,19 @@ describe('MissedRedirect', () => {
     expect(location.pathname).toBe('/')
   })
 
+  it('works out the missed doses only when a look is owed, not on every tick (H)', async () => {
+    await db.meds.add(amlodipine)
+    const view = renderRedirect(NOW, 1)
+    await waitFor(() => expect(location.pathname).toBe('/missed'))
+    act(() => navigate({ name: 'today' }))
+    vi.mocked(missedToReview).mockClear()
+
+    for (let tick = 1; tick <= 3; tick++) view.set({ now: NOW + tick * 30_000, checks: 1 })
+    await settle()
+
+    expect(missedToReview).not.toHaveBeenCalled()
+  })
+
   it('never opens it from another screen, such as the med form mid-way', async () => {
     await db.meds.add(amlodipine)
     history.pushState(null, '', '/meds/new')
@@ -176,6 +195,14 @@ describe('MissedRedirect in the app', () => {
     const heading = await screen.findByRole('heading', { level: 1, name: copy.missed.youMissed(time(at('21:00'))) })
     expect(heading).toBeInTheDocument()
     expect(screen.queryByText(/ of /)).toBeNull() // the only one
+  })
+
+  it('after the redirect, focus is on the heading that names the dose (G)', async () => {
+    await db.meds.add(amlodipine)
+    renderApp(NOW)
+
+    const heading = await screen.findByRole('heading', { level: 1, name: copy.missed.youMissed(time(at('13:00'))) })
+    expect(heading).toHaveFocus()
   })
 
   it('waits for the ended-course check on start: a course that ended yesterday asks nothing (R54)', async () => {

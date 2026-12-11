@@ -13,7 +13,7 @@ import { navigate, useRoute } from '../../router'
 import { TodayScreen } from '../../screens/Today'
 import { makeMed, makeSnooze, resetDb } from '../../test/db'
 import { ToastProvider } from '../../ui/Toast'
-import { notifyInOrder, resetTakeGuard, useDoseActions } from './actions'
+import { notifyInOrder, resetTakeGuard, useDoseActions, type DoseData } from './actions'
 import { useTodayDoses } from './useToday'
 
 // Counts the calls while keeping the real write.
@@ -130,6 +130,54 @@ describe('the dose actions (R87)', () => {
     fireEvent.click(takeAll)
     await waitFor(async () => expect(await logsOf(metformin.id)).toHaveLength(1))
     await waitFor(async () => expect(await logsOf(vitaminD.id)).toHaveLength(1))
+  })
+})
+
+describe('one guard, several screens (B)', () => {
+  /** A screen whose data never changes on its own: what it wrote never shows in it. */
+  function Screen({ data, dose, label }: { data: DoseData; dose: Dose; label: string }): JSX.Element {
+    const actions = useDoseActions(data)
+    return (
+      <button type="button" onClick={() => void actions.log(dose, 'taken', data.now)}>
+        {label}
+      </button>
+    )
+  }
+  const dataFor = (from: string, now: number): DoseData => ({
+    loading: false,
+    now,
+    tz: TZ,
+    today: '2026-12-05',
+    timeFormat: 'device',
+    logs: [],
+    logsFrom: at('00:00', from),
+    logsTo: at('00:00', '2026-12-06'),
+    snoozes: [],
+    todayDoses: [],
+  })
+
+  it("a screen whose range leaves the slot out does not free the key another screen's write holds", async () => {
+    const metformin = makeMed({ name: 'Metformin', periods: daily('21:00') })
+    await db.meds.add(metformin)
+    const now = at('14:30')
+    const yesterdays = dosesOnDate([metformin], [], [], '2026-12-04', TZ, now)[0]
+    const wide = dataFor('2026-12-04', now) // yesterday and today: the slot is inside
+    const tree = (narrow: DoseData) => (
+      <ToastProvider>
+        <Screen data={wide} dose={yesterdays} label="Wide" />
+        <Screen data={narrow} dose={yesterdays} label="Narrow" />
+      </ToastProvider>
+    )
+    const view = render(tree(dataFor('2026-12-05', now))) // today only: the slot is outside
+
+    fireEvent.click(screen.getByRole('button', { name: 'Wide' }))
+    await waitFor(() => expect(toast()).not.toBeNull())
+    view.rerender(tree(dataFor('2026-12-05', now))) // fresh data on the narrow screen
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Wide' })) // still guarded: the write has not shown where it can
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+    expect(logDose).toHaveBeenCalledTimes(1)
   })
 })
 

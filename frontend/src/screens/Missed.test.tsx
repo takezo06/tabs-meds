@@ -182,6 +182,103 @@ describe('Missed dose: one at a time', () => {
   })
 })
 
+describe('Missed dose: what leaving marks reviewed (R90)', () => {
+  const losartan = makeMed({ name: 'Losartan', periods: daily('12:00') })
+
+  it('a dose snoozed and still Due on leaving shows once it turns Missed, though an older slot than the one listed', async () => {
+    await db.meds.bulkAdd([losartan, amlodipine])
+    await db.snoozes.add(makeSnooze({ medId: losartan.id, slotAt: at('12:00'), fireAt: at('13:45') })) // Due until 14:45
+    const view = renderMissed() // 14:30: only Amlodipine's 1 PM is listed
+    await findMissedHeading(at('13:00'))
+    expect(screen.queryByText(/ of /)).toBeNull()
+
+    fireEvent.click(button(copy.missed.reviewLater))
+    await waitFor(async () => expect(await getSetting('missedReviewedUntil')).toBe(at('12:00') - 1))
+
+    view.rerender(tree(at('14:50'))) // Losartan's 12 PM is Missed now
+    act(() => navigate({ name: 'missed' }))
+
+    await findMissedHeading(at('12:00'))
+    expect(screen.getByText('Losartan')).toBeInTheDocument()
+    expect(screen.getByText(copy.missed.position(1, 2))).toBeInTheDocument() // the 1 PM is asked again: acceptable
+  })
+
+  it('two meds at the same minute, one listed and one still Due: the Due one shows later', async () => {
+    const sameMinute = makeMed({ name: 'Losartan', periods: daily('13:00') })
+    await db.meds.bulkAdd([sameMinute, amlodipine])
+    await db.snoozes.add(makeSnooze({ medId: sameMinute.id, slotAt: at('13:00'), fireAt: at('13:40') })) // Due until 14:40
+    const view = renderMissed()
+    await findMissedHeading(at('13:00'))
+    expect(screen.getByText('Amlodipine')).toBeInTheDocument()
+
+    fireEvent.click(button(copy.missed.reviewLater))
+    await waitFor(async () => expect(await getSetting('missedReviewedUntil')).toBe(at('13:00') - 1))
+
+    view.rerender(tree(at('14:50')))
+    act(() => navigate({ name: 'missed' }))
+
+    await findMissedHeading(at('13:00'))
+    expect(screen.getByText(copy.missed.position(1, 2))).toBeInTheDocument()
+  })
+})
+
+describe('Missed dose: leaving keeps history tidy (E) and other ways to leave (F)', () => {
+  async function leaveThenGoBack(leave: () => void) {
+    await db.meds.add(amlodipine)
+    history.pushState(null, '', '/')
+    renderMissed()
+    await findMissedHeading(at('13:00'))
+
+    leave()
+    expect(location.pathname).toBe('/today')
+    await act(async () => {
+      const popped = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
+      history.back()
+      await popped
+    })
+
+    expect(location.pathname).toBe('/') // not back onto an emptied /missed
+  }
+
+  it('Review later replaces the missed screen in the history', async () => {
+    await leaveThenGoBack(() => fireEvent.click(button(copy.missed.reviewLater)))
+  })
+
+  it('the back link replaces it too', async () => {
+    await leaveThenGoBack(() => fireEvent.click(screen.getByRole('link', { name: copy.nav.today })))
+  })
+
+  it('leaving for another screen counts as review (the tab bar is not on this screen; any route does)', async () => {
+    await db.meds.add(amlodipine)
+    renderMissed()
+    await findMissedHeading(at('13:00'))
+
+    act(() => navigate({ name: 'settings' }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Today stand-in' })).toBeInTheDocument()
+    await waitFor(async () => expect(await getSetting('missedReviewedUntil')).toBe(at('13:00')))
+  })
+
+  it('a double tap on Take it now, or on Skip this dose, writes once', async () => {
+    await db.meds.bulkAdd([metformin, amlodipine])
+    renderMissed()
+    await findMissedHeading(at('21:00', '2026-12-04'))
+
+    fireEvent.click(button(copy.missed.take))
+    fireEvent.click(button(copy.missed.take))
+    await findMissedHeading(at('08:00'))
+    fireEvent.click(button(copy.missed.skip))
+    fireEvent.click(button(copy.missed.skip))
+    await findMissedHeading(at('13:00'))
+
+    expect(logDose).toHaveBeenCalledTimes(2)
+    expect(await logsOf(metformin.id)).toMatchObject([
+      { slotAt: at('21:00', '2026-12-04'), action: 'taken' },
+      { slotAt: at('08:00'), action: 'skipped' },
+    ])
+  })
+})
+
 describe('Missed dose: a late Undo (R88)', () => {
   it('after the screen has gone, the Undo puts the dose and its snooze back but sends no past snooze', async () => {
     const snooze = vi.spyOn(inAppNotifier, 'snooze')

@@ -16,15 +16,20 @@ import './missed.css'
 const keyOf = (dose: Dose): string => `${dose.med.id}|${dose.slotAt}`
 
 /**
- * R89: "reviewed" means the misses that were listed, not the clock. Moves missedReviewedUntil up to
- * the latest slot among them, never back; with nothing listed, it stays as it is.
+ * R89, R90: "reviewed" means the misses that were listed, not the clock. Moves missedReviewedUntil up
+ * to the latest slot among them, but to just before the earliest dose still Due now (in its hour or
+ * snoozed): that one is asked about once it turns Missed, even when a later dose was listed, and a
+ * listed dose may then be asked again (better than hiding one). Never back; nothing listed, no change.
  */
-async function reviewUpTo(listed: Dose[]): Promise<void> {
+async function reviewUpTo(listed: Dose[], earliestOpen: number | null): Promise<void> {
   if (listed.length === 0) return
   const latest = Math.max(...listed.map((dose) => dose.slotAt))
-  if (latest > (await getSetting('missedReviewedUntil'))) await setSetting('missedReviewedUntil', latest)
+  const mark = earliestOpen === null ? latest : Math.min(latest, earliestOpen - 1)
+  if (mark > (await getSetting('missedReviewedUntil'))) await setSetting('missedReviewedUntil', mark)
 }
 const TODAY = { name: 'today' } as const
+/** Back to Today, in place of this screen in the history: Back from Today never returns to it, emptied (E). */
+const backToToday = () => navigate(TODAY, { replace: true })
 
 /**
  * The missed-dose screen (DESIGN.md §4, kit "Missed dose"): the doses missed in the last 24 hours,
@@ -36,10 +41,10 @@ export function MissedScreen(): JSX.Element {
   const data = useMissedDoses()
   const actions = useDoseActions(data)
   const root = useRef<HTMLDivElement>(null)
-  const listed = useRef(data.missed)
+  const listed = useRef({ missed: data.missed, earliestOpen: data.earliestOpen })
 
   useEffect(() => {
-    listed.current = data.missed
+    listed.current = { missed: data.missed, earliestOpen: data.earliestOpen }
   })
 
   // Leaving, by Review later, the back link, a finished list or the browser's back, stores the review.
@@ -47,7 +52,7 @@ export function MissedScreen(): JSX.Element {
     () => () => {
       // Still on /missed: not a leave (StrictMode trying the cleanup in development).
       if (parsePath(location.pathname).name === 'missed') return
-      reviewUpTo(listed.current).catch((error: unknown) => {
+      reviewUpTo(listed.current.missed, listed.current.earliestOpen).catch((error: unknown) => {
         console.error('Saving the missed-dose review failed:', errorKind(error))
       })
     },
@@ -65,8 +70,23 @@ export function MissedScreen(): JSX.Element {
 
   // After the last one, back to Today; its toast stays (it lives in App).
   useEffect(() => {
-    if (allAnswered) navigate(TODAY, { replace: true })
+    if (allAnswered) backToToday()
   }, [allAnswered])
+
+  // Page's back link goes to Today in place of this screen too (E). A plain click only: a new tab or
+  // window stays the browser's. Caught before the link's own handler, which then leaves it alone.
+  useEffect(() => {
+    const node = root.current
+    if (node === null) return
+    const onClick = (event: MouseEvent) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      if (!(event.target instanceof Element) || event.target.closest('.page-back') === null) return
+      event.preventDefault()
+      backToToday()
+    }
+    node.addEventListener('click', onClick, { capture: true })
+    return () => node.removeEventListener('click', onClick, { capture: true })
+  }, [])
 
   // The next dose takes the place of the one answered: its heading takes focus, so it is announced.
   const shownKey = useRef<string | null>(null)
@@ -86,7 +106,7 @@ export function MissedScreen(): JSX.Element {
           {data.loading || allAnswered ? null : (
             <div className="missed-empty">
               <p>{copy.missed.nothingToReview}</p>
-              <Button variant="primary" onPress={() => navigate(TODAY)}>
+              <Button variant="primary" onPress={backToToday}>
                 {copy.missed.backToToday}
               </Button>
             </div>
@@ -133,7 +153,7 @@ export function MissedScreen(): JSX.Element {
               <IconSkip />
               {copy.missed.skip}
             </Button>
-            <Button variant="quiet" onPress={() => navigate(TODAY)}>
+            <Button variant="quiet" onPress={backToToday}>
               {copy.missed.reviewLater}
             </Button>
           </div>
