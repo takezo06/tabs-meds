@@ -1,14 +1,15 @@
+import { addDays } from '@tabs-meds/shared'
 import { useId, useState, type JSX } from 'react'
 import { copy } from '../copy'
-import { dayProgress, lastDayOfCourse, nextGroup } from '../domain/doses'
-import { formatFullDate } from '../domain/format'
+import { dayProgress, dosesOnDate, lastDayOfCourse, nextGroup } from '../domain/doses'
+import { formatFullDate, formatTime } from '../domain/format'
 import type { Dose } from '../domain/types'
 import { useDoseActions } from '../features/doses/actions'
 import { AsNeeded } from '../features/doses/AsNeeded'
 import { DoseRow } from '../features/doses/DoseRow'
 import { LogSheet } from '../features/doses/LogSheet'
 import { NextCard } from '../features/doses/NextCard'
-import { useTodayDoses } from '../features/doses/useToday'
+import { useTodayDoses, type TodayData } from '../features/doses/useToday'
 import { navigate } from '../router'
 import { Button } from '../ui/Button'
 import { IconCheck } from '../ui/icons'
@@ -60,7 +61,7 @@ export function TodayScreen(): JSX.Element {
       ) : progress.allDone ? (
         <AllDone />
       ) : day.todayDoses.length === 0 ? (
-        <p className="today-quiet">{copy.today.nothingToday}</p>
+        <p className="today-quiet">{nothingTodayText(day)}</p>
       ) : null}
 
       {day.todayDoses.length > 0 ? (
@@ -123,4 +124,16 @@ function AllDone(): JSX.Element {
       </div>
     </div>
   )
+}
+
+/**
+ * The line for a day with no doses. When a dose comes tomorrow (a med added after its time
+ * today: schedules apply from the moment they are saved), it says when, so a new med never
+ * looks as if it didn't save.
+ */
+function nothingTodayText(day: TodayData): string {
+  const tomorrow = dosesOnDate(day.meds, [], [], addDays(day.today, 1), day.tz, day.now)
+  if (tomorrow.length === 0) return copy.today.nothingToday
+  const first = Math.min(...tomorrow.map((dose) => dose.slotAt))
+  return copy.today.nextTomorrow(formatTime(first, day.tz, day.timeFormat))
 }

@@ -8,6 +8,7 @@ import { MedFormScreen } from './screens/MedForm'
 import { MedsScreen } from './screens/Meds'
 import { MissedScreen } from './screens/Missed'
 import { RemindersScreen } from './screens/Reminders'
+import { ScreenErrorBoundary } from './ScreenErrorBoundary'
 import { ReportScreen } from './screens/Report'
 import { SettingsScreen } from './screens/Settings'
 import { TodayScreen } from './screens/Today'
@@ -92,8 +93,11 @@ export default function App() {
         <main ref={main}>
           {/* The in-app reminder: above every screen but the med form and the missed-dose screen. */}
           <InAppReminder />
-          {/* Keyed by path, so a screen starts fresh for each route (e.g. editing another med). */}
-          <Screen key={path} route={route} />
+          {/* Keyed by path, so a screen starts fresh for each route (e.g. editing another med).
+              A screen that fails to render shows a plain screen, never a blank page. */}
+          <ScreenErrorBoundary key={path}>
+            <Screen route={route} />
+          </ScreenErrorBoundary>
         </main>
         <TabBar />
       </div>

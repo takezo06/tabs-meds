@@ -202,7 +202,9 @@ describe('MissedRedirect in the app', () => {
     renderApp(NOW)
 
     const heading = await screen.findByRole('heading', { level: 1, name: copy.missed.youMissed(time(at('13:00'))) })
-    expect(heading).toHaveFocus()
+    // Focus moves in the effect after the heading names the dose: wait for it (under load the
+    // heading can be found a moment before the focus lands; the next test pins what it said).
+    await waitFor(() => expect(heading).toHaveFocus())
   })
 
   it('after the redirect, focus lands on a heading that already names the dose, never on a loading title', async () => {

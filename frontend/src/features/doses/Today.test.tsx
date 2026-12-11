@@ -450,6 +450,17 @@ describe('Today: the states of the day', () => {
     expect(screen.queryByRole('progressbar')).toBeNull()
   })
 
+  it('a med added after its only time today says when its first dose is: tomorrow, at its time', async () => {
+    // Added at 19:13 for 19:10 daily: today's slot came before the med existed (schedules apply from now).
+    await db.meds.add(
+      makeMed({ name: 'Metformin', periods: [{ schedule: { kind: 'daily', times: ['19:10'] }, startDate: '2026-12-05', from: at('19:13') }] }),
+    )
+    renderToday(at('19:14'))
+
+    expect(await screen.findByText(text(copy.today.nextTomorrow(time(at('19:10', '2026-12-06')))))).toBeInTheDocument()
+    expect(screen.queryByText(copy.today.nothingToday)).toBeNull()
+  })
+
   it('with no meds at all, invites to add the first one, and the button goes to the med form', async () => {
     renderToday(at('10:00'))
 

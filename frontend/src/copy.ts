@@ -22,6 +22,10 @@ export const copy = {
     storageTitle: "Tabs Meds can't save on this phone.", // DRAFT
     storageBody:
       "Your browser didn't let Tabs Meds open its storage. Check that private browsing is off and there is free space, then open the app again.", // DRAFT
+    // A screen that failed to show (ScreenErrorBoundary). The tab bar still works.
+    screenErrorTitle: "This screen didn't load.", // DRAFT
+    screenErrorBody: 'Your meds and doses are safe. Reload the app, or pick another tab.', // DRAFT
+    screenErrorReload: 'Reload',
   },
 
   // owner: lead
@@ -127,6 +131,8 @@ export const copy = {
     skipped: 'Skipped.',
     cleared: 'Cleared.',
     nothingToday: 'Nothing scheduled today.',
+    // No dose left today but one tomorrow, e.g. a med added after its time today.
+    nextTomorrow: (time: string) => `No more doses today. The next one is tomorrow at ${time}.`, // DRAFT
     lastTakenYesterday: (time: string) => `Last taken yesterday, ${time}`,
     courseDone: (name: string) => `That was the last ${name}. Well done.`, // DRAFT
     timeForGroup: (time: string) => `Time for your ${time} meds`,
