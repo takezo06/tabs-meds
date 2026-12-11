@@ -11,6 +11,7 @@ import { TodayScreen } from '../../screens/Today'
 import { makeLog, makeMed, makeSnooze, resetDb } from '../../test/db'
 import { ToastProvider } from '../../ui/Toast'
 import { resetTakeGuard } from './actions'
+import { pressClock } from './pressGuard'
 import { InAppReminder } from './InAppReminder'
 
 // Counts the calls while keeping the real write: the double-tap test needs both.
@@ -186,13 +187,13 @@ describe('Today: the Next card', () => {
     await waitFor(() => expect(nextCard()).toHaveAccessibleName(copy.today.next(time(at('13:00')))))
     expect(within(nextCard()).getByRole('button', { name: /^Take/ })).toBe(take) // the same button, never remounted
 
-    press.advance(100) // a tap 100 ms after the change (plus the moments the test itself takes)
+    press.advance(300) // a tap 300 ms after the change
     fireEvent.click(take)
     await settle()
     expect(vi.mocked(logDose)).toHaveBeenCalledTimes(1)
     expect(await logsOf(amlodipine.id)).toEqual([])
 
-    press.advance(600) // past the 600 ms: a tap now is meant for the dose the card shows
+    press.advance(300) // 600 ms after the change: a tap now is meant for the dose the card shows
     fireEvent.click(take)
     await waitFor(async () => expect(await logsOf(amlodipine.id)).toMatchObject([{ slotAt: at('13:00'), action: 'taken' }]))
   })
@@ -206,16 +207,32 @@ describe('Today: the Next card', () => {
     fireEvent.click(within(await findNextCard()).getByRole('button', { name: copy.today.takeAll }))
     await waitFor(() => expect(nextCard()).toHaveAccessibleName(copy.today.next(time(at('08:01')))))
 
-    press.advance(100)
+    press.advance(300)
     fireEvent.click(within(nextCard()).getByRole('button', { name: copy.today.snooze }))
     fireEvent.click(within(nextCard()).getByRole('button', { name: /^Take/ }))
     await settle()
     expect(await db.snoozes.toArray()).toEqual([])
     expect(await logsOf(losartan.id)).toEqual([])
 
-    press.advance(600)
+    press.advance(300)
     fireEvent.click(within(nextCard()).getByRole('button', { name: copy.today.snooze }))
     await waitFor(async () => expect(await db.snoozes.toArray()).toMatchObject([{ medId: losartan.id, slotAt: at('08:01') }]))
+  })
+
+  it("Take on one med of a card, then another's own Take within 600 ms, logs both: only that button's dose counts (R120)", async () => {
+    const press = mockPressClock()
+    const losartan = makeMed({ name: 'Losartan', periods: daily('08:00') })
+    await db.meds.bulkAdd([metformin, vitaminD, losartan])
+    renderToday(at('08:05'))
+
+    fireEvent.click(within(await findNextCard()).getByRole('button', { name: 'Take Metformin' }))
+    // Metformin's write shows: it leaves the card; Vitamin D and Losartan stay, each under its own Take.
+    await waitFor(() => expect(within(nextCard()).queryByRole('button', { name: 'Take Metformin' })).toBeNull())
+    expect(within(nextCard()).getByRole('button', { name: copy.today.takeAll })).toBeInTheDocument()
+
+    press.advance(300)
+    fireEvent.click(within(nextCard()).getByRole('button', { name: 'Take Vitamin D' }))
+    await waitFor(async () => expect(await logsOf(vitaminD.id)).toMatchObject([{ slotAt: at('08:00'), action: 'taken' }]))
   })
 
   it('Take on the card and on the reminder at the same moment logs once, and Undo leaves the dose untaken (R74)', async () => {
@@ -766,14 +783,13 @@ function type(text: string) {
 }
 
 /**
- * R120: the time the card's press guard reads (performance.now), moved on by `advance` with no real
- * waiting. It still runs on underneath: React's scheduler reads it too, and stalls if it stands still.
+ * R120: the press guard's clock (pressClock), held still and moved only by `advance`, so a test says
+ * exactly how long after a change a tap comes, however slow the machine. performance.now() runs on.
  */
 function mockPressClock() {
-  const real = performance.now.bind(performance)
-  let ahead = 0
-  vi.spyOn(performance, 'now').mockImplementation(() => real() + ahead)
-  return { advance: (ms: number) => (ahead += ms) }
+  let clock = 0
+  vi.spyOn(pressClock, 'now').mockImplementation(() => clock)
+  return { advance: (ms: number) => (clock += ms) }
 }
 
 /** Lets the live queries, effects and queued notifier calls settle. */

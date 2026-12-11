@@ -14,6 +14,7 @@ import { TodayScreen } from '../../screens/Today'
 import { makeMed, makeSnooze, resetDb } from '../../test/db'
 import { ToastProvider } from '../../ui/Toast'
 import { notifyInOrder, resetTakeGuard, useDoseActions, type DoseData } from './actions'
+import { pressClock } from './pressGuard'
 import { useTodayDoses } from './useToday'
 
 // Counts the calls while keeping the real write.
@@ -98,11 +99,10 @@ describe('the dose actions (R87)', () => {
   })
 
   it('Take all whose second write fails takes back the first, says so, and can be tried again (3)', async () => {
-    // R120's press guard reads performance.now: moved on with no real waiting (still running underneath).
-    const realNow = performance.now.bind(performance)
-    let ahead = 0
-    vi.spyOn(performance, 'now').mockImplementation(() => realNow() + ahead)
-    const press = { advance: (ms: number) => (ahead += ms) }
+    // R120's press guard clock, held still and moved on only here: no real waiting.
+    let clock = 0
+    vi.spyOn(pressClock, 'now').mockImplementation(() => clock)
+    const press = { advance: (ms: number) => (clock += ms) }
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const metformin = makeMed({ name: 'Metformin', periods: daily('08:00') })
     const vitaminD = makeMed({ name: 'Vitamin D', unit: 'capsule', periods: daily('08:00') })

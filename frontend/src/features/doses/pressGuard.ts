@@ -4,6 +4,12 @@ import { useLayoutEffect, useRef } from 'react'
 export const SETTLE_MS = 600
 
 /**
+ * The guard's own clock: performance.now(), which never jumps with the wall clock. Its own object so
+ * a test can hold it still without stopping performance.now() itself, which React's scheduler reads.
+ */
+export const pressClock = { now: (): number => performance.now() }
+
+/**
  * R120: the Next card's and the missed-dose screen's buttons act on the dose they show, and once a
  * write shows, the next dose takes its place under the same buttons. The second tap of a double tap
  * landing just then must not act on that next dose. So for SETTLE_MS after `key` (what the buttons act
@@ -17,10 +23,10 @@ export function usePressGuard(key: string | null): (press: () => void) => () => 
   useLayoutEffect(() => {
     const before = shown.current
     shown.current = key
-    if (before !== null && key !== null && before !== key) changedAt.current = performance.now()
+    if (before !== null && key !== null && before !== key) changedAt.current = pressClock.now()
   }, [key])
   return (press) => () => {
-    if (performance.now() - changedAt.current < SETTLE_MS) return
+    if (pressClock.now() - changedAt.current < SETTLE_MS) return
     press()
   }
 }

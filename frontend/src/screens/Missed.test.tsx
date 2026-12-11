@@ -10,6 +10,7 @@ import { dosesOnDate } from '../domain/doses'
 import { formatTime } from '../domain/format'
 import type { Med } from '../domain/types'
 import { resetTakeGuard } from '../features/doses/actions'
+import { pressClock } from '../features/doses/pressGuard'
 import { inAppNotifier } from '../notify/notifier'
 import { navigate, useRoute } from '../router'
 import { makeMed, makeSnooze, resetDb } from '../test/db'
@@ -75,14 +76,13 @@ const logsOf = (medId: string) => db.doseLogs.where('medId').equals(medId).sortB
 const SETTLE_MS = 600
 
 /**
- * The press guard's clock (performance.now), moved on by `advance` with no real waiting. It still runs
- * on underneath: React's scheduler reads it too, and stalls if it stands still.
+ * R120: the press guard's clock (pressClock), held still and moved only by `advance`, so a test says
+ * exactly how long after a change a tap comes, however slow the machine. performance.now() runs on.
  */
 function mockPressClock() {
-  const real = performance.now.bind(performance)
-  let ahead = 0
-  vi.spyOn(performance, 'now').mockImplementation(() => real() + ahead)
-  return { advance: (ms: number) => (ahead += ms) }
+  let clock = 0
+  vi.spyOn(pressClock, 'now').mockImplementation(() => clock)
+  return { advance: (ms: number) => (clock += ms) }
 }
 
 beforeEach(async () => {
@@ -214,7 +214,7 @@ describe('Missed dose: one at a time', () => {
     await waitFor(() => expect(toast()).toHaveTextContent(text(copy.today.logged(time(NOW)))))
     expect(button(copy.missed.take)).toBe(take) // the same button, never remounted
 
-    press.advance(100) // a tap 100 ms after the change (plus the moments the test itself takes)
+    press.advance(300) // a tap 300 ms after the change
     fireEvent.click(take)
     fireEvent.click(button(copy.missed.skip))
     fireEvent.click(button(copy.missed.reviewLater))
@@ -223,7 +223,7 @@ describe('Missed dose: one at a time', () => {
     expect(location.pathname).toBe('/missed')
     expect(heading()).toHaveAccessibleName(copy.missed.youMissed(time(at('08:00'))))
 
-    press.advance(SETTLE_MS) // past the 600 ms
+    press.advance(300) // 600 ms after the change
     fireEvent.click(button(copy.missed.skip))
     await findMissedHeading(at('13:00'))
     expect(await logsOf(metformin.id)).toMatchObject([
