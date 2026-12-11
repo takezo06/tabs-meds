@@ -35,3 +35,4 @@ playwright-report
 
 # Parallel agent worktrees
 .worktrees/
+.claude/worktrees/
