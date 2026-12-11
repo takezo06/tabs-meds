@@ -1,0 +1,169 @@
+/* The med form (Add a med, Task D1; Edit med, D2). Fields use the kit's .field classes
+   (ui.css); checkboxes wear the kit's choice cards, so every pick looks and behaves the
+   same. Tokens only, rem only. */
+
+.medform {
+  display: grid;
+  gap: var(--space-6);
+  margin-top: var(--space-4);
+}
+
+.medform-fields {
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+/* A one-line text field: as tall as a choice card, Body size, edged like the kit's controls. */
+.medform-input {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--target-large);
+  padding: var(--space-2) var(--space-3);
+  border: 2px solid var(--color-control-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-body);
+}
+.medform-input[data-hovered] {
+  border-color: var(--color-text);
+}
+.medform-input[data-focused] {
+  border-color: var(--color-primary);
+}
+.medform-input[data-invalid] {
+  border-color: var(--color-missed-text);
+}
+
+/* An error the kit's FieldError doesn't draw (a stepper, the times list): the same look. */
+.medform-error {
+  margin: 0;
+}
+
+/* Stepper: − and + around the amount in words, in one row while it fits. When the
+   text is large for the width (16rem follows the text size), the words go on their own
+   line on top and the two buttons share the row under them. */
+.medform-stepper-field {
+  container: stepper / inline-size;
+}
+.medform-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.medform-stepper .button {
+  min-width: var(--target-large);
+  min-height: var(--target-large);
+}
+.medform-stepper-sign {
+  font-size: var(--text-title);
+  line-height: 1;
+}
+.medform-stepper-value {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: var(--text-heading);
+  font-weight: 700;
+  text-align: center;
+  overflow-wrap: break-word;
+  font-variant-numeric: tabular-nums;
+}
+@container stepper (width < 16rem) {
+  .medform-stepper-value {
+    flex-basis: 100%;
+    order: -1;
+  }
+  .medform-stepper .button {
+    flex: 1 1 0;
+  }
+}
+
+/* The times: each field with Remove beside it, wrapping under it at large text. */
+.medform-times {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.medform-time {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-3);
+}
+.medform-time .time-field {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.medform-add {
+  display: flex;
+}
+
+/* Weekdays: four to a row at normal text (Mon to Thu, then Fri to Sun), fewer as text
+   grows; each a choice card with its check above its short name. */
+.medform-days {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 4.5rem), 1fr));
+  gap: var(--space-2);
+}
+.choice.medform-day {
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-1);
+  padding: var(--space-2);
+}
+/* A checkbox's mark is square; a radio's (ChoiceGroup) is round. */
+.choice-mark.medform-check-mark {
+  border-radius: calc(var(--radius-control) / 2);
+}
+.choice.medform-check {
+  justify-self: stretch;
+}
+
+/* "Starts today · Change": Change is a quiet button, its word in line with the text. */
+.medform-start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
+  margin: 0;
+  font-weight: 700;
+}
+
+/* The look preview: the med as lists will show it, and its name. */
+.medform-preview {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+.medform-preview-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-heading);
+  font-weight: 700;
+  overflow-wrap: break-word;
+}
+
+/* Back, then Skip and the step's main action; the main action takes the most room.
+   At large text they wrap, the main action on its own line at the top. */
+.medform-actions {
+  display: flex;
+  flex-wrap: wrap-reverse;
+  gap: var(--space-3);
+}
+.medform-actions .button {
+  flex: 1 1 auto;
+  min-height: var(--target-large);
+}
+.medform-actions .button-primary {
+  flex-grow: 2;
+}
