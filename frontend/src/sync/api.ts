@@ -31,12 +31,25 @@ const REQUEST_TIMEOUT_MS = 30_000
 /** The global fetch, looked up at call time. */
 const globalFetch: FetchFn = (input, init) => fetch(input, init)
 
+/** The e2e build's per-test API base (R94): a spec sets it with page.addInitScript. */
+const E2E_API_BASE_KEY = 'tabs-e2e-api-base'
+
 /**
  * The backend's base URL from VITE_API_BASE, without a trailing slash. Empty when it is not set
- * (a phase 1 build has no backend): then no request is made.
+ * (a phase 1 build has no backend): then no request is made. In the e2e build only, a non-empty
+ * `tabs-e2e-api-base` in localStorage wins, so a spec can point the app at its own server; where
+ * localStorage does not exist or throws (a service worker, blocked storage), it is skipped.
  */
 export function apiBase(): string {
-  const base: unknown = import.meta.env.VITE_API_BASE
+  let base: unknown = import.meta.env.VITE_API_BASE
+  if (import.meta.env.MODE === 'e2e') {
+    try {
+      const override = typeof localStorage === 'undefined' ? null : localStorage.getItem(E2E_API_BASE_KEY)
+      if (override !== null && override.trim() !== '') base = override
+    } catch {
+      // No usable localStorage: keep VITE_API_BASE.
+    }
+  }
   return typeof base === 'string' ? base.trim().replace(/\/+$/, '') : ''
 }
 

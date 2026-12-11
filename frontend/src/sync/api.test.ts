@@ -49,6 +49,9 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  localStorage.clear()
 })
 
 describe('apiBase', () => {
@@ -67,6 +70,41 @@ describe('apiBase', () => {
     expect(await putRules(dev, { revision: 1, timeZone: 'Asia/Manila', rules: [] }, f)).toEqual({ ok: false, kind: 'network' })
     expect(await deleteSnooze(dev, SNOOZE_ID, f)).toEqual({ ok: false, kind: 'network' })
     expect(calls).toHaveLength(0)
+  })
+})
+
+describe('apiBase: the e2e override (R94)', () => {
+  const OVERRIDE = 'tabs-e2e-api-base'
+
+  it('in the e2e build, a non-empty localStorage override wins, without a trailing slash', () => {
+    vi.stubEnv('MODE', 'e2e')
+    localStorage.setItem(OVERRIDE, 'http://localhost:9999/')
+    expect(apiBase()).toBe('http://localhost:9999')
+  })
+
+  it('in the e2e build, VITE_API_BASE stays when the override is missing or blank', () => {
+    vi.stubEnv('MODE', 'e2e')
+    expect(apiBase()).toBe(BASE)
+    localStorage.setItem(OVERRIDE, '  ')
+    expect(apiBase()).toBe(BASE)
+  })
+
+  it('outside the e2e build, the override is ignored', () => {
+    vi.stubEnv('MODE', 'production')
+    localStorage.setItem(OVERRIDE, 'http://localhost:9999')
+    expect(apiBase()).toBe(BASE)
+    vi.stubEnv('MODE', 'test')
+    expect(apiBase()).toBe(BASE)
+  })
+
+  it('in the e2e build, a localStorage that throws or does not exist (a service worker) is skipped', () => {
+    vi.stubEnv('MODE', 'e2e')
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('denied', 'SecurityError')
+    })
+    expect(apiBase()).toBe(BASE)
+    vi.stubGlobal('localStorage', undefined)
+    expect(apiBase()).toBe(BASE)
   })
 })
 
@@ -166,21 +204,24 @@ describe('results', () => {
 
   it('every request carries a 30 s timeout signal', async () => {
     const timeout = vi.spyOn(AbortSignal, 'timeout')
-    const signals: unknown[] = []
-    const f: FetchFn = async (_, init) => {
-      signals.push(init.signal)
-      return new Response(null, { status: 204 })
+    try {
+      const signals: unknown[] = []
+      const f: FetchFn = async (_, init) => {
+        signals.push(init.signal)
+        return new Response(null, { status: 204 })
+      }
+      await getVapidKey(f)
+      await registerDevice({ subscription, timeZone: 'Asia/Manila' }, f)
+      await putRules(dev, { revision: 1, timeZone: 'Asia/Manila', rules: [] }, f)
+      await putSubscription(dev, { subscription }, f)
+      await createSnooze(dev, { snoozeId: SNOOZE_ID, fireAt: 1 }, f)
+      await deleteSnooze(dev, SNOOZE_ID, f)
+      expect(signals).toHaveLength(6)
+      for (const signal of signals) expect(signal).toBeInstanceOf(AbortSignal)
+      expect(timeout.mock.calls).toEqual(Array.from({ length: 6 }, () => [30_000]))
+    } finally {
+      timeout.mockRestore() // even when an expectation fails, later tests get the real AbortSignal.timeout
     }
-    await getVapidKey(f)
-    await registerDevice({ subscription, timeZone: 'Asia/Manila' }, f)
-    await putRules(dev, { revision: 1, timeZone: 'Asia/Manila', rules: [] }, f)
-    await putSubscription(dev, { subscription }, f)
-    await createSnooze(dev, { snoozeId: SNOOZE_ID, fireAt: 1 }, f)
-    await deleteSnooze(dev, SNOOZE_ID, f)
-    expect(signals).toHaveLength(6)
-    for (const signal of signals) expect(signal).toBeInstanceOf(AbortSignal)
-    expect(timeout.mock.calls).toEqual(Array.from({ length: 6 }, () => [30_000]))
-    timeout.mockRestore()
   })
 
   it.each(['TimeoutError', 'AbortError'])('a fetch aborted with %s is network', async (name) => {

@@ -1,3 +1,4 @@
+import Dexie from 'dexie'
 import { LIMITS, rulesFor, type MedSchedule, type PushSubscriptionJSON, type TimeRule } from '@tabs-meds/shared'
 import { deviceTimeZone, nowForEvent } from '../clock'
 import { currentPeriod } from '../data/meds'
@@ -59,7 +60,11 @@ export async function enqueue(item: NewOutboxItem, now: number): Promise<void> {
     await db.outbox.add(row)
     return true
   })
-  if (changed) for (const listener of [...enqueueListeners]) listener()
+  // Outside any transaction of the caller's (one that nests enqueue, as enable() does): the flush
+  // it starts must not run inside it, where the tables it reads are missing.
+  if (changed) Dexie.ignoreTransaction(() => {
+    for (const listener of [...enqueueListeners]) listener()
+  })
 }
 
 export interface FlushResult {
@@ -143,6 +148,14 @@ async function flushOnce(now: number, f?: FetchFn): Promise<FlushResult> {
 
     sending = id
     try {
+      // Marked tried, with its backoff, before the request goes out: a page killed mid-request
+      // leaves an item that may have reached the server looking tried, so a later deleteSnooze
+      // queues behind its createSnooze instead of cancelling it (R99). update, not put: an item
+      // cancelled or replaced since it was read stays gone, and is not sent.
+      const attempts = item.attempts + 1
+      const backoff = Math.min(BACKOFF_BASE_MS * 2 ** attempts, BACKOFF_MAX_MS)
+      if ((await db.outbox.update(id, { attempts, nextAttemptAt: now + backoff })) === 0) continue
+
       const { outcome, revision } = await send(item, device, now, f)
       if (outcome.ok) {
         await db.transaction('rw', db.settings, db.outbox, async () => {
@@ -163,13 +176,10 @@ async function flushOnce(now: number, f?: FetchFn): Promise<FlushResult> {
           await forgetDevice(device)
           return { sent, left: await db.outbox.count() }
         case 'retry':
-        case 'network': {
-          const attempts = item.attempts + 1
-          // update, not put: an item cancelled or replaced meanwhile stays gone.
-          await db.outbox.update(id, { attempts, nextAttemptAt: now + Math.min(BACKOFF_BASE_MS * 2 ** attempts, BACKOFF_MAX_MS) })
+        case 'network':
+          // The backoff written before the request stands.
           if (outcome.kind === 'network') return { sent, left: await db.outbox.count() }
           break
-        }
       }
     } finally {
       sending = null
@@ -219,14 +229,29 @@ async function currentRules(): Promise<TimeRule[]> {
   return rulesFor(schedules)
 }
 
+/** The service worker's global scope, as far as this file needs it; DOM types do not include it. */
+interface WorkerScope {
+  ServiceWorkerGlobalScope?: abstract new () => unknown
+  registration?: { pushManager: PushManager }
+}
+
 /**
- * The browser's current push subscription, or null when there is none (or no service worker, as
- * in phase 1). getRegistration, not `ready`: `ready` never settles when no worker is registered.
+ * The push manager in either scope (R99): inside the service worker, its own registration's;
+ * in a page, the registration of the worker it has (none in phase 1). getRegistration, not
+ * `ready`: `ready` never settles when no worker is registered.
  */
+async function currentPushManager(): Promise<PushManager | undefined> {
+  const scope = globalThis as unknown as WorkerScope
+  if (typeof scope.ServiceWorkerGlobalScope === 'function' && globalThis instanceof scope.ServiceWorkerGlobalScope) {
+    return scope.registration?.pushManager
+  }
+  return (await navigator.serviceWorker?.getRegistration())?.pushManager
+}
+
+/** The browser's current push subscription, or null when there is none (or no service worker, as in phase 1). */
 async function currentSubscription(): Promise<PushSubscriptionJSON | null> {
   try {
-    const registration = await navigator.serviceWorker?.getRegistration()
-    const json = (await registration?.pushManager.getSubscription())?.toJSON()
+    const json = (await (await currentPushManager())?.getSubscription())?.toJSON()
     const endpoint = json?.endpoint
     const p256dh = json?.keys?.p256dh
     const auth = json?.keys?.auth
