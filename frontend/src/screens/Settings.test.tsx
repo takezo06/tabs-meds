@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { version } from '../../package.json'
 import { NowProvider } from '../clock'
 import { copy } from '../copy'
@@ -10,7 +10,7 @@ import { formatLocalTime, formatShortDate } from '../domain/format'
 import type { BackupFile } from '../data/backup'
 import { inAppNotifier, type ReminderState } from '../notify/notifier'
 import { makeLog, makeMed, makeSnooze, resetDb } from '../test/db'
-import { ToastProvider } from '../ui/Toast'
+import { ToastProvider, useToast } from '../ui/Toast'
 import { SettingsScreen } from './Settings'
 
 // DONATE_URL is empty in the shipped config; one test sets it to see the Donate row.
@@ -22,16 +22,42 @@ vi.mock('../config', () => ({
   SOURCE_URL: 'https://github.com/takezo06/tabs-meds',
 }))
 
-// replaceAllData as written, unless a test makes its write fail (failWrite), as a full disk or a closed db would.
-const write = vi.hoisted(() => ({ fail: false }))
+// The data layer as written, unless a test makes a write fail (as a full disk or a closed
+// db would), makes the backup read fail, or holds an undo at a gate until it opens.
+const write = vi.hoisted(() => ({ fail: false, failBackup: false, undoGate: null as Promise<void> | null }))
 vi.mock('../data/backup', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../data/backup')>()
   return {
     ...actual,
-    replaceAllData: (backup: Parameters<typeof actual.replaceAllData>[0]) =>
-      write.fail ? Promise.reject(new Error('QuotaExceededError')) : actual.replaceAllData(backup),
+    makeBackup: (now: number) => (write.failBackup ? Promise.reject(new Error('AbortError')) : actual.makeBackup(now)),
+    replaceAllData: async (backup: Parameters<typeof actual.replaceAllData>[0]) => {
+      if (write.fail) throw new Error('QuotaExceededError')
+      const undo = await actual.replaceAllData(backup)
+      return async () => {
+        if (write.undoGate !== null) await write.undoGate
+        await undo()
+      }
+    },
   }
 })
+const settingsWrite = vi.hoisted(() => ({ fail: false }))
+vi.mock('../data/settings', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../data/settings')>()
+  return {
+    ...actual,
+    setSetting: ((key, value) =>
+      settingsWrite.fail ? Promise.reject(new Error('QuotaExceededError')) : actual.setSetting(key, value)) as typeof actual.setSetting,
+  }
+})
+
+/** A promise to hand out, and the function that settles it. */
+function gate() {
+  let open = () => {}
+  const promise = new Promise<void>((resolve) => {
+    open = resolve
+  })
+  return { promise, open }
+}
 
 /** 10:00 on Friday 11 December 2026 in Asia/Manila, where tests run. */
 const NOW = Date.parse('2026-12-11T10:00:00+08:00')
@@ -41,11 +67,24 @@ const s = copy.settings
 /** The time format's sample line, as Testing Library reads it: its no-break space a plain one. */
 const example = (pref: 'device' | '12h' | '24h') => s.timeExample(formatLocalTime('20:00', pref)).replace(/\s+/g, ' ')
 
+const NEWER_TOAST = 'Got it. Logged.'
+
+/** Another screen's toast (Today's "Logged"), which replaces whatever toast is showing. */
+function NewerToast() {
+  const toast = useToast()
+  return (
+    <button type="button" onClick={() => toast({ message: NEWER_TOAST })}>
+      Show a newer toast
+    </button>
+  )
+}
+
 function renderSettings() {
   return render(
     <NowProvider value={NOW}>
       <ToastProvider>
         <SettingsScreen />
+        <NewerToast />
       </ToastProvider>
     </NowProvider>,
   )
@@ -128,11 +167,41 @@ function clearSpies(spies: Spies) {
 const ids = (spy: { mock: { calls: unknown[][] } }) =>
   spy.mock.calls.map(([arg]) => (typeof arg === 'string' ? arg : (arg as { id: string }).id)).sort()
 
+/**
+ * Spies on URL.createObjectURL and revokeObjectURL. jsdom has neither, so each is defined
+ * for the test first and removed after it.
+ */
+function spyObjectUrls() {
+  for (const name of ['createObjectURL', 'revokeObjectURL'] as const) {
+    if (name in URL) continue
+    Object.defineProperty(URL, name, { value: () => {}, configurable: true, writable: true })
+    onTestFinished(() => {
+      Reflect.deleteProperty(URL, name)
+    })
+  }
+  return {
+    create: vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:backup'),
+    revoke: vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {}),
+  }
+}
+
+/** Each link click's download name and address; jsdom would try to navigate. */
+function spyLinkClicks() {
+  const clicked: { download: string; href: string }[] = []
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    clicked.push({ download: this.download, href: this.href })
+  })
+  return clicked
+}
+
 beforeEach(async () => {
   await resetDb()
   document.documentElement.removeAttribute('data-theme')
   config.donate = ''
   write.fail = false
+  write.failBackup = false
+  write.undoGate = null
+  settingsWrite.fail = false
 })
 
 afterEach(() => {
@@ -207,25 +276,39 @@ describe('Settings', () => {
 
   it('saves a backup file named for today that restores', async () => {
     await seedPhone()
-    const blobs: Blob[] = []
-    const clicked: { download: string; href: string }[] = []
-    URL.createObjectURL = vi.fn((blob: Blob) => {
-      blobs.push(blob)
-      return 'blob:backup'
+    const urls = spyObjectUrls()
+    const clicked = spyLinkClicks()
+    await showSettings()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }) // the revoke's delay; IndexedDB keeps its own clock
+    onTestFinished(() => {
+      vi.useRealTimers()
     })
-    URL.revokeObjectURL = vi.fn()
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
-      clicked.push({ download: this.download, href: this.href })
-    })
+
+    await act(async () => fireEvent.click(button(s.saveBackup)))
+
+    await vi.waitFor(() => expect(clicked).toEqual([{ download: 'tabs-meds-backup-2026-12-11.json', href: 'blob:backup' }]))
+    const blob = urls.create.mock.calls[0][0] as Blob
+    expect(blob.type).toBe('application/json')
+    const parsed = parseBackup(await blob.text())
+    expect(parsed.ok && parsed.summary).toEqual({ meds: 1, logs: 1, exportedAt: NOW })
+    expect(urls.revoke).not.toHaveBeenCalled() // the download is still starting
+    act(() => vi.advanceTimersByTime(1000))
+    expect(urls.revoke).toHaveBeenCalledWith('blob:backup')
+  })
+
+  it('says so when a backup file could not be made, and downloads nothing', async () => {
+    await seedPhone()
+    const urls = spyObjectUrls()
+    const clicked = spyLinkClicks()
+    write.failBackup = true
     await showSettings()
 
     await act(async () => fireEvent.click(button(s.saveBackup)))
 
-    await waitFor(() => expect(clicked).toEqual([{ download: 'tabs-meds-backup-2026-12-11.json', href: 'blob:backup' }]))
-    expect(blobs[0].type).toBe('application/json')
-    const parsed = parseBackup(await blobs[0].text())
-    expect(parsed.ok && parsed.summary).toEqual({ meds: 1, logs: 1, exportedAt: NOW })
-    await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:backup'), { timeout: 3000 })
+    const message = await screen.findByText(s.saveError)
+    expect(message.closest('[role="status"]')).not.toBeNull()
+    expect(urls.create).not.toHaveBeenCalled()
+    expect(clicked).toEqual([])
   })
 
   it.each([
@@ -309,6 +392,8 @@ describe('Settings', () => {
     expect(spies.cancelSnooze).not.toHaveBeenCalled()
     expect(ids(spies.snooze)).toEqual(['phone-snooze-ahead'])
     expectSyncLast(spies)
+    await waitFor(() => expect(button(s.restore)).toBeEnabled())
+    expect(button(s.deleteAll)).toBeEnabled()
   })
 
   it('keeps Restore and Delete all data off until the toast closes, so its Undo is never lost', async () => {
@@ -350,6 +435,110 @@ describe('Settings', () => {
     expect(spies.syncSchedule).not.toHaveBeenCalled()
     expect(button(s.restore)).toBeEnabled()
     expect(button(s.deleteAll)).toBeEnabled()
+  })
+
+  it('shows the toast and its Undo at once, while the reminder server is still busy, and keeps the server calls in order', async () => {
+    await seedPhone()
+    const stall = gate()
+    const spies = spyNotifier()
+    spies.cancelSnooze.mockImplementation(() => stall.promise)
+    spies.snooze.mockImplementation(() => stall.promise)
+    spies.syncSchedule.mockImplementation(() => stall.promise)
+    await showSettings()
+
+    await act(async () => fireEvent.click(button(s.deleteAll)))
+
+    expect(await screen.findByText(s.deleted)).toBeInTheDocument()
+    expect(await db.meds.count()).toBe(0)
+
+    await act(async () => fireEvent.click(button(copy.common.undo)))
+
+    // Undo waits for the data only: the toast leaves and the med is back, the server still busy.
+    await waitFor(() => expect(screen.queryByRole('button', { name: copy.common.undo })).toBeNull())
+    expect(await db.meds.count()).toBe(1)
+    expect(spies.snooze).not.toHaveBeenCalled() // the Undo's calls wait for the wipe's to finish
+
+    await act(async () => stall.open())
+
+    await waitFor(() => expect(spies.syncSchedule).toHaveBeenCalledTimes(2))
+    const [wipeSync, undoSync] = spies.syncSchedule.mock.invocationCallOrder
+    expect(spies.cancelSnooze.mock.invocationCallOrder.every((order) => order < wipeSync)).toBe(true)
+    expect(spies.snooze.mock.invocationCallOrder.every((order) => order > wipeSync && order < undoSync)).toBe(true)
+    expect(ids(spies.snooze)).toEqual(['phone-snooze-ahead'])
+  })
+
+  it('keeps Restore and Delete all data off until the current snoozes are read, so none is left on the server', async () => {
+    await seedPhone()
+
+    renderSettings()
+
+    expect(button(s.restore)).toBeDisabled()
+    expect(button(s.deleteAll)).toBeDisabled()
+    await screen.findByText(s.reminderState.unsupported)
+    await waitFor(() => expect(button(s.restore)).toBeEnabled())
+    expect(button(s.deleteAll)).toBeEnabled()
+  })
+
+  it('puts the theme back when it could not be saved, and logs only the kind of error', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await showSettings()
+    settingsWrite.fail = true
+
+    await act(async () => fireEvent.click(screen.getByRole('radio', { name: s.themeDark })))
+
+    await waitFor(() => expect(document.documentElement).not.toHaveAttribute('data-theme'))
+    expect(logged).toHaveBeenCalledWith('Saving the setting failed:', 'Error')
+    expect(await getSetting('theme')).toBe('system')
+    expect(screen.getByRole('radio', { name: s.themeSystem })).toBeChecked()
+  })
+
+  it('keeps showing the stored time format when a new one could not be saved, and logs only the kind of error', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await showSettings()
+    settingsWrite.fail = true
+
+    await act(async () => fireEvent.click(screen.getByRole('radio', { name: s.time24 })))
+
+    await waitFor(() => expect(logged).toHaveBeenCalledWith('Saving the setting failed:', 'Error'))
+    expect(await getSetting('timeFormat')).toBe('device')
+    expect(screen.getByRole('radio', { name: s.timeDevice })).toBeChecked()
+    expect(screen.getByText(example('device'))).toBeInTheDocument()
+  })
+
+  it('turns Restore and Delete all data back on when a newer toast replaces the Undo toast', async () => {
+    await seedPhone()
+    await showSettings()
+    await act(async () => fireEvent.click(button(s.deleteAll)))
+    await screen.findByText(s.deleted)
+    expect(button(s.deleteAll)).toBeDisabled()
+
+    await act(async () => fireEvent.click(button('Show a newer toast')))
+
+    expect(await screen.findByText(NEWER_TOAST)).toBeInTheDocument()
+    await waitFor(() => expect(button(s.restore)).toBeEnabled())
+    expect(button(s.deleteAll)).toBeEnabled()
+  })
+
+  it('keeps both off while an Undo runs, even when a newer toast replaces its toast', async () => {
+    const phone = await seedPhone()
+    const held = gate()
+    write.undoGate = held.promise
+    await showSettings()
+    await act(async () => fireEvent.click(button(s.deleteAll)))
+    await screen.findByText(s.deleted)
+    await act(async () => fireEvent.click(button(copy.common.undo)))
+
+    await act(async () => fireEvent.click(button('Show a newer toast')))
+
+    expect(await screen.findByText(NEWER_TOAST)).toBeInTheDocument()
+    expect(button(s.restore)).toBeDisabled()
+    expect(button(s.deleteAll)).toBeDisabled()
+
+    await act(async () => held.open())
+
+    await waitFor(() => expect(button(s.restore)).toBeEnabled())
+    expect(button(s.deleteAll)).toBeEnabled()
+    expect(await db.meds.toArray()).toEqual([phone.med])
   })
 
   it('shows the version, the source link, the privacy line, and no Donate row when there is no donate link', async () => {

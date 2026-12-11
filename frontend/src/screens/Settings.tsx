@@ -5,7 +5,7 @@ import { deviceTimeZone, useNow } from '../clock'
 import { DONATE_URL, SOURCE_URL } from '../config'
 import { copy } from '../copy'
 import { makeBackup, parseBackup, replaceAllData, type ParsedBackup } from '../data/backup'
-import { setSetting, useSetting } from '../data/settings'
+import { getSetting, setSetting, useSetting } from '../data/settings'
 import { useSnoozes } from '../data/snoozes'
 import { todayDate } from '../domain/doses'
 import { formatLocalTime, formatShortDate } from '../domain/format'
@@ -75,8 +75,7 @@ function useReminderState(notifier: Notifier): ReminderState | null {
 /**
  * Tells the reminder server that the local snoozes changed from `gone` to `kept`: each
  * gone one is cancelled, each kept one still ahead of `now` is sent, then the schedule.
- * A failure here is only logged: the data has changed either way, and its toast and
- * Undo must still show.
+ * A failure here is only logged: the data has changed either way.
  */
 async function mirrorSnoozes(notifier: Notifier, gone: Snooze[], kept: Snooze[], now: number): Promise<void> {
   try {
@@ -86,6 +85,30 @@ async function mirrorSnoozes(notifier: Notifier, gone: Snooze[], kept: Snooze[],
   } catch (error) {
     console.error('Reminder sync failed:', error instanceof Error ? error.name : typeof error)
   }
+}
+
+// Every mirror waits for the one before it, so a quick Undo's cancels never reach the
+// server before the sends of the replace it undoes. Each step catches its own errors
+// (mirrorSnoozes), so one failure never stops the ones after it.
+let mirroring: Promise<void> = Promise.resolve()
+
+/**
+ * Queues a mirror (see mirrorSnoozes) and returns at once: a toast and its Undo never
+ * wait for the reminder server, which may be slow or offline.
+ */
+function queueMirror(notifier: Notifier, gone: Snooze[], kept: Snooze[], now: () => number): void {
+  mirroring = mirroring.then(() => mirrorSnoozes(notifier, gone, kept, now()))
+}
+
+/**
+ * Saves a setting. A failed write is logged by its kind only (never the value) and
+ * `undo` runs, to put back what the page showed. The radio itself shows the stored value.
+ */
+function saveSetting<K extends 'theme' | 'timeFormat'>(key: K, value: Settings[K], undo: () => void = () => {}): void {
+  setSetting(key, value).catch((error: unknown) => {
+    console.error('Saving the setting failed:', error instanceof Error ? error.name : typeof error)
+    undo()
+  })
 }
 
 /** Downloads `text` as a JSON file named `name`. */
@@ -128,7 +151,7 @@ export function SettingsScreen(): JSX.Element {
   const theme = useSetting('theme')
   const timeFormat = useSetting('timeFormat')
   const reminderState = useReminderState(notifier)
-  const busy = useReplacing()
+  const replacingNow = useReplacing()
   const [problem, setProblem] = useState<string | null>(null)
 
   // The latest clock and snoozes, for the steps that run after an await, and for Undo.
@@ -137,10 +160,15 @@ export function SettingsScreen(): JSX.Element {
   useEffect(() => {
     latest.current = { now, snoozes: snoozes ?? latest.current.snoozes }
   }, [now, snoozes])
+  // Off until the current snoozes are read, so a replace cancels every one of them on
+  // the server; and from a replace until its toast is gone and its Undo has finished.
+  const busy = replacingNow || snoozes === undefined
 
   const chooseTheme = (next: Settings['theme']) => {
+    const previous = theme
     applyTheme(next)
-    void setSetting('theme', next)
+    // Not saved: back to the theme that is stored (or, if even that can't be read, the one shown before).
+    saveSetting('theme', next, () => void getSetting('theme').then(applyTheme, () => applyTheme(previous)))
   }
 
   const saveBackup = async () => {
@@ -168,8 +196,15 @@ export function SettingsScreen(): JSX.Element {
       setReplacing(false)
       return
     }
-    await mirrorSnoozes(notifier, before, after, latest.current.now)
+    queueMirror(notifier, before, after, () => latest.current.now)
     const tz = deviceTimeZone()
+    // Free again once the toast has gone and no Undo of it is running: a newer toast can
+    // replace this one mid-Undo, and a second replace must not overlap that Undo's write.
+    let closed = false
+    let undoing = false
+    const release = () => {
+      if (closed && !undoing) setReplacing(false)
+    }
     toast({
       message:
         backup === null
@@ -180,17 +215,26 @@ export function SettingsScreen(): JSX.Element {
               formatShortDate(todayDate(backup.summary.exportedAt, tz), todayDate(latest.current.now, tz)),
             ),
       undo: async () => {
-        await undo()
-        await mirrorSnoozes(notifier, after, before, latest.current.now)
+        undoing = true
+        try {
+          await undo()
+          queueMirror(notifier, after, before, () => latest.current.now)
+        } finally {
+          undoing = false
+          release()
+        }
       },
       persistent: true,
-      onClose: () => setReplacing(false),
+      onClose: () => {
+        closed = true
+        release()
+      },
     })
   }
 
   const restore = async (files: FileList | null) => {
     const file = files?.[0]
-    if (file === undefined || replacing) return
+    if (file === undefined || replacing || snoozes === undefined) return
     setProblem(null)
     setReplacing(true)
     let parsed: ParsedBackup
@@ -208,7 +252,7 @@ export function SettingsScreen(): JSX.Element {
   }
 
   const deleteAll = async () => {
-    if (replacing) return
+    if (replacing || snoozes === undefined) return
     setProblem(null)
     setReplacing(true)
     await replace(null)
@@ -227,7 +271,7 @@ export function SettingsScreen(): JSX.Element {
             <ChoiceGroup
               label={s.timeFormat}
               value={timeFormat}
-              onChange={(next) => void setSetting('timeFormat', next)}
+              onChange={(next) => saveSetting('timeFormat', next)}
               options={TIME_FORMATS}
             />
             <p className="settings-example" aria-live="polite">
