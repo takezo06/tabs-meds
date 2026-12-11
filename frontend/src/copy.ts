@@ -382,5 +382,13 @@ export const copy = {
   // owner: Track H
   push: {
     checkMeds: 'Time to check your meds.',
+    // The notification the service worker shows. One dose: "Time for Metformin, 1 tablet."
+    timeFor: (name: string, amount: string) => `Time for ${name}, ${amount}.`,
+    // Several doses at once: "Time for your 8:00 AM meds", then "Metformin 1 tablet · Vitamin D 1 capsule".
+    timeForGroup: (time: string) => `Time for your ${time} meds`,
+    groupBody: (doses: { name: string; amount: string }[]) => doses.map(({ name, amount }) => `${name} ${amount}`).join(' · '),
+    // The notification's buttons (where the phone shows them; iPhone does not).
+    taken: 'Taken',
+    snooze: 'Snooze 10 min',
   },
 } as const
