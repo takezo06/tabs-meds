@@ -253,6 +253,7 @@ test('a toast shown with a tap leaves the page where it is', async ({ page }) =>
 test('a toast keeps above the tab bar, as wide as main at most, and out of the top half of the screen', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' }) // measured where it rests, not as it rises
   await page.goto('/__kit')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible() // the app renders once the stored theme is on <html> (main.tsx)
   const toast = page.locator('.toast')
   const viewport = page.viewportSize()!
   // The kit has no tab bar: stand one in, as TabBar publishes its height.
@@ -392,6 +393,7 @@ test('each panel keeps its own theme, whatever the system theme', async ({ page 
 
 test('a saved Light or Dark theme (data-theme on <html>) wins over the system theme, and System follows it', async ({ page }) => {
   await page.goto('/__kit')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible() // the app renders once the stored theme is on <html> (main.tsx)
   const html = page.locator('html')
   const body = page.locator('body')
   const setTheme = (theme: 'light' | 'dark' | null) =>

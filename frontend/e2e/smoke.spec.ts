@@ -157,6 +157,7 @@ test('main and focus scrolling clear the measured tab bar at any text size', asy
     })
 
   await page.goto('/')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible() // the app renders once the stored theme is on <html> (main.tsx)
   for (const size of ['100%', '200%']) {
     await setTextSize(page, size)
     // ResizeObserver reports the new height after the next layout.

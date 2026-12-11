@@ -22,6 +22,17 @@ vi.mock('../config', () => ({
   SOURCE_URL: 'https://github.com/takezo06/tabs-meds',
 }))
 
+// replaceAllData as written, unless a test makes its write fail (failWrite), as a full disk or a closed db would.
+const write = vi.hoisted(() => ({ fail: false }))
+vi.mock('../data/backup', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../data/backup')>()
+  return {
+    ...actual,
+    replaceAllData: (backup: Parameters<typeof actual.replaceAllData>[0]) =>
+      write.fail ? Promise.reject(new Error('QuotaExceededError')) : actual.replaceAllData(backup),
+  }
+})
+
 /** 10:00 on Friday 11 December 2026 in Asia/Manila, where tests run. */
 const NOW = Date.parse('2026-12-11T10:00:00+08:00')
 const HOUR = 60 * 60_000
@@ -121,6 +132,7 @@ beforeEach(async () => {
   await resetDb()
   document.documentElement.removeAttribute('data-theme')
   config.donate = ''
+  write.fail = false
 })
 
 afterEach(() => {
@@ -314,6 +326,30 @@ describe('Settings', () => {
     await waitFor(() => expect(button(s.restore)).toBeEnabled())
     expect(button(s.deleteAll)).toBeEnabled()
     expect(await db.meds.count()).toBe(0) // Close keeps the deletion
+  })
+
+  it.each([
+    ['Restore', s.restoreError],
+    ['Delete all data', s.deleteError],
+  ] as const)('%s: when the write fails, says so, changes nothing and turns the buttons back on', async (action, message) => {
+    const { med } = await seedPhone()
+    const spies = spyNotifier()
+    const { container } = await showSettings()
+    write.fail = true
+
+    if (action === 'Restore') await chooseFile(container, JSON.stringify(backupFile()))
+    else await act(async () => fireEvent.click(button(s.deleteAll)))
+
+    const shown = await screen.findByText(message)
+    expect(shown.closest('[role="status"]')).not.toBeNull()
+    expect(await db.meds.toArray()).toEqual([med])
+    expect(await db.snoozes.count()).toBe(2)
+    expect(screen.queryByRole('button', { name: copy.common.undo })).toBeNull()
+    expect(spies.cancelSnooze).not.toHaveBeenCalled()
+    expect(spies.snooze).not.toHaveBeenCalled()
+    expect(spies.syncSchedule).not.toHaveBeenCalled()
+    expect(button(s.restore)).toBeEnabled()
+    expect(button(s.deleteAll)).toBeEnabled()
   })
 
   it('shows the version, the source link, the privacy line, and no Donate row when there is no donate link', async () => {
