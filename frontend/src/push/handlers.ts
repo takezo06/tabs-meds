@@ -30,33 +30,53 @@ function isNoteDose(value: unknown): value is NoteDose {
 }
 
 /**
- * Taken: logs each dose as taken at `now`, then cancels its snoozes on the server and flushes. A
- * dose the app logged meanwhile (taken or skipped) keeps its log, and a med deleted since gets
- * none: a log is never left without its med.
+ * Taken: logs each dose as taken at `now`, then cancels its snoozes on the server. A dose the app
+ * logged meanwhile (taken or skipped) keeps its log, and a med deleted since gets none: a log is
+ * never left without its med. Each dose stands alone: one that fails is logged by kind and the
+ * others still go ahead. The outbox is flushed whatever happened.
  */
 export async function takeDoses(doses: NoteDose[], now: number): Promise<void> {
-  for (const { medId, slotAt } of doses) {
-    const result = await db.transaction('rw', db.meds, db.doseLogs, db.snoozes, async () => {
-      if (!(await openDose(medId, slotAt))) return null
-      return logDose(medId, slotAt, 'taken', now)
-    })
+  await eachDose('taken', doses, now, async ({ medId, slotAt }) => {
+    const result = await db.transaction('rw', db.meds, db.doseLogs, db.snoozes, async () =>
+      (await openDose(medId, slotAt)) ? logDose(medId, slotAt, 'taken', now) : null,
+    )
     for (const snooze of result?.cancelled ?? []) await enqueue({ kind: 'deleteSnooze', snoozeId: snooze.id }, now)
-  }
-  await flushOutbox(now)
+  })
 }
 
 /**
- * Snooze 10 min: snoozes each dose, as Today's Snooze does, sends each snooze to the server and
- * flushes. A dose logged meanwhile, or of a med deleted since, is left alone.
+ * Snooze 10 min: snoozes each dose, as Today's Snooze does, and sends each snooze to the server. A
+ * dose logged meanwhile, or of a med deleted since, is left alone. Each dose stands alone, as for
+ * Taken, and the outbox is flushed whatever happened.
  */
 export async function snoozeDoses(doses: NoteDose[], now: number): Promise<void> {
-  for (const { medId, slotAt } of doses) {
+  await eachDose('snooze', doses, now, async ({ medId, slotAt }) => {
     const snooze = await db.transaction('rw', db.meds, db.doseLogs, db.snoozes, async () =>
       (await openDose(medId, slotAt)) ? snoozeDose(medId, slotAt, now) : null,
     )
     if (snooze !== null) await enqueue({ kind: 'createSnooze', snoozeId: snooze.id, fireAt: snooze.fireAt }, now)
+  })
+}
+
+/** Runs `act` for each dose in turn, logging a failure by kind and going on, then flushes the outbox. */
+async function eachDose(action: 'taken' | 'snooze', doses: NoteDose[], now: number, act: (dose: NoteDose) => Promise<void>): Promise<void> {
+  try {
+    for (const dose of doses) {
+      try {
+        await act(dose)
+      } catch (error) {
+        console.error('Reminder action failed:', action, errorKind(error))
+      }
+    }
+  } finally {
+    await flushOutbox(now)
   }
-  await flushOutbox(now)
+}
+
+/** An error's kind for the log: its name ("QuotaExceededError"), never its message, which could name a med. */
+export function errorKind(error: unknown): string {
+  if (typeof error === 'object' && error !== null && 'name' in error && typeof error.name === 'string') return error.name
+  return typeof error
 }
 
 /** Whether the dose's med still exists and the dose has no log yet. */

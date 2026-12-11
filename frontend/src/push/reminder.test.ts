@@ -85,6 +85,23 @@ describe('buildReminder', () => {
     expect((await buildReminder(evening, TZ, '24h')).title).toBe('Time for your 20:00 meds')
   })
 
+  it('titles a group with the earliest time matched, a snooze firing or a slot', async () => {
+    const snoozed = daily(['07:50'], { id: 'amlodipine', name: 'Amlodipine' })
+    const late = daily(['08:01'], { id: 'losartan', name: 'Losartan' })
+    const snoozedSlot = at('2026-12-05T07:50:00+08:00')
+    await db.meds.bulkAdd([snoozed, late])
+    await db.snoozes.add(makeSnooze({ medId: snoozed.id, slotAt: snoozedSlot, fireAt: at('2026-12-05T08:00:20+08:00') }))
+
+    const note = await buildReminder(at('2026-12-05T08:00:40+08:00'), TZ, '12h')
+
+    // Not 7:50 (the snoozed dose's slot) and not 8:01 (the later slot).
+    expect(note.title).toBe(copy.push.timeForGroup(formatTime(SLOT, TZ, '12h')))
+    expect(note.doses).toStrictEqual([
+      { medId: 'amlodipine', slotAt: snoozedSlot },
+      { medId: 'losartan', slotAt: at('2026-12-05T08:01:00+08:00') },
+    ])
+  })
+
   it('reminds of a snoozed dose when its snooze fires', async () => {
     const med = daily(['07:30'])
     const slotAt = at('2026-12-05T07:30:00+08:00')

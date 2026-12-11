@@ -2,7 +2,7 @@ import { cleanupOutdatedCaches, matchPrecache, precacheAndRoute } from 'workbox-
 import { deviceTimeZone } from './clock'
 import { copy } from './copy'
 import { getSetting } from './data/settings'
-import { noteData, renewSubscription, snoozeDoses, takeDoses, type NoteData } from './push/handlers'
+import { errorKind, noteData, renewSubscription, snoozeDoses, takeDoses, type NoteData } from './push/handlers'
 import { buildReminder, type ReminderNote } from './push/reminder'
 
 // The service worker (vite-plugin-pwa, injectManifest). It keeps the app working offline, shows
@@ -28,7 +28,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim())
 })
 
-// Offline, every app route opens: a navigation to a page of the app (a path without a file
+// Offline, every app route opens: a GET navigation to a page of the app (a path without a file
 // extension) gets the precached index.html, online too, as the app shell. Registered before
 // precacheAndRoute, and it stops the event there, so each fetch gets exactly one respondWith.
 self.addEventListener('fetch', (event) => {
@@ -41,7 +41,11 @@ cleanupOutdatedCaches()
 precacheAndRoute(self.__WB_MANIFEST)
 
 self.addEventListener('push', (event) => {
-  event.waitUntil(showReminder(Date.now()))
+  event.waitUntil(
+    showReminder(Date.now()).catch((error: unknown) => {
+      logFailure('push', error) // e.g. showNotification refused: the permission was taken back
+    }),
+  )
 })
 
 self.addEventListener('notificationclick', (event) => {
@@ -59,7 +63,7 @@ self.addEventListener('pushsubscriptionchange', (event) => {
 })
 
 function isAppNavigation(request: Request): boolean {
-  if (request.mode !== 'navigate') return false
+  if (request.mode !== 'navigate' || request.method !== 'GET') return false
   const url = new URL(request.url)
   return url.origin === self.location.origin && !(url.pathname.split('/').pop() ?? '').includes('.')
 }
@@ -74,7 +78,7 @@ async function showReminder(now: number): Promise<void> {
   try {
     note = await buildReminder(now, deviceTimeZone(), await getSetting('timeFormat'))
   } catch (error) {
-    logFailure('push', error)
+    logFailure('push (building the reminder)', error)
     note = { title: copy.push.checkMeds, body: '', tag: 'tabs-dose', doses: [], url: '/today', actions: false }
   }
   const data: NoteData = { doses: note.doses, url: note.url }
@@ -127,6 +131,5 @@ async function openApp(url: NoteData['url']): Promise<void> {
 
 /** Logs a failure by the event and the error's kind (its name), never its message, which could name a med. */
 function logFailure(event: string, error: unknown): void {
-  const kind = typeof error === 'object' && error !== null && 'name' in error && typeof error.name === 'string' ? error.name : typeof error
-  console.error('Service worker:', event, 'failed:', kind)
+  console.error('Service worker:', event, 'failed:', errorKind(error))
 }

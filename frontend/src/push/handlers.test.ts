@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { logDose } from '../data/logs'
 import { setSetting } from '../data/settings'
+import { snoozeDose } from '../data/snoozes'
 import { db } from '../db/db'
 import { enqueue, flushOutbox } from '../sync/outbox'
 import { makeLog, makeMed, makeSnooze, resetDb } from '../test/db'
@@ -9,6 +11,12 @@ import { noteData, renewSubscription, snoozeDoses, takeDoses } from './handlers'
 // subscription. The outbox runs for real (no API base in tests, so nothing is sent); spied on to
 // see what each handler queues and that it flushes.
 vi.mock('../sync/outbox', { spy: true })
+// Real data calls, spied on so a test can make one dose's write fail.
+vi.mock('../data/logs', { spy: true })
+vi.mock('../data/snoozes', { spy: true })
+
+/** A failed write as IndexedDB reports it: only its name may be logged. */
+const quotaError = () => Object.assign(new Error('Metformin did not fit'), { name: 'QuotaExceededError' })
 
 const at = (iso: string): number => Date.parse(iso)
 const SLOT = at('2026-12-05T08:00:00+08:00')
@@ -90,6 +98,43 @@ describe('takeDoses', () => {
     expect((await db.outbox.toArray()).map((item) => item.kind)).toStrictEqual(['deleteSnooze'])
     expect(vi.mocked(flushOutbox).mock.invocationCallOrder[0]).toBeGreaterThan(vi.mocked(enqueue).mock.invocationCallOrder[0])
   })
+
+  it('still logs the other doses, and flushes, when one dose fails to save', async () => {
+    const metformin = makeMed()
+    const vitaminD = makeMed({ name: 'Vitamin D' })
+    await db.meds.bulkAdd([metformin, vitaminD])
+    vi.mocked(logDose).mockRejectedValueOnce(quotaError())
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await takeDoses(
+      [
+        { medId: metformin.id, slotAt: SLOT },
+        { medId: vitaminD.id, slotAt: SLOT },
+      ],
+      NOW,
+    )
+
+    expect((await db.doseLogs.toArray()).map(({ medId }) => medId)).toStrictEqual([vitaminD.id])
+    expect(flushOutbox).toHaveBeenCalledWith(NOW)
+    expect(logged.mock.calls).toStrictEqual([['Reminder action failed:', 'taken', 'QuotaExceededError']])
+    logged.mockRestore()
+  })
+
+  it('logs each dose once when Taken is pressed twice at the same time', async () => {
+    const metformin = makeMed()
+    const vitaminD = makeMed({ name: 'Vitamin D' })
+    await db.meds.bulkAdd([metformin, vitaminD])
+    const doses = [
+      { medId: metformin.id, slotAt: SLOT },
+      { medId: vitaminD.id, slotAt: SLOT },
+    ]
+
+    await Promise.all([takeDoses(doses, NOW), takeDoses(doses, NOW)])
+
+    const logs = await db.doseLogs.toArray()
+    expect(logs.map(({ medId }) => medId).sort()).toStrictEqual([metformin.id, vitaminD.id].sort())
+    expect(vi.mocked(logDose)).toHaveBeenCalledTimes(2)
+  })
 })
 
 describe('snoozeDoses', () => {
@@ -135,6 +180,27 @@ describe('snoozeDoses', () => {
 
     expect(await db.snoozes.count()).toBe(0)
     expect(enqueue).not.toHaveBeenCalled()
+  })
+
+  it('still snoozes the other doses, and flushes, when one dose fails to save', async () => {
+    const metformin = makeMed()
+    const vitaminD = makeMed({ name: 'Vitamin D' })
+    await db.meds.bulkAdd([metformin, vitaminD])
+    vi.mocked(snoozeDose).mockRejectedValueOnce(quotaError())
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await snoozeDoses(
+      [
+        { medId: metformin.id, slotAt: SLOT },
+        { medId: vitaminD.id, slotAt: SLOT },
+      ],
+      NOW,
+    )
+
+    expect((await db.snoozes.toArray()).map(({ medId }) => medId)).toStrictEqual([vitaminD.id])
+    expect(flushOutbox).toHaveBeenCalledWith(NOW)
+    expect(logged.mock.calls).toStrictEqual([['Reminder action failed:', 'snooze', 'QuotaExceededError']])
+    logged.mockRestore()
   })
 })
 
