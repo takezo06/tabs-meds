@@ -23,6 +23,8 @@ type Device = NonNullable<Settings['device']>
 
 const BACKOFF_BASE_MS = 30_000
 const BACKOFF_MAX_MS = 60 * 60_000
+/** The Web Lock every context's flush holds (acrossContexts). */
+const OUTBOX_LOCK = 'tabs-meds-outbox'
 /** How soon the triggers try again when an item is due but was not sent in the last flush. */
 const RETRY_SOON_MS = 1_000
 
@@ -89,7 +91,7 @@ let rerunFetch: FetchFn | undefined
  */
 export async function flushOutbox(now: number, f?: FetchFn): Promise<FlushResult> {
   if (running === null) {
-    running = flushOnce(now, f).finally(() => {
+    running = acrossContexts(() => flushOnce(now, f)).finally(() => {
       running = null
     })
     return running
@@ -107,6 +109,17 @@ export async function flushOutbox(now: number, f?: FetchFn): Promise<FlushResult
       return flushOutbox(next, nextFetch)
     })
   return rerun
+}
+
+/**
+ * Runs `send` holding the outbox's Web Lock, so the open tabs and the service worker never flush
+ * at the same time: two of them sending the same createSnooze at once could land it after its
+ * deleteSnooze, and the server would keep a snooze the person undid. Without Web Locks (older
+ * browsers) it just runs.
+ */
+function acrossContexts<T>(send: () => Promise<T>): Promise<T> {
+  const locks = (globalThis.navigator as { locks?: LockManager } | undefined)?.locks
+  return locks === undefined ? send() : locks.request(OUTBOX_LOCK, send)
 }
 
 /**

@@ -29,11 +29,12 @@ npm run test:e2e            # phone-sized browser tests (builds first)
 Without `VITE_API_BASE` the app is fully usable and reminds while it is open. To try closed-app reminders locally, run the Worker too:
 
 ```bash
-cp backend/.dev.vars.example backend/.dev.vars      # once; see backend/README.md for the VAPID keys
+cp backend/.dev.vars.example backend/.dev.vars      # once: the private key (npm run vapid -w backend)
 npm run db:migrate:local -w backend
-(cd backend && npx wrangler dev --test-scheduled)   # http://localhost:8787
-# in .dev.vars (it overrides wrangler.toml locally): APP_ORIGIN=http://localhost:4173, the page
-# origin below, and VAPID_PUBLIC_KEY, the public half of your local key pair
+# APP_ORIGIN is the page origin below; VAPID_PUBLIC_KEY is the public half of the same key pair.
+# Passed with --var, not written in .dev.vars: the backend tests read .dev.vars and expect :5173.
+(cd backend && npx wrangler dev --test-scheduled \
+  --var APP_ORIGIN:http://localhost:4173 --var VAPID_PUBLIC_KEY:<public key>)   # http://localhost:8787
 VITE_API_BASE=http://localhost:8787 npm run build -w frontend
 npm run preview -w frontend                          # http://localhost:4173
 curl "http://localhost:8787/__scheduled?cron=*+*+*+*+*"   # run the minute sweep by hand
@@ -52,3 +53,5 @@ Logged in with `npx wrangler login`. Run the commands from the repo root unless 
 5. **Check on a phone**: open https://tabs-meds.pages.dev, install it (Add to Home Screen), add a med a few minutes ahead, turn on reminders, lock the phone and wait for the ping. Press **Taken** on the notification and see it on Today.
 
 iPhone needs iOS 16.4 or later, and the app opened from the home screen: Safari tabs can't get web push. Every later deploy is steps 3 and 4. If the site moves to another address, change `APP_ORIGIN` and redeploy the Worker, or the browser blocks its requests.
+
+Keep the VAPID key pair. A new pair makes every phone's subscription stale: their pings fail and the Worker drops them, while the app still says reminders are on. After changing it, everyone has to turn reminders on again.

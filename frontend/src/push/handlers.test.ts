@@ -2,12 +2,12 @@
 // Worker code: no DOM, as in a service worker.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { logDose } from '../data/logs'
-import { setSetting } from '../data/settings'
+import { getSetting, setSetting } from '../data/settings'
 import { snoozeDose } from '../data/snoozes'
 import { db } from '../db/db'
 import { enqueue, flushOutbox } from '../sync/outbox'
 import { makeLog, makeMed, makeSnooze, resetDb } from '../test/db'
-import { noteData, renewSubscription, snoozeDoses, takeDoses } from './handlers'
+import { followTimeZone, noteData, renewSubscription, snoozeDoses, takeDoses } from './handlers'
 
 // What the service worker does when a reminder is tapped, or when the browser renews the push
 // subscription. The outbox runs for real (no API base in tests, so nothing is sent); spied on to
@@ -236,5 +236,30 @@ describe('renewSubscription', () => {
 
     expect(subscribe).not.toHaveBeenCalled()
     expect(enqueue).not.toHaveBeenCalled()
+  })
+})
+
+describe('followTimeZone', () => {
+  // The phone moved to another zone while the app stayed closed: the pings still come at the old
+  // zone's times, so the first one makes the worker send the rules again (DESIGN 6.9.5).
+  it('in a new zone: queues the rules, stores the zone and flushes', async () => {
+    await setSetting('device', DEVICE)
+    await setSetting('lastTimeZone', 'Europe/Berlin')
+
+    await followTimeZone(NOW)
+
+    expect(enqueue).toHaveBeenCalledWith({ kind: 'putRules' }, NOW)
+    expect(await getSetting('lastTimeZone')).toBe('Asia/Manila')
+    expect(flushOutbox).toHaveBeenCalledWith(NOW)
+  })
+
+  it('in the zone last seen: does nothing', async () => {
+    await setSetting('device', DEVICE)
+    await setSetting('lastTimeZone', 'Asia/Manila')
+
+    await followTimeZone(NOW)
+
+    expect(enqueue).not.toHaveBeenCalled()
+    expect(flushOutbox).not.toHaveBeenCalled()
   })
 })

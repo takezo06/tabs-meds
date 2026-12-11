@@ -504,6 +504,43 @@ describe('flushOutbox', () => {
   })
 })
 
+describe('one flush across tabs and the service worker', () => {
+  it('sends while holding the outbox Web Lock, so two contexts never send the same item at once', async () => {
+    let held = false
+    const names: string[] = []
+    const request = vi.fn(async (name: string, run: () => Promise<unknown>) => {
+      names.push(name)
+      held = true
+      try {
+        return await run()
+      } finally {
+        held = false
+      }
+    })
+    Object.defineProperty(navigator, 'locks', { value: { request }, configurable: true })
+    try {
+      await seed({ kind: 'deleteSnooze', snoozeId: S1 })
+      const heldWhenSent: boolean[] = []
+      const f: FetchFn = async () => {
+        heldWhenSent.push(held)
+        return new Response(null, { status: 204 })
+      }
+
+      expect(await flushOutbox(NOW, f)).toEqual({ sent: 1, left: 0 })
+      expect(names).toEqual(['tabs-meds-outbox'])
+      expect(heldWhenSent).toEqual([true])
+    } finally {
+      Reflect.deleteProperty(navigator, 'locks')
+    }
+  })
+
+  it('without Web Locks (an older browser), it still sends', async () => {
+    expect('locks' in navigator).toBe(false)
+    await seed({ kind: 'deleteSnooze', snoozeId: S1 })
+    expect(await flushOutbox(NOW, recorder().f)).toEqual({ sent: 1, left: 0 })
+  })
+})
+
 describe('startOutboxTriggers', () => {
   it('flushes on start, when online, when visible and after an enqueue, until stopped', async () => {
     const { calls, f } = recorder()

@@ -2,7 +2,7 @@ import { cleanupOutdatedCaches, matchPrecache, precacheAndRoute } from 'workbox-
 import { deviceTimeZone } from './clock'
 import { copy } from './copy'
 import { getSetting } from './data/settings'
-import { errorKind, noteData, renewSubscription, snoozeDoses, takeDoses, type NoteData } from './push/handlers'
+import { errorKind, followTimeZone, noteData, renewSubscription, snoozeDoses, takeDoses, type NoteData } from './push/handlers'
 import { buildReminder, type ReminderNote } from './push/reminder'
 
 // The service worker (vite-plugin-pwa, injectManifest). It keeps the app working offline, shows
@@ -41,10 +41,17 @@ cleanupOutdatedCaches()
 precacheAndRoute(self.__WB_MANIFEST)
 
 self.addEventListener('push', (event) => {
+  const now = Date.now()
   event.waitUntil(
-    showReminder(Date.now()).catch((error: unknown) => {
-      logFailure('push', error) // e.g. showNotification refused: the permission was taken back
-    }),
+    showReminder(now)
+      .catch((error: unknown) => {
+        logFailure('push', error) // e.g. showNotification refused: the permission was taken back
+      })
+      // Only after the reminder shows: a zone change never holds it up.
+      .then(() => followTimeZone(now))
+      .catch((error: unknown) => {
+        logFailure('push (time zone)', error)
+      }),
   )
 })
 

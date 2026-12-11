@@ -1,5 +1,6 @@
+import { deviceTimeZone } from '../clock'
 import { logDose } from '../data/logs'
-import { getSetting } from '../data/settings'
+import { getSetting, setSetting } from '../data/settings'
 import { snoozeDose } from '../data/snoozes'
 import { db } from '../db/db'
 import { enqueue, flushOutbox } from '../sync/outbox'
@@ -111,4 +112,17 @@ function base64UrlBytes(text: string): Uint8Array<ArrayBuffer> {
   const bytes = new Uint8Array(binary.length)
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
   return bytes
+}
+
+/**
+ * After a push: dose times follow the phone's current zone, so when the zone is not the one last
+ * seen (the phone travelled while the app stayed closed), the server gets the rules again, as the
+ * page does (webPush checkTimeZone). Queue first, then store the zone, then flush.
+ */
+export async function followTimeZone(now: number): Promise<void> {
+  const timeZone = deviceTimeZone()
+  if ((await getSetting('lastTimeZone')) === timeZone) return
+  await enqueue({ kind: 'putRules' }, now)
+  await setSetting('lastTimeZone', timeZone)
+  await flushOutbox(now)
 }
