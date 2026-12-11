@@ -5,7 +5,7 @@ workers_dev = true
 preview_urls = false
 
 [vars]
-APP_ORIGIN = "http://localhost:5173"
+APP_ORIGIN = "https://tabs-meds.pages.dev"
 VAPID_PUBLIC_KEY = "BJb3xezPoviioTGKynOQoe7_rwNdWB6UX2dFPfTcZLO6BosxFp0Vt4XZ-Xg3Zd7A_1MRrtp0_NTI5PJssVvPvzM"   # pairs with the VAPID_PRIVATE_KEY secret
 PUSH_BATCH_SIZE = "40"
 
