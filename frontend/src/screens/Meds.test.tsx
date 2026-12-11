@@ -1,0 +1,340 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import App from '../App'
+import { NowProvider } from '../clock'
+import { copy } from '../copy'
+import { db } from '../db/db'
+import { formatAmount, scheduleSummary } from '../domain/format'
+import type { Med, Snooze } from '../domain/types'
+import { inAppNotifier } from '../notify/notifier'
+import { makeLog, makeMed, makeSnooze, resetDb } from '../test/db'
+
+// The Meds list and the actions on a med (Task D2), through the real App: the toast and
+// its Undo live in App's ToastProvider, so they outlive the screen that showed them.
+
+// The data layer as written, unless a test makes a write fail (a full disk, a closed db).
+const write = vi.hoisted(() => ({ fail: null as null | 'finishMed' | 'restartMed' | 'deleteMed' }))
+vi.mock('../data/meds', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../data/meds')>()
+  const failing =
+    <A extends unknown[], R>(name: 'finishMed' | 'restartMed' | 'deleteMed', real: (...args: A) => Promise<R>) =>
+    (...args: A): Promise<R> =>
+      write.fail === name ? Promise.reject(new Error('QuotaExceededError')) : real(...args)
+  return {
+    ...actual,
+    finishMed: vi.fn(failing('finishMed', actual.finishMed)),
+    restartMed: vi.fn(failing('restartMed', actual.restartMed)),
+    deleteMed: vi.fn(failing('deleteMed', actual.deleteMed)),
+  }
+})
+
+/** 10:00 on Friday 11 December 2026 in Asia/Manila, where tests run. */
+const NOW = Date.parse('2026-12-11T10:00:00+08:00')
+const MIN = 60_000
+const t = copy.meds
+
+const metformin = makeMed({ id: 'med-metformin', name: 'Metformin' })
+const amlodipine = makeMed({
+  id: 'med-amlodipine',
+  name: 'Amlodipine',
+  look: { shape: 'round', color: 'white' },
+  periods: [{ schedule: { kind: 'weekdays', days: [1, 3, 5], times: ['13:00'] }, startDate: '2026-12-01', from: 0 }],
+})
+const ibuprofen = makeMed({
+  id: 'med-ibuprofen',
+  name: 'Ibuprofen',
+  amount: 1.5,
+  unit: 'capsule',
+  periods: [{ schedule: { kind: 'asNeeded' }, startDate: '2026-12-01', from: 0 }],
+})
+const amoxicillin = makeMed({
+  id: 'med-amoxicillin',
+  name: 'Amoxicillin',
+  unit: 'capsule',
+  status: 'finished',
+  periods: [
+    {
+      schedule: { kind: 'interval', everyHours: 8, startTime: '06:00' },
+      startDate: '2026-12-01',
+      endDate: '2026-12-07',
+      from: 0,
+      to: Date.parse('2026-12-08T00:00:00+08:00'),
+    },
+  ],
+})
+
+/** Every notifier call, in order: "sync", "cancel:<id>", "snooze:<id>". */
+let calls: string[] = []
+
+beforeEach(async () => {
+  await resetDb()
+  write.fail = null
+  calls = []
+  vi.spyOn(inAppNotifier, 'syncSchedule').mockImplementation(async () => {
+    calls.push('sync')
+  })
+  vi.spyOn(inAppNotifier, 'cancelSnooze').mockImplementation(async (id) => {
+    calls.push(`cancel:${id}`)
+  })
+  vi.spyOn(inAppNotifier, 'snooze').mockImplementation(async (s: Snooze) => {
+    calls.push(`snooze:${s.id}`)
+  })
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+async function renderAt(path: string, meds: Med[] = []) {
+  await db.meds.bulkAdd(meds)
+  history.pushState(null, '', path)
+  render(
+    <NowProvider value={NOW}>
+      <App />
+    </NowProvider>,
+  )
+}
+
+const button = (name: string | RegExp) => screen.getByRole('button', { name })
+const section = (name: string) => screen.getByRole('region', { name })
+const toast = () => document.querySelector('.toast-message') as HTMLElement
+
+/** The names of the meds listed under a section heading, in order. */
+function namesIn(name: string): string[] {
+  return within(section(name))
+    .getAllByRole('link')
+    .map((link) => link.querySelector('.meds-row-name')?.textContent ?? '')
+}
+
+/** Clicks a button, found by its name or given. */
+async function press(target: string | RegExp | HTMLElement) {
+  const element = target instanceof HTMLElement ? target : button(target)
+  await act(async () => fireEvent.click(element))
+}
+
+describe('Meds list', () => {
+  it('shows Active, As needed and Finished, each sorted by name, each row a link to its edit page', async () => {
+    const zoloft = makeMed({ id: 'med-zoloft', name: 'Zoloft' })
+    await renderAt('/meds', [metformin, zoloft, amlodipine, ibuprofen, amoxicillin])
+
+    expect(screen.getByRole('heading', { level: 1, name: t.title })).toBeInTheDocument()
+    await waitFor(() => expect(namesIn(t.active)).toEqual(['Amlodipine', 'Metformin', 'Zoloft']))
+    expect(namesIn(t.asNeeded)).toEqual(['Ibuprofen'])
+    expect(namesIn(t.finished)).toEqual(['Amoxicillin'])
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([t.active, t.asNeeded, t.finished])
+
+    const row = within(section(t.active)).getByRole('link', { name: /Amlodipine/ })
+    expect(row).toHaveAttribute('href', '/meds/med-amlodipine')
+    expect(row).toHaveTextContent(formatAmount(1, 'tablet'))
+    expect(row.textContent?.replace(/\s+/g, ' ')).toContain(
+      scheduleSummary(amlodipine.periods[0], 'device').replace(/\s+/g, ' '),
+    )
+    // The picture is decorative: the name is right beside it.
+    expect(row.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+    expect(within(section(t.asNeeded)).getByRole('link')).toHaveTextContent(formatAmount(1.5, 'capsule'))
+  })
+
+  it('hides the heading of an empty section', async () => {
+    await renderAt('/meds', [metformin])
+
+    await waitFor(() => expect(namesIn(t.active)).toEqual(['Metformin']))
+    expect(screen.queryByRole('heading', { name: t.asNeeded })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: t.finished })).not.toBeInTheDocument()
+  })
+
+  it('has Add a med at the top, which opens the add flow', async () => {
+    await renderAt('/meds', [metformin])
+    await waitFor(() => expect(namesIn(t.active)).toEqual(['Metformin']))
+
+    await press(t.addMed)
+
+    expect(location.pathname).toBe('/meds/new')
+  })
+
+  it('with no meds, says so and offers Add a med', async () => {
+    await renderAt('/meds')
+
+    expect(await screen.findByText(t.empty)).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument()
+    await press(t.addMed)
+    expect(location.pathname).toBe('/meds/new')
+  })
+
+  it('restarts a finished med from its row with one tap, with Undo', async () => {
+    await renderAt('/meds', [metformin, amoxicillin])
+    await waitFor(() => expect(namesIn(t.finished)).toEqual(['Amoxicillin']))
+
+    await press(t.restartMed('Amoxicillin'))
+
+    await waitFor(() => expect(namesIn(t.active)).toEqual(['Amoxicillin', 'Metformin']))
+    expect(screen.queryByRole('heading', { name: t.finished })).not.toBeInTheDocument()
+    // Its Restart is gone: focus followed the med to Active.
+    await waitFor(() => expect(within(section(t.active)).getByRole('link', { name: /Amoxicillin/ })).toHaveFocus())
+    expect(toast()).toHaveTextContent(t.restarted('Amoxicillin'))
+    await waitFor(() => expect(calls).toEqual(['sync']))
+
+    await press(copy.common.undo)
+
+    await waitFor(() => expect(namesIn(t.finished)).toEqual(['Amoxicillin']))
+    expect((await db.meds.get(amoxicillin.id))?.status).toBe('finished')
+    await waitFor(() => expect(calls).toEqual(['sync', 'sync']))
+  })
+
+  it("keeps a row's Restart off while it runs, so a double tap restarts once", async () => {
+    const { restartMed } = await import('../data/meds')
+    await renderAt('/meds', [amoxicillin])
+    await waitFor(() => expect(namesIn(t.finished)).toEqual(['Amoxicillin']))
+
+    await act(async () => {
+      fireEvent.click(button(t.restartMed('Amoxicillin')))
+      fireEvent.click(button(t.restartMed('Amoxicillin')))
+    })
+
+    await waitFor(() => expect(namesIn(t.active)).toEqual(['Amoxicillin']))
+    expect(vi.mocked(restartMed)).toHaveBeenCalledTimes(1)
+    expect((await db.meds.get(amoxicillin.id))?.periods).toHaveLength(2)
+  })
+
+  it('says so when a restart does not save, and lets you try again', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    write.fail = 'restartMed'
+    await renderAt('/meds', [amoxicillin])
+    await waitFor(() => expect(namesIn(t.finished)).toEqual(['Amoxicillin']))
+
+    await press(t.restartMed('Amoxicillin'))
+
+    await waitFor(() => expect(toast()).toHaveTextContent(t.didNotSave))
+    expect(error).toHaveBeenCalledWith(expect.any(String), 'Error')
+    expect(error.mock.calls.flat().join(' ')).not.toContain('Amoxicillin')
+    expect(button(t.restartMed('Amoxicillin'))).toBeEnabled()
+    expect(calls).toEqual([])
+  })
+})
+
+describe('Finish, Restart and Delete', () => {
+  it('Finish moves the med under Finished, and Restart there brings it back to Active', async () => {
+    await renderAt(`/meds/${metformin.id}`, [metformin, ibuprofen])
+    await press(await screen.findByRole('button', { name: t.finish('Metformin') }))
+
+    await waitFor(() => expect(location.pathname).toBe('/meds'))
+    expect(toast()).toHaveTextContent(t.finishedToast('Metformin'))
+    await waitFor(() => expect(namesIn(t.finished)).toEqual(['Metformin']))
+    expect(screen.queryByRole('heading', { name: t.active })).not.toBeInTheDocument()
+
+    await press(t.restartMed('Metformin'))
+
+    await waitFor(() => expect(namesIn(t.active)).toEqual(['Metformin']))
+    expect((await db.meds.get(metformin.id))?.status).toBe('active')
+  })
+
+  it('Finish cancels exactly the snoozes it deleted, and its Undo re-sends only those still ahead', async () => {
+    const ahead = makeSnooze({ id: 'ahead', medId: metformin.id, slotAt: NOW - 5 * MIN, fireAt: NOW + 5 * MIN })
+    const passed = makeSnooze({ id: 'passed', medId: metformin.id, slotAt: NOW - 30 * MIN, fireAt: NOW - 20 * MIN })
+    const other = makeSnooze({ id: 'other', medId: ibuprofen.id, slotAt: NOW - 5 * MIN, fireAt: NOW + 5 * MIN })
+    await db.snoozes.bulkAdd([ahead, passed, other])
+    await renderAt(`/meds/${metformin.id}`, [metformin, ibuprofen])
+
+    await press(await screen.findByRole('button', { name: t.finish('Metformin') }))
+
+    await waitFor(() => expect(calls).toEqual(['cancel:ahead', 'cancel:passed', 'sync']))
+    expect(await db.snoozes.toArray()).toEqual([other])
+
+    await press(copy.common.undo)
+
+    await waitFor(() => expect(calls).toEqual(['cancel:ahead', 'cancel:passed', 'sync', 'snooze:ahead', 'sync']))
+    expect((await db.meds.get(metformin.id))?.status).toBe('active')
+    expect(await db.snoozes.count()).toBe(3)
+  })
+
+  it('Delete goes to Meds with a toast that stays, and Undo there brings back the med and its logs', async () => {
+    const logs = [
+      makeLog({ medId: metformin.id, slotAt: Date.parse('2026-12-10T08:00:00+08:00') }),
+      makeLog({ medId: metformin.id, slotAt: Date.parse('2026-12-11T08:00:00+08:00') }),
+    ]
+    const snooze = makeSnooze({ id: 'snz', medId: metformin.id, slotAt: NOW - 5 * MIN, fireAt: NOW + 5 * MIN })
+    await db.doseLogs.bulkAdd(logs)
+    await db.snoozes.add(snooze)
+    await renderAt(`/meds/${metformin.id}`, [metformin, ibuprofen])
+
+    await press(await screen.findByRole('button', { name: t.deleteMed('Metformin') }))
+
+    await waitFor(() => expect(location.pathname).toBe('/meds'))
+    expect(toast()).toHaveTextContent(t.deleted('Metformin'))
+    expect(await db.meds.get(metformin.id)).toBeUndefined()
+    expect(await db.doseLogs.count()).toBe(0)
+    await waitFor(() => expect(calls).toEqual(['cancel:snz', 'sync']))
+    // Persistent (R64): Undo is the only way back, so the toast has Close and no timer.
+    expect(button(copy.common.close)).toBeInTheDocument()
+    await waitFor(() => expect(namesIn(t.asNeeded)).toEqual(['Ibuprofen']))
+    expect(screen.queryByRole('heading', { name: t.active })).not.toBeInTheDocument()
+
+    await press(copy.common.undo)
+
+    await waitFor(() => expect(namesIn(t.active)).toEqual(['Metformin']))
+    expect(await db.meds.get(metformin.id)).toEqual(metformin)
+    expect(await db.doseLogs.where('medId').equals(metformin.id).sortBy('slotAt')).toEqual(
+      [...logs].sort((a, b) => a.slotAt - b.slotAt),
+    )
+    await waitFor(() => expect(calls).toEqual(['cancel:snz', 'sync', 'snooze:snz', 'sync']))
+  })
+
+  it('a double press on Delete deletes once', async () => {
+    const { deleteMed } = await import('../data/meds')
+    await renderAt(`/meds/${metformin.id}`, [metformin])
+    const del = await screen.findByRole('button', { name: t.deleteMed('Metformin') })
+
+    await act(async () => {
+      fireEvent.click(del)
+      fireEvent.click(del)
+    })
+
+    await waitFor(() => expect(location.pathname).toBe('/meds'))
+    expect(vi.mocked(deleteMed)).toHaveBeenCalledTimes(1)
+  })
+
+  it('never waits on the reminders: a sync that never ends still gives the toast and the list', async () => {
+    // A sync that doesn't end while the test runs. It ends after, so the next test's reminders aren't held up.
+    let end = () => {}
+    vi.mocked(inAppNotifier.syncSchedule).mockImplementation(() => new Promise<void>((resolve) => (end = resolve)))
+    onTestFinished(() => end())
+    await renderAt(`/meds/${metformin.id}`, [metformin])
+
+    await press(await screen.findByRole('button', { name: t.finish('Metformin') }))
+
+    await waitFor(() => expect(location.pathname).toBe('/meds'))
+    expect(toast()).toHaveTextContent(t.finishedToast('Metformin'))
+  })
+
+  it('a reminder failure is logged by its kind only, and the screen goes on', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.mocked(inAppNotifier.syncSchedule).mockRejectedValue(new TypeError('Metformin: network down'))
+    await renderAt(`/meds/${metformin.id}`, [metformin])
+
+    await press(await screen.findByRole('button', { name: t.finish('Metformin') }))
+
+    await waitFor(() => expect(warn).toHaveBeenCalledWith(expect.any(String), 'TypeError'))
+    expect(warn.mock.calls.flat().join(' ')).not.toContain('Metformin')
+    expect(location.pathname).toBe('/meds')
+  })
+
+  it('says so when Finish or Delete does not save, and stays on the page', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    write.fail = 'finishMed'
+    await renderAt(`/meds/${metformin.id}`, [metformin])
+    const finish = await screen.findByRole('button', { name: t.finish('Metformin') })
+
+    await press(finish)
+
+    await waitFor(() => expect(toast()).toHaveTextContent(t.didNotSave))
+    expect(location.pathname).toBe(`/meds/${metformin.id}`)
+    expect(finish).toBeEnabled()
+
+    write.fail = 'deleteMed'
+    await press(t.deleteMed('Metformin'))
+
+    await waitFor(() => expect(error).toHaveBeenCalledTimes(2))
+    expect(location.pathname).toBe(`/meds/${metformin.id}`)
+    expect(await db.meds.get(metformin.id)).toEqual(metformin)
+    expect(calls).toEqual([])
+  })
+})

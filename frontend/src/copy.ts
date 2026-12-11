@@ -231,6 +231,28 @@ export const copy = {
       year: 'Check the year.', // DRAFT: a date's year is before 2000 or more than 5 years ahead
       look: 'Pick the shape and the color again, or press Skip.', // DRAFT: a look the app does not know
     },
+    // The Meds list (Task D2): three sections, each shown only when it has a med.
+    addMed: 'Add a med',
+    active: 'Active',
+    asNeeded: 'As needed',
+    finished: 'Finished',
+    empty: 'No meds yet. Add your first one, it takes a minute.',
+    restart: 'Restart',
+    restartMed: (name: string) => `Restart ${name}`, // Restart's name for screen readers, beside each finished med
+    // Edit med (Task D2): the add flow's three questions on one page, then Save, Finish and Delete.
+    saved: 'Saved.',
+    newTimes: 'New times start now. Earlier doses stay as they were.', // DRAFT
+    finish: (name: string) => `Finish ${name}`,
+    finishHint: 'It leaves Today. Its history stays.', // DRAFT
+    finishedLine: 'Finished. Restart to take it again.', // DRAFT
+    finishedToast: (name: string) => `${name} is finished.`,
+    restarted: (name: string) => `${name} restarted.`,
+    deleteMed: (name: string) => `Delete ${name}`,
+    deleted: (name: string) => `${name} deleted, with its history.`,
+    notFound: 'This med no longer exists.',
+    goToMeds: 'Go to your meds',
+    didNotSave: "That didn't save. Please try again.", // DRAFT
+    noLookEdit: 'No look yet. Pick a shape or a color.', // DRAFT: the edit page's preview, which has no Skip
   },
 
   // owner: Track F2

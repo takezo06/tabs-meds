@@ -1,15 +1,26 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type JSX } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type JSX, type ReactNode, type Ref } from 'react'
 import { deviceTimeZone, useNow } from '../clock'
 import { copy } from '../copy'
-import { addMed } from '../data/meds'
-import { todayDate } from '../domain/doses'
-import { draftToInput, newDraft, STEP_FIELDS, tidyTimes, type MedDraft } from '../features/medform/draft'
+import { addMed, deleteMed, finishMed, restartMed, updateMed, useMeds, type MedInput } from '../data/meds'
+import { deleteSnooze, snoozesForMed, type Undo } from '../data/snoozes'
+import { sameSchedule, todayDate } from '../domain/doses'
+import type { Med, Snooze } from '../domain/types'
+import { afterWrite, logWriteFailure, undoWith, useActionNow } from '../features/medform/actions'
+import {
+  draftToInput,
+  medDraft,
+  newDraft,
+  scheduleDraft,
+  STEP_FIELDS,
+  tidyTimes,
+  type MedDraft,
+} from '../features/medform/draft'
 import { LookStep } from '../features/medform/LookStep'
 import { NameStep } from '../features/medform/NameStep'
 import { ScheduleStep } from '../features/medform/ScheduleStep'
 import { validateMedInput, type MedErrors } from '../features/medform/validate'
 import { useNotifier } from '../notify/notifier'
-import { navigate } from '../router'
+import { Link, navigate } from '../router'
 import { Button } from '../ui/Button'
 import { Page } from '../ui/Page'
 import { useToast } from '../ui/Toast'
@@ -19,8 +30,7 @@ import '../features/medform/medform.css'
 // navigation, so screen readers announce the screen.
 /** Adds a med when `id` is undefined, else edits that med. */
 export function MedFormScreen({ id }: { id?: string }) {
-  // Editing is Task D2's.
-  if (id !== undefined) return <h1 tabIndex={-1}>{copy.meds.editTitle}</h1>
+  if (id !== undefined) return <EditMedScreen id={id} />
   return <AddMed />
 }
 
@@ -186,4 +196,256 @@ function allErrors(draft: MedDraft, thisYear: number): MedErrors {
 /** Logs that the reminders could not be updated, by the kind of error only (R81). */
 function logReminderFailure(error: unknown): void {
   console.warn('Reminders could not be updated:', error instanceof Error ? error.name : typeof error)
+}
+
+/**
+ * Edit med (/meds/:id): the med's name as the title, "Edit med" above it, and a way
+ * back to Meds. The same Page shows while the meds load and when the med is gone, so
+ * the heading App focused on arrival stays the focused one.
+ */
+function EditMedScreen({ id }: { id: string }): JSX.Element {
+  const meds = useMeds()
+  const med = meds?.find((m) => m.id === id)
+  return (
+    <Page title={med?.name ?? copy.meds.editTitle} eyebrow={med ? copy.meds.editTitle : undefined} back={{ name: 'meds' }}>
+      {med ? <EditMed med={med} /> : null}
+      {meds !== undefined && med === undefined ? (
+        <p className="medform-missing">
+          {copy.meds.notFound} <Link to={{ name: 'meds' }}>{copy.meds.goToMeds}</Link>
+        </p>
+      ) : null}
+    </Page>
+  )
+}
+
+/** A section of the edit page: the add flow's question for that step as its heading. */
+function EditSection({
+  heading,
+  headingRef,
+  children,
+}: {
+  heading: string
+  headingRef?: Ref<HTMLHeadingElement>
+  children: ReactNode
+}): JSX.Element {
+  const id = useId()
+  return (
+    <section className="medform-section" aria-labelledby={id}>
+      <h2 id={id} ref={headingRef} tabIndex={headingRef ? -1 : undefined}>
+        {heading}
+      </h2>
+      {children}
+    </section>
+  )
+}
+
+/**
+ * The add flow's three sections on one page, filled from the med, then Save; then
+ * Finish (an active med) and, at the very bottom, Delete. A finished med's schedule
+ * can't change (R32): its section holds one line and Restart instead.
+ *
+ * Save checks every field at once: errors show next to their fields in words, the
+ * first takes focus, and from then on they follow the fields. Each action turns the
+ * buttons off while it runs, says so if its write fails (R85), and shows its toast
+ * (with Undo for Finish, Restart and Delete) before the reminders hear of it (R81).
+ */
+function EditMed({ med }: { med: Med }): JSX.Element {
+  const t = copy.meds
+  const now = useActionNow()
+  const notifier = useNotifier()
+  const toast = useToast()
+  const tz = deviceTimeZone()
+  const current = med.periods[med.periods.length - 1]
+  const finished = med.status === 'finished'
+  const thisYear = Number(todayDate(now, tz).slice(0, 4))
+
+  const [draft, setDraft] = useState<MedDraft>(() => medDraft(med, now, tz))
+  const [checked, setChecked] = useState(false)
+  const [pending, setPending] = useState(false)
+  const pendingRef = useRef(false)
+  const form = useRef<HTMLFormElement>(null)
+  // Bumped when Save finds errors: focus then moves to the first of them.
+  const [errorPress, setErrorPress] = useState(0)
+  // Restart goes with the line it sits on: focus moves to the schedule's heading instead.
+  const whenHeading = useRef<HTMLHeadingElement>(null)
+  const restartedHere = useRef(false)
+
+  // A Restart, here or by its Undo, gives the med another current period: the schedule
+  // fields follow it, so a Save keeps the restarted schedule and its start today.
+  const periodKey = `${med.status}:${med.periods.length}`
+  const [shownPeriod, setShownPeriod] = useState(periodKey)
+  if (shownPeriod !== periodKey) {
+    setShownPeriod(periodKey)
+    setDraft((d) => ({ ...d, ...scheduleDraft(current, now, tz) }))
+  }
+
+  /**
+   * The draft as the med to save. A finished med keeps its schedule and dates as
+   * stored, unchecked: only its other fields are on the page.
+   */
+  function check(d: MedDraft): ReturnType<typeof validateMedInput> {
+    if (!finished) return validateMedInput(draftToInput(d), thisYear)
+    const { endDate: _end, ...own } = draftToInput(d)
+    const result = validateMedInput({ ...own, schedule: { kind: 'asNeeded' }, startDate: todayDate(now, tz) }, thisYear)
+    if (!result.ok) return result
+    const { schedule, startDate, endDate } = current
+    const input: MedInput = { ...result.input, schedule, startDate, ...(endDate === undefined ? {} : { endDate }) }
+    return { ok: true, input }
+  }
+
+  const checkedResult = checked ? check(draft) : null
+  const errors: MedErrors = checkedResult !== null && !checkedResult.ok ? checkedResult.errors : {}
+  const change = (update: Partial<MedDraft>) => setDraft((d) => ({ ...d, ...update }))
+
+  useEffect(() => {
+    if (finished || !restartedHere.current) return
+    restartedHere.current = false
+    whenHeading.current?.focus()
+  }, [finished])
+
+  // After a Save that found errors: focus the first field with one, in screen order.
+  useEffect(() => {
+    if (errorPress === 0) return
+    const field = form.current?.querySelector('[data-invalid]')
+    const target = field?.querySelector<HTMLElement>(
+      'input:not([type="hidden"]), [role="spinbutton"], button:not([disabled])',
+    )
+    target?.focus()
+  }, [errorPress])
+
+  /** Turns the buttons off for an action; false if one is running already. */
+  function begin(): boolean {
+    if (pendingRef.current) return false
+    pendingRef.current = true
+    setPending(true)
+    return true
+  }
+
+  function end() {
+    pendingRef.current = false
+    setPending(false)
+  }
+
+  /** A write that failed: logged by its kind, the buttons back, and a toast that says so. */
+  function failed(error: unknown) {
+    logWriteFailure(error)
+    end()
+    toast({ message: t.didNotSave })
+  }
+
+  async function save() {
+    if (pendingRef.current) return
+    const result = check(draft)
+    if (!result.ok) {
+      setChecked(true)
+      setErrorPress((n) => n + 1)
+      return
+    }
+    begin()
+    // R56/R58: only a new schedule itself (not new dates, not the same times in
+    // another order) starts new times; then today's snoozes belong to slots that
+    // drop out today (R53) and go with them.
+    const changed = !finished && !sameSchedule(current.schedule, result.input.schedule)
+    let dropped: Snooze[] = []
+    try {
+      const today = todayDate(now, tz)
+      const stale = changed ? (await snoozesForMed(med.id)).filter((s) => todayDate(s.slotAt, tz) === today) : []
+      await updateMed(med.id, result.input, now)
+      for (const snooze of stale) await deleteSnooze(snooze.id)
+      dropped = stale
+    } catch (error) {
+      failed(error)
+      return
+    }
+    toast({ message: changed ? t.newTimes : t.saved })
+    navigate({ name: 'meds' })
+    afterWrite(notifier, dropped)
+  }
+
+  async function finish() {
+    if (!begin()) return
+    let result: { undo: Undo; cancelled: Snooze[] }
+    try {
+      result = await finishMed(med.id, now)
+    } catch (error) {
+      failed(error)
+      return
+    }
+    toast({ message: t.finishedToast(med.name), undo: undoWith(notifier, result.undo) })
+    navigate({ name: 'meds' })
+    afterWrite(notifier, result.cancelled)
+  }
+
+  async function restart() {
+    if (!begin()) return
+    let undo: Undo
+    try {
+      undo = await restartMed(med.id, now, tz)
+    } catch (error) {
+      failed(error)
+      return
+    }
+    end()
+    restartedHere.current = true
+    toast({ message: t.restarted(med.name), undo: undoWith(notifier, undo) })
+    afterWrite(notifier)
+  }
+
+  async function remove() {
+    if (!begin()) return
+    let result: { undo: Undo; cancelled: Snooze[] }
+    try {
+      result = await deleteMed(med.id)
+    } catch (error) {
+      failed(error)
+      return
+    }
+    navigate({ name: 'meds' })
+    // R64: Undo is the only way back, so the toast stays until Undo, Close or a newer one.
+    toast({ message: t.deleted(med.name), undo: undoWith(notifier, result.undo), persistent: true })
+    afterWrite(notifier, result.cancelled)
+  }
+
+  return (
+    <>
+      <form ref={form} className="medform" noValidate onSubmit={(event) => event.preventDefault()}>
+        <EditSection heading={t.whatTitle}>
+          <NameStep draft={draft} onChange={change} errors={errors} />
+        </EditSection>
+        <EditSection heading={t.whenTitle} headingRef={whenHeading}>
+          {finished ? (
+            <div className="medform-finished">
+              <p>{t.finishedLine}</p>
+              <Button variant="secondary" onPress={() => void restart()} isDisabled={pending}>
+                {t.restart}
+              </Button>
+            </div>
+          ) : (
+            <ScheduleStep draft={draft} onChange={change} errors={errors} />
+          )}
+        </EditSection>
+        <EditSection heading={t.lookTitle}>
+          <LookStep draft={draft} onChange={change} errorMessage={errors.look} noLook={t.noLookEdit} />
+        </EditSection>
+        <div className="medform-actions">
+          <Button variant="primary" onPress={() => void save()} isDisabled={pending}>
+            {t.save}
+          </Button>
+        </div>
+      </form>
+      <div className="medform-manage">
+        {finished ? null : (
+          <div className="medform-finish">
+            <p className="medform-hint">{t.finishHint}</p>
+            <Button variant="secondary" onPress={() => void finish()} isDisabled={pending}>
+              {t.finish(med.name)}
+            </Button>
+          </div>
+        )}
+        <Button variant="danger" onPress={() => void remove()} isDisabled={pending}>
+          {t.deleteMed(med.name)}
+        </Button>
+      </div>
+    </>
+  )
 }

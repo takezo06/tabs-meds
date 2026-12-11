@@ -1,0 +1,102 @@
+/* The Meds list (Task D2): Add a med, then a section per kind of med, each a list of
+   cards like Today's "All doses today". Tokens only, rem only. */
+
+.meds-add {
+  display: flex;
+  margin-top: var(--space-4);
+}
+.meds-add .button {
+  flex: 1 1 auto;
+  min-height: var(--target-large);
+}
+
+.meds-section {
+  margin-top: var(--space-6);
+}
+.meds-section h2 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-heading);
+  font-weight: 700;
+  line-height: 1.3;
+  text-wrap: pretty;
+}
+
+.meds-list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A card: the link to the med fills it; a finished med's Restart sits beside the
+   link, and under it once the text is too large for both on one line. */
+.meds-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+.meds-item > .button {
+  flex: 1 0 auto;
+  max-width: 100%;
+}
+
+.meds-row {
+  display: flex;
+  flex: 1 1 14rem;
+  flex-wrap: wrap; /* at large text the picture goes above the words, which keep the width */
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: var(--target-min);
+  padding: var(--space-2);
+  border-radius: calc(var(--radius-card) - var(--space-2));
+  color: var(--color-text);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) {
+  .meds-row:hover .meds-row-name {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+}
+.meds-row:active {
+  background: var(--color-primary-soft);
+}
+
+.meds-row-text {
+  display: grid;
+  flex: 1 1 10rem;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.meds-row-name {
+  font-size: var(--text-heading);
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: break-word; /* a long word breaks only when it can't fit a line of its own */
+}
+.meds-row-detail {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  overflow-wrap: break-word;
+}
+
+/* No meds yet: the line, then Add a med. */
+.meds-empty {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+.meds-empty p {
+  margin: 0;
+}
+.meds-empty .button {
+  min-height: var(--target-large);
+}

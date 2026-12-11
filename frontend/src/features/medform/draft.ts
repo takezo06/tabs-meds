@@ -1,7 +1,19 @@
 import { zonedParts } from '@tabs-meds/shared'
 import type { MedInput } from '../../data/meds'
 import { todayDate } from '../../domain/doses'
-import { COLORS, SHAPES, type LocalDate, type LocalTime, type MedColor, type Schedule, type Settings, type Shape, type Unit } from '../../domain/types'
+import {
+  COLORS,
+  SHAPES,
+  type LocalDate,
+  type LocalTime,
+  type Med,
+  type MedColor,
+  type MedSchedule,
+  type Schedule,
+  type Settings,
+  type Shape,
+  type Unit,
+} from '../../domain/types'
 import type { MedErrors } from './validate'
 
 /** One time in the times list. The id keeps its field in place while the list changes. */
@@ -63,6 +75,45 @@ export function newDraft(now: number, tz: string): MedDraft {
     endDate: null,
     shape: null,
     color: null,
+  }
+}
+
+/**
+ * A med as the edit page's draft: its own fields, and its current period's schedule
+ * and dates. Fields its schedule kind doesn't use keep the new-med defaults, so
+ * switching "How often?" on the edit page starts from them. A start date other than
+ * today shows as a date field; today's stays behind "Starts today · Change".
+ */
+export function medDraft(med: Med, now: number, tz: string): MedDraft {
+  return {
+    ...newDraft(now, tz),
+    name: med.name,
+    amount: med.amount,
+    unit: med.unit,
+    note: med.note ?? '',
+    ...scheduleDraft(med.periods[med.periods.length - 1], now, tz),
+    shape: med.look?.shape ?? null,
+    color: med.look?.color ?? null,
+  }
+}
+
+/** The draft's schedule fields for a stored schedule and its dates (see medDraft). */
+export function scheduleDraft(
+  { schedule, startDate, endDate }: MedSchedule,
+  now: number,
+  tz: string,
+): Pick<MedDraft, 'kind' | 'times' | 'days' | 'everyHours' | 'startTime' | 'startDate' | 'startShown' | 'stopOnDate' | 'endDate'> {
+  const fresh = newDraft(now, tz)
+  return {
+    kind: schedule.kind,
+    times: schedule.kind === 'daily' || schedule.kind === 'weekdays' ? schedule.times.map(newTimeEntry) : fresh.times,
+    days: schedule.kind === 'weekdays' ? [...schedule.days] : fresh.days,
+    everyHours: schedule.kind === 'interval' ? schedule.everyHours : fresh.everyHours,
+    startTime: schedule.kind === 'interval' ? schedule.startTime : fresh.startTime,
+    startDate,
+    startShown: startDate !== todayDate(now, tz),
+    stopOnDate: endDate !== undefined,
+    endDate: endDate ?? null,
   }
 }
 

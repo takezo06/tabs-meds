@@ -17,11 +17,14 @@ export function LookStep({
   draft,
   onChange,
   errorMessage,
+  noLook = copy.meds.noLook,
 }: {
   draft: MedDraft
   onChange: (change: Partial<MedDraft>) => void
   /** A look the app doesn't know (bad stored data), shown next to the shapes. */
   errorMessage?: string
+  /** The preview's line before a shape or color is picked. The edit page has no Skip. */
+  noLook?: string
 }): JSX.Element {
   // The preview draws only a look the app knows.
   const look = known(lookOf(draft))
@@ -32,7 +35,7 @@ export function LookStep({
         {/* The picture carries the words for screen readers; the line under it is for the eye. */}
         <MedIcon look={look} label={label} size={64} />
         <p className="medform-preview-text" aria-hidden={label !== null}>
-          {label ?? copy.meds.noLook}
+          {label ?? noLook}
         </p>
       </div>
       <ChoiceGroup<Shape>
