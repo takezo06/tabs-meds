@@ -241,6 +241,13 @@ describe('formatTime', () => {
     expect(formatTime(NINE_PM_IN_MANILA, 'America/New_York', '12h')).toBe(`8:00${NBSP}AM`)
     expect(formatTime(NINE_PM_IN_MANILA, 'Asia/Manila', '12h')).toBe(`9:00${NBSP}PM`)
   })
+
+  it('reads a time format it does not know (a damaged setting) as the device style, never throwing', () => {
+    for (const pref of ['13h', '', undefined, null, 12] as unknown as TimeFormat[]) {
+      expect(formatTime(NINE_PM_IN_MANILA, 'Asia/Manila', pref), String(pref)).toBe(deviceTime(NINE_PM_IN_MANILA, 'Asia/Manila'))
+      expect(formatLocalTime('21:00', pref), String(pref)).toBe(formatLocalTime('21:00', 'device'))
+    }
+  })
 })
 
 describe('formatLocalTime', () => {

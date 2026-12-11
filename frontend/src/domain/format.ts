@@ -58,10 +58,13 @@ const TIME_SPACES = new RegExp(`[ ${String.fromCharCode(0x202f)}${NBSP}]`, 'g')
 const formatters = new Map<string, Intl.DateTimeFormat>()
 
 function timeFormatter(tz: string, pref: TimeFormat): Intl.DateTimeFormat {
-  const key = `${pref}|${tz}`
+  // A stored setting can be damaged (an old or hand-edited backup): anything but the two
+  // fixed styles reads as the device style, so no time display ever throws.
+  const style: TimeFormat = pref === '12h' || pref === '24h' ? pref : 'device'
+  const key = `${style}|${tz}`
   let formatter = formatters.get(key)
   if (formatter === undefined) {
-    formatter = createTimeFormatter(tz, pref)
+    formatter = createTimeFormatter(tz, style)
     formatters.set(key, formatter)
   }
   return formatter
