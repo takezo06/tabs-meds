@@ -3,12 +3,14 @@ import { copy } from '../src/copy'
 import { expectA11yBothThemes, expectNoOverflowAt200, expectScreenDoD, expectTargets48 } from './helpers'
 
 // The UI kit page (/__kit, development and e2e builds only): every shared component in
-// a light panel and a dark panel, and a sample sheet. UI Definition of Done, step 3,
-// plus the theme rules the components rely on.
+// a light panel and a dark panel, a sample sheet and sample toasts. UI Definition of
+// Done, step 3, plus the theme rules the components rely on.
 
 const LIGHT_BG = 'rgb(250, 250, 247)' // --color-bg, light
 const DARK_BG = 'rgb(11, 22, 32)' // --color-bg, dark
 const SHEET_TITLE = 'Metformin, 8:00 AM'
+const BANNER_TITLE = 'Time for Metformin, 1 tablet.'
+const TOAST = 'Got it. Logged at 9:01\u00a0PM.'
 
 /** WCAG contrast ratio of two computed colors such as 'rgb(14, 110, 140)'. */
 function contrast(a: string, b: string): number {
@@ -52,19 +54,199 @@ function panels(page: Page) {
   }
 }
 
+/** The toast's own Undo (the panels show a quiet Undo button too). */
+function toastUndo(page: Page): Locator {
+  return page.locator('.toast').getByRole('button', { name: copy.common.undo })
+}
+
 test('the kit shows every component in a light and a dark panel, and meets the UI DoD', async ({ page }) => {
   await page.goto('/__kit')
 
   await expect(page.getByRole('heading', { level: 1, name: 'UI kit' })).toBeVisible()
   await expect(page.getByRole('link', { name: copy.nav.today })).toHaveAttribute('href', '/today')
   for (const panel of Object.values(panels(page))) {
-    await expect(panel.getByRole('button', { name: 'Take', exact: true })).toBeVisible()
-    await expect(panel.getByRole('button', { name: 'Snooze 10\u00a0min' })).toBeVisible()
+    // Take and Snooze: on their own, and again in the reminder banner.
+    await expect(panel.getByRole('button', { name: 'Take', exact: true })).toHaveCount(2)
+    await expect(panel.getByRole('button', { name: 'Snooze 10\u00a0min' })).toHaveCount(2)
+    await expect(panel.getByRole('button', { name: 'Delete' })).toBeVisible()
     for (const word of Object.values(copy.status)) await expect(panel.getByText(word, { exact: true }).first()).toBeVisible()
     await expect(panel.getByText(`${copy.status.taken} 8:02 AM`).first()).toBeVisible()
     await expect(panel.getByRole('img', { name: 'White oval tablet' }).first()).toBeVisible()
+
+    const banner = panel.getByRole('region', { name: BANNER_TITLE })
+    await expect(banner.getByText('After breakfast · 8:00\u00a0AM')).toBeVisible()
+    await expect(banner.getByRole('button', { name: copy.common.close })).toBeVisible()
+
+    await expect(panel.getByRole('radiogroup', { name: 'Theme' }).getByRole('radio', { name: 'Same as phone' })).toBeChecked()
+    await expect(panel.getByRole('radiogroup', { name: 'Shape' }).getByRole('radio')).toHaveCount(7)
+    await expect(panel.getByText('Pick how often you take it.')).toBeVisible()
+    await expect(panel.getByRole('group', { name: 'Dose time', exact: true }).getByRole('spinbutton')).toHaveText(['8', '00', 'AM'])
+    await expect(panel.getByRole('group', { name: 'Dose time, 24-hour clock' }).getByRole('spinbutton')).toHaveText(['21', '00'])
   }
   await expectScreenDoD(page)
+})
+
+test('the danger button (Delete) reads in red at 4.5:1 or more, in both panels', async ({ page }) => {
+  await page.goto('/__kit')
+
+  for (const panel of Object.values(panels(page))) {
+    const { text, background } = await panel.getByRole('button', { name: 'Delete' }).evaluate((button) => ({
+      text: getComputedStyle(button).color,
+      background: getComputedStyle(button.closest('.kit-panel')!).backgroundColor,
+    }))
+    expect(contrast(text, background)).toBeGreaterThanOrEqual(4.5)
+  }
+})
+
+test('a reminder banner is a named region, said politely when it appears, never an alert', async ({ page }) => {
+  await page.goto('/__kit')
+
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  // The announcer was on the page before the banners came: their words are said once, politely.
+  await expect(page.locator('[aria-live="polite"]').filter({ hasText: BANNER_TITLE })).toHaveText(
+    `${BANNER_TITLE} After breakfast · 8:00\u00a0AM`,
+  )
+  await expect(page.locator('[aria-live="assertive"]').filter({ hasText: BANNER_TITLE })).toHaveCount(0)
+})
+
+test('a toast rises at the bottom with its Undo, and the screen meets the UI DoD while it shows', async ({ page }) => {
+  await page.goto('/__kit')
+  const status = page.getByRole('status')
+  await expect(status).toHaveText('') // on the page, empty, before any toast
+
+  await page.getByRole('button', { name: 'Show a toast' }).click()
+  await expect(status).toHaveText(TOAST)
+  await toastUndo(page).focus() // it waits while focus is on it, however long the checks take
+  await expectScreenDoD(page)
+
+  await expect(status).toHaveText(TOAST)
+  await expect(toastUndo(page)).toBeFocused()
+})
+
+test('a toast keeps above the tab bar, as wide as main at most, and out of the top half of the screen', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' }) // measured where it rests, not as it rises
+  await page.goto('/__kit')
+  const toast = page.locator('.toast')
+  const viewport = page.viewportSize()!
+  // The kit has no tab bar: stand one in, as TabBar publishes its height.
+  await page.evaluate(() => document.documentElement.style.setProperty('--tabbar-height', '80px'))
+
+  await page.getByRole('button', { name: 'Show a toast' }).click()
+  const box = (await toast.boundingBox())!
+  expect(box.y + box.height).toBeCloseTo(viewport.height - 80 - 12, 0)
+  expect(box.x).toBeCloseTo(16, 0)
+  expect(box.width).toBeCloseTo(viewport.width - 32, 0)
+
+  // Long words in large text: the toast grows up to the middle of the screen, no further, and Undo stays in view.
+  await page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+  await page.getByRole('button', { name: 'Show a long toast' }).click()
+  const tall = (await toast.boundingBox())!
+  expect(tall.y).toBeGreaterThanOrEqual(viewport.height / 2 - 1)
+  await expect(toastUndo(page)).toBeInViewport({ ratio: 1 })
+
+  // On a wide screen, it keeps main's width (34rem) and its middle.
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const wide = (await toast.boundingBox())!
+  const rem = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize))
+  expect(wide.width).toBeLessThanOrEqual(34 * rem)
+  expect(wide.x + wide.width / 2).toBeCloseTo(640, 0)
+})
+
+test('a toast leaves after 6 s, but waits while the pointer or the focus is on it', async ({ page }) => {
+  await page.clock.install()
+  await page.goto('/__kit')
+  const status = page.getByRole('status')
+  const opener = page.getByRole('button', { name: 'Show a toast' })
+
+  await opener.click()
+  await page.clock.runFor(4_000)
+  await expect(status).toHaveText(TOAST)
+  await page.clock.runFor(3_000)
+  await expect(status).toHaveText('')
+
+  await opener.click()
+  await page.locator('.toast').hover()
+  await page.clock.runFor(10_000)
+  await expect(status).toHaveText(TOAST)
+  await page.mouse.move(1, 1)
+  await page.clock.runFor(7_000)
+  await expect(status).toHaveText('')
+
+  await opener.click()
+  await toastUndo(page).focus()
+  await page.clock.runFor(10_000)
+  await expect(status).toHaveText(TOAST)
+  await opener.focus()
+  await page.clock.runFor(7_000)
+  await expect(status).toHaveText('')
+})
+
+test('Undo runs once, the toast closes and focus goes back where it was', async ({ page }) => {
+  await page.goto('/__kit')
+  const opener = page.getByRole('button', { name: 'Show a toast' })
+  await opener.focus()
+  await page.keyboard.press('Enter')
+
+  await toastUndo(page).focus()
+  await page.keyboard.press('Enter')
+
+  await expect(page.getByRole('status')).toHaveText('')
+  await expect(toastUndo(page)).toHaveCount(0)
+  await expect(opener).toBeFocused()
+})
+
+test('an open sheet hides the page from screen readers, but not the toast, so a toast shown as it closes is heard', async ({ page }) => {
+  await page.goto('/__kit')
+  await page.getByRole('button', { name: 'Show a long toast' }).click() // 10 s: time enough to open the sheet
+  await page.getByRole('button', { name: 'Open a sample sheet' }).click()
+  const sheet = page.getByRole('dialog', { name: SHEET_TITLE })
+  await expect(sheet).toBeVisible()
+
+  // React Aria takes the page behind the sheet away from screen readers (inert), all but the toast.
+  const outOfReach = (selector: string) =>
+    page.locator(selector).evaluate((element) => element.closest('[inert], [aria-hidden="true"]') !== null)
+  expect(await outOfReach('h1')).toBe(true)
+  expect(await outOfReach('.toast')).toBe(false)
+  await expect(page.getByRole('status')).toHaveText(/^Deleted Metformin/)
+
+  await sheet.getByRole('button', { name: 'Taken' }).click()
+  await expect(page.getByRole('status')).toHaveText('Got it. Logged at 8:02\u00a0AM.')
+  await expect(sheet).toHaveCount(0)
+})
+
+test('a choice group is one tab stop, chosen or not, and the arrow keys move the choice', async ({ page }) => {
+  await page.goto('/__kit')
+  const { light } = panels(page)
+  const theme = light.getByRole('radiogroup', { name: 'Theme' })
+  const often = light.getByRole('radiogroup', { name: 'How often?' })
+
+  await theme.getByRole('radio', { name: 'Same as phone' }).focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(theme.getByRole('radio', { name: 'Light' })).toBeChecked()
+  await expect(theme.getByRole('radio', { name: 'Light' })).toBeFocused()
+
+  await page.keyboard.press('Tab') // to the next group, on its chosen option
+  await expect(light.getByRole('radiogroup', { name: 'Shape' }).getByRole('radio', { name: 'Oval' })).toBeFocused()
+  await page.keyboard.press('Tab') // nothing chosen here yet: its first option
+  await expect(often.getByRole('radio', { name: 'Every day' })).toBeFocused()
+  await page.keyboard.press('Tab') // and on, out of the group
+  expect(await often.evaluate((group) => group.contains(document.activeElement))).toBe(false)
+
+  await light.getByText('On some days').click() // a tap on the card
+  await expect(often.getByRole('radio', { name: 'On some days' })).toBeChecked()
+  await expect(light.getByText('Pick how often you take it.')).toHaveCount(0)
+})
+
+test('a time input takes a time typed on the number keyboard, and gives back "HH:MM"', async ({ page }) => {
+  await page.goto('/__kit')
+  const { light } = panels(page)
+  const field = light.getByRole('group', { name: 'Dose time', exact: true })
+
+  await field.getByRole('spinbutton').first().click()
+  await page.keyboard.type('915p')
+
+  await expect(field.getByRole('spinbutton')).toHaveText(['9', '15', 'PM'])
+  await expect(light.getByText('Value: 21:15')).toBeVisible()
 })
 
 test('each panel keeps its own theme, whatever the system theme', async ({ page }) => {

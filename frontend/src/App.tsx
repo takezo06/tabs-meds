@@ -9,6 +9,7 @@ import { ReportScreen } from './screens/Report'
 import { SettingsScreen } from './screens/Settings'
 import { TodayScreen } from './screens/Today'
 import { TabBar } from './TabBar'
+import { ToastProvider } from './ui/Toast'
 
 // The UI kit page exists in development and e2e builds only, under the same check as
 // its route (router.tsx). Loaded lazily inside that check, it is left out of
@@ -77,12 +78,15 @@ export default function App() {
   }, [path])
 
   return (
-    <div className="app">
-      <main ref={main}>
-        {/* Keyed by path, so a screen starts fresh for each route (e.g. editing another med). */}
-        <Screen key={path} route={route} />
-      </main>
-      <TabBar />
-    </div>
+    // One toast for the whole app: a toast and its Undo outlive the screen that showed them.
+    <ToastProvider>
+      <div className="app">
+        <main ref={main}>
+          {/* Keyed by path, so a screen starts fresh for each route (e.g. editing another med). */}
+          <Screen key={path} route={route} />
+        </main>
+        <TabBar />
+      </div>
+    </ToastProvider>
   )
 }

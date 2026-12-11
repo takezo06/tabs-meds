@@ -1,17 +1,21 @@
 import { useId, useState, type JSX } from 'react'
-import { COLORS, type DoseStatus, type Med } from '../domain/types'
+import { COLORS, SHAPES as SHAPE_KINDS, type DoseStatus, type LocalTime, type Med, type Shape } from '../domain/types'
+import { Banner } from '../ui/Banner'
 import { Button } from '../ui/Button'
+import { ChoiceGroup } from '../ui/ChoiceGroup'
 import { IconCheck, IconDash, IconSkip } from '../ui/icons'
 import { MedIcon } from '../ui/MedIcon'
 import { Page } from '../ui/Page'
 import { Sheet } from '../ui/Sheet'
 import { StatusChip } from '../ui/StatusChip'
+import { TimeInput } from '../ui/TimeInput'
+import { useToast } from '../ui/Toast'
 import './kit.css'
 
 // The UI kit page, /__kit: every shared component in a light panel and a dark panel,
-// with sample content, and a sample sheet. It exists in development and e2e builds
-// only and App loads it lazily, so production builds carry none of it; its words live
-// here rather than in copy.ts for the same reason.
+// with sample content, then a sample sheet and sample toasts. It exists in development
+// and e2e builds only and App loads it lazily, so production builds carry none of it;
+// its words live here rather than in copy.ts for the same reason.
 
 type Look = NonNullable<Med['look']>
 
@@ -40,6 +44,87 @@ const NBSP = String.fromCharCode(0x00a0)
 
 const nothing = () => {}
 
+const SHAPE_NAMES: Record<Shape, string> = {
+  round: 'Round',
+  oval: 'Oval',
+  capsule: 'Capsule',
+  liquid: 'Liquid',
+  injection: 'Injection',
+  inhaler: 'Inhaler',
+  other: 'Other',
+}
+
+const THEMES = [
+  { value: 'system', label: 'Same as phone', description: 'Light or dark, as your phone is set' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+] as const
+
+type Often = 'daily' | 'someDays' | 'asNeeded'
+
+const OFTEN: readonly { value: Often; label: string }[] = [
+  { value: 'daily', label: 'Every day' },
+  { value: 'someDays', label: 'On some days' },
+  { value: 'asNeeded', label: 'Only when needed' },
+]
+
+/** Choice groups as Settings and the med form use them: a list, a grid of pictures, and one still to answer. */
+function ChoiceSamples(): JSX.Element {
+  const [theme, setTheme] = useState<(typeof THEMES)[number]['value'] | null>('system')
+  const [shape, setShape] = useState<Shape | null>('oval')
+  const [often, setOften] = useState<Often | null>(null)
+  return (
+    <div className="kit-stack kit-fields">
+      <ChoiceGroup label="Theme" value={theme} onChange={setTheme} options={THEMES} />
+      <ChoiceGroup
+        label="Shape"
+        layout="grid"
+        value={shape}
+        onChange={setShape}
+        options={SHAPE_KINDS.map((value) => ({
+          value,
+          label: (
+            <>
+              <MedIcon look={{ shape: value, color: 'white' }} label={null} size={32} />
+              {SHAPE_NAMES[value]}
+            </>
+          ),
+        }))}
+      />
+      <ChoiceGroup
+        label="How often?"
+        value={often}
+        onChange={setOften}
+        options={OFTEN}
+        errorMessage={often === null ? 'Pick how often you take it.' : undefined}
+      />
+    </div>
+  )
+}
+
+/** Time inputs on the phone's own clock and on a 24-hour one, and one with a description and an error. */
+function TimeSamples(): JSX.Element {
+  const [dose, setDose] = useState<LocalTime | null>('08:00')
+  const [evening, setEvening] = useState<LocalTime | null>('21:00')
+  const [taken, setTaken] = useState<LocalTime | null>('21:30')
+  return (
+    <div className="kit-stack kit-fields">
+      <div className="kit-stack">
+        <TimeInput label="Dose time" value={dose} onChange={setDose} />
+        <p className="kit-value">Value: {dose ?? 'none'}</p>
+      </div>
+      <TimeInput label="Dose time, 24-hour clock" value={evening} onChange={setEvening} hourCycle={24} />
+      <TimeInput
+        label="Taken at"
+        value={taken}
+        onChange={setTaken}
+        description="When you took it."
+        errorMessage="Pick a time that has passed."
+      />
+    </div>
+  )
+}
+
 /** The same samples in each panel: only the theme differs. */
 function Samples(): JSX.Element {
   return (
@@ -62,10 +147,30 @@ function Samples(): JSX.Element {
         <Button variant="quiet" onPress={nothing}>
           Undo
         </Button>
+        <Button variant="danger" onPress={nothing}>
+          Delete
+        </Button>
         <Button variant="primary" onPress={nothing} isDisabled>
           Save
         </Button>
       </div>
+
+      <h3>Reminder banner</h3>
+      <Banner
+        title="Time for Metformin, 1 tablet."
+        body={`After breakfast · 8:00${NBSP}AM`}
+        actions={[
+          { label: 'Take', onPress: nothing, variant: 'primary' },
+          { label: `Snooze 10${NBSP}min`, onPress: nothing },
+        ]}
+        onDismiss={nothing}
+      />
+
+      <h3>Choices</h3>
+      <ChoiceSamples />
+
+      <h3>Time</h3>
+      <TimeSamples />
 
       <h3>Status chips</h3>
       <div className="kit-row">
@@ -129,6 +234,13 @@ export function KitScreen(): JSX.Element {
   const [sheetOpen, setSheetOpen] = useState(false)
   const close = () => setSheetOpen(false)
   const sheetTitleId = useId()
+  const toastTitleId = useId()
+  const toast = useToast()
+  // As the log sheet will: the sheet closes, and the toast says what was logged.
+  const taken = () => {
+    close()
+    toast({ message: `Got it. Logged at 8:02${NBSP}AM.`, undo: nothing })
+  }
 
   return (
     <Page title="UI kit" eyebrow="Development only" back={{ name: 'today' }}>
@@ -138,7 +250,7 @@ export function KitScreen(): JSX.Element {
         <ThemePanel theme="dark" title="Dark theme" />
       </div>
 
-      <section className="kit-sheet" aria-labelledby={sheetTitleId}>
+      <section className="kit-section" aria-labelledby={sheetTitleId}>
         <h2 id={sheetTitleId}>Sheet</h2>
         <p>Slides up over the screen for one short question. It follows the phone&rsquo;s theme.</p>
         <Button variant="secondary" onPress={() => setSheetOpen(true)}>
@@ -146,11 +258,45 @@ export function KitScreen(): JSX.Element {
         </Button>
       </section>
 
+      <section className="kit-section" aria-labelledby={toastTitleId}>
+        <h2 id={toastTitleId}>Toast</h2>
+        <p>
+          Rises above the tab bar for a few seconds, often with Undo, in the other theme&rsquo;s colors. A new one
+          takes the place of the last.
+        </p>
+        <div className="kit-row">
+          <Button variant="secondary" onPress={() => toast({ message: `Got it. Logged at 9:01${NBSP}PM.`, undo: nothing })}>
+            Show a toast
+          </Button>
+          <Button
+            variant="secondary"
+            onPress={() =>
+              toast({
+                message: 'Deleted Metformin and its 2 dose times. Your history keeps the doses you logged.',
+                undo: nothing,
+                durationMs: 10_000,
+              })
+            }
+          >
+            Show a long toast
+          </Button>
+          <Button variant="secondary" onPress={() => toast({ message: 'Saved.' })}>
+            Show one without Undo
+          </Button>
+          <Button
+            variant="secondary"
+            onPress={() => toast({ message: `Skipped Vitamin D, 8:00${NBSP}AM.`, undo: () => Promise.reject(new Error('kit')) })}
+          >
+            Show an Undo that fails
+          </Button>
+        </div>
+      </section>
+
       <Sheet isOpen={sheetOpen} onClose={close} title={`Metformin, 8:00${NBSP}AM`}>
         <p className="kit-sheet-detail">1 tablet · after breakfast</p>
         <p className="kit-sheet-question">Did you take it?</p>
         <div className="kit-stack">
-          <Button variant="primary" size="large" onPress={close}>
+          <Button variant="primary" size="large" onPress={taken}>
             <IconCheck />
             Taken
           </Button>

@@ -27,7 +27,7 @@
 }
 
 .kit-panel h2,
-.kit-sheet h2 {
+.kit-section h2 {
   margin: 0;
   font-size: var(--text-heading);
   font-weight: 700;
@@ -47,6 +47,17 @@
 .kit-stack {
   display: grid;
   gap: var(--space-3);
+}
+/* Form fields sit further apart than buttons: each label belongs to its own control. */
+.kit-fields {
+  gap: var(--space-5);
+}
+/* What a time input gives back, "HH:MM". */
+.kit-value {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
 }
 
 .kit-row {
@@ -126,10 +137,11 @@
   white-space: nowrap;
 }
 
-.kit-sheet {
+/* The sheet and toast sections under the panels. */
+.kit-section {
   margin-top: var(--space-6);
 }
-.kit-sheet p {
+.kit-section > p {
   margin: var(--space-2) 0 var(--space-4);
 }
 

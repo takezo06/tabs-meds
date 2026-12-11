@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import App from './App'
+import { copy } from './copy'
 import { navigate } from './router'
 
 // The screens belong to other tracks and change freely. The shell only needs each
@@ -9,7 +10,23 @@ import { navigate } from './router'
 // stand-in can also play a screen that forgot its heading's tabIndex, or has no <h1>.
 const missed = vi.hoisted(() => ({ heading: 'focusable' as 'focusable' | 'plain' | 'none' }))
 
-vi.mock('./screens/Today', () => ({ TodayScreen: () => <h1 tabIndex={-1}>Today screen</h1> }))
+// The Today stand-in also logs a dose with a toast, as the real screen will.
+vi.mock('./screens/Today', async () => {
+  const { useToast } = await import('./ui/Toast')
+  return {
+    TodayScreen: () => {
+      const toast = useToast()
+      return (
+        <>
+          <h1 tabIndex={-1}>Today screen</h1>
+          <button type="button" onClick={() => toast({ message: 'Got it.', undo: () => {} })}>
+            Take
+          </button>
+        </>
+      )
+    },
+  }
+})
 vi.mock('./screens/Meds', () => ({ MedsScreen: () => <h1 tabIndex={-1}>Meds screen</h1> }))
 vi.mock('./screens/MedForm', () => ({
   MedFormScreen: ({ id }: { id?: string }) => <h1 tabIndex={-1}>{id === undefined ? 'New med' : `Edit med ${id}`}</h1>,
@@ -72,6 +89,18 @@ describe('App shell', () => {
     expect(scrollTo).toHaveBeenCalledWith(0, 0)
     expect(screen.getByRole('link', { name: 'Meds' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('link', { name: 'Today' })).not.toHaveAttribute('aria-current')
+  })
+
+  it('keeps a toast and its Undo on screen after moving to another screen: one ToastProvider wraps them all', () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Take' }))
+    expect(screen.getByRole('status')).toHaveTextContent('Got it.')
+
+    fireEvent.click(screen.getByRole('link', { name: 'Meds' }))
+
+    expect(heading('Meds screen')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Got it.')
+    expect(screen.getByRole('button', { name: copy.common.undo })).toBeInTheDocument()
   })
 
   it('leaves focus and scroll alone on first load', () => {

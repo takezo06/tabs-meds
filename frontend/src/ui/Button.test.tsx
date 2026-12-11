@@ -64,10 +64,26 @@ describe('Button', () => {
     expect(button.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
   })
 
+  it('has a danger variant for Delete, a press like any other', () => {
+    const onPress = vi.fn()
+    render(
+      <Button variant="danger" onPress={onPress}>
+        Delete
+      </Button>,
+    )
+    const button = screen.getByRole('button', { name: 'Delete' })
+
+    fireEvent.click(button)
+
+    expect(button).toHaveClass('button', 'button-danger', 'button-normal')
+    expect(onPress).toHaveBeenCalledTimes(1)
+  })
+
   it.each([
     ['primary', 'large'],
     ['secondary', 'normal'],
     ['quiet', undefined],
+    ['danger', undefined],
   ] as const)('styles the %s variant at %s size', (variant, size) => {
     render(
       <Button variant={variant} size={size} onPress={() => {}}>

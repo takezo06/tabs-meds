@@ -95,6 +95,12 @@ describe('tokens.css', () => {
     expect(dark.get('--color-missed-bg')?.toLowerCase()).toBe('#2a1215')
   })
 
+  it("draws the dark theme's toast as kit board 8 does: light, with a teal Undo", () => {
+    const toast = ['--color-toast-bg', '--color-toast-text', '--color-toast-action', '--color-toast-on-action']
+
+    expect(toast.map((name) => dark.get(name)?.toLowerCase())).toEqual(['#f3f4f6', '#0b1620', '#0e6e8c', '#ffffff'])
+  })
+
   // Text needs 4.5:1 on what it sits on; icons and the edges of controls need 3:1.
   const TEXT = 4.5
   const NON_TEXT = 3
@@ -127,6 +133,18 @@ describe('tokens.css', () => {
     ['--color-control-border', '--color-bg', NON_TEXT],
     ['--color-control-border', '--color-surface-muted', NON_TEXT],
     ['--color-med-outline', '--color-surface-muted', NON_TEXT],
+    // The danger button (Delete) and error messages: missed red as text on the page.
+    ['--color-missed-text', '--color-bg', TEXT],
+    ['--color-missed-text', '--color-surface', TEXT],
+    // A chosen option (ChoiceGroup) sits on primary-soft.
+    ['--color-text', '--color-primary-soft', TEXT],
+    ['--color-text-muted', '--color-primary-soft', TEXT],
+    // The toast: the other theme's colors, with its Undo button and focus ring on them.
+    ['--color-toast-text', '--color-toast-bg', TEXT],
+    ['--color-toast-on-action', '--color-toast-action', TEXT],
+    ['--color-toast-on-action', '--color-toast-action-hover', TEXT],
+    ['--color-toast-on-action', '--color-toast-action-pressed', TEXT],
+    ['--color-toast-action', '--color-toast-bg', NON_TEXT],
   ] as const)('%s on %s reaches %s:1 in light and dark', (fg, bg, min) => {
     const ratios = [light, dark].map((theme) => Math.floor(contrast(color(theme, fg), color(theme, bg)) * 100) / 100)
 

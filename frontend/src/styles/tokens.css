@@ -77,6 +77,16 @@
   /* Med icons: the pill's own color is the med's; these frame it. */
   --color-med-outline: #4b5563; /* picked: on the badge (surface-muted) 6.87, so a white or yellow pill shows */
   --color-med-neutral: #d1d5db; /* picked: the generic pill when the look is unknown (the outline carries the shape) */
+
+  /* The toast wears the other theme's colors, so it stands out from the page it floats
+     over (kit board 8 draws the dark theme's: light, with a teal Undo). Here, picked as
+     its mirror: dark slate, with the dark theme's primary as Undo. */
+  --color-toast-bg: #1f2937; /* picked: the text color */
+  --color-toast-text: #fafaf7; /* picked: the page color; 14.03 on toast-bg */
+  --color-toast-action: #5bb8d4; /* picked: Undo, and the focus ring in the toast; 6.46 on toast-bg */
+  --color-toast-on-action: #0b1620; /* picked: on toast-action 8.04 */
+  --color-toast-action-hover: #7cc8df; /* picked: on-action on it 9.72 */
+  --color-toast-action-pressed: #9ad5e7; /* picked: on-action on it 11.34 */
 }
 
 /* Dark, by the system: only while no Light setting overrides it. */
@@ -115,6 +125,13 @@
 
     --color-med-outline: #b8c0ca; /* picked: on the badge (surface-muted) 7.52 */
     --color-med-neutral: #4b5563; /* picked */
+
+    --color-toast-bg: #f3f4f6; /* kit board 8 */
+    --color-toast-text: #0b1620; /* kit board 8: 16.59 on toast-bg */
+    --color-toast-action: #0e6e8c; /* kit board 8: the light primary; 5.26 on toast-bg */
+    --color-toast-on-action: #ffffff; /* on toast-action 5.78 */
+    --color-toast-action-hover: #0b5c75; /* picked, the light primary's: on-action on it 7.49 */
+    --color-toast-action-pressed: #094b60; /* picked, the light primary's: on-action on it 9.60 */
   }
 }
 
@@ -154,4 +171,11 @@
 
   --color-med-outline: #b8c0ca; /* picked: on the badge (surface-muted) 7.52 */
   --color-med-neutral: #4b5563; /* picked */
+
+  --color-toast-bg: #f3f4f6; /* kit board 8 */
+  --color-toast-text: #0b1620; /* kit board 8: 16.59 on toast-bg */
+  --color-toast-action: #0e6e8c; /* kit board 8: the light primary; 5.26 on toast-bg */
+  --color-toast-on-action: #ffffff; /* on toast-action 5.78 */
+  --color-toast-action-hover: #0b5c75; /* picked, the light primary's: on-action on it 7.49 */
+  --color-toast-action-pressed: #094b60; /* picked, the light primary's: on-action on it 9.60 */
 }

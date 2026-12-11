@@ -17,6 +17,7 @@ export const copy = {
     report: 'Report',
     missed: 'Missed dose',
     reminders: 'Reminders',
+    undoFailed: 'Couldn’t undo that.', // the toast, when an Undo itself fails
   },
 
   // owner: lead

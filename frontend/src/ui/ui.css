@@ -1,6 +1,6 @@
 /* The shared UI kit (Track B) on top of styles/tokens.css: icons, Button, StatusChip,
-   MedIcon, Page and Sheet. Each is styled once, here; screens and features keep their
-   own styles next to them. */
+   MedIcon, Page, Sheet, Toast, Banner, ChoiceGroup and TimeInput. Each is styled once,
+   here; screens and features keep their own styles next to them. */
 
 /* Icons grow with the text beside them. */
 .icon {
@@ -70,6 +70,18 @@
   background: var(--color-primary-soft);
 }
 
+/* Danger (Delete, Delete all data): the quiet layout in the missed red, which is
+   text-safe: on bg 6.18 light / 6.60 dark, on surface 6.47 / 5.90, and on its soft red
+   hover and press fill (missed-bg) 5.29 / 6.34. */
+.button-danger {
+  background: transparent;
+  color: var(--color-missed-text);
+}
+.button-danger[data-hovered],
+.button-danger[data-pressed] {
+  background: var(--color-missed-bg);
+}
+
 /* Disabled: plainly grey, still readable. */
 .button[data-disabled] {
   border-color: transparent;
@@ -77,7 +89,8 @@
   color: var(--color-text-muted);
   cursor: not-allowed;
 }
-.button-quiet[data-disabled] {
+.button-quiet[data-disabled],
+.button-danger[data-disabled] {
   background: transparent;
 }
 
@@ -280,3 +293,307 @@
   }
 }
 
+/* Read by screen readers, never seen: the polite announcer (Toast.tsx). */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Toast: one line of feedback, often with Undo, above the tab bar (or the home
+   indicator) and as wide as main at most. Its top never rises past the middle of the
+   screen, so the top half (Today's Next card and its Take) stays clear; longer words
+   scroll inside it, under an Undo that stays in view. It wears the other theme's
+   colors (kit board 8), and its Undo is the app's primary button in them. */
+.toast-host {
+  --toast-bottom: calc(max(var(--tabbar-height, 0px), env(safe-area-inset-bottom)) + var(--space-3));
+  position: fixed;
+  z-index: 5; /* over the page, under a sheet */
+  inset-inline: 0;
+  bottom: var(--toast-bottom);
+  max-width: 34rem; /* main's */
+  margin-inline: auto;
+  padding-inline: calc(var(--space-4) + env(safe-area-inset-left)) calc(var(--space-4) + env(safe-area-inset-right));
+  pointer-events: none; /* an empty host never takes a tap */
+}
+.toast-message {
+  flex: 1 1 12rem;
+  min-width: 0;
+  font-size: var(--text-body);
+  font-weight: 700;
+  line-height: 1.35;
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+}
+.toast[data-open] {
+  --color-primary: var(--color-toast-action); /* Undo, and the focus ring */
+  --color-primary-hover: var(--color-toast-action-hover);
+  --color-primary-pressed: var(--color-toast-action-pressed);
+  --color-on-primary: var(--color-toast-on-action);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0 var(--space-3);
+  max-height: calc(50dvh - var(--toast-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  /* Unseen normally; in forced colors, where the fill drops out, it outlines the toast. */
+  border: 1px solid transparent;
+  border-radius: var(--radius-card);
+  background: var(--color-toast-bg);
+  color: var(--color-toast-text);
+  pointer-events: auto;
+}
+.toast[data-open] .toast-message {
+  padding-block: var(--space-2);
+}
+/* When the words outgrow the toast, Undo keeps to its bottom edge, on a band of the
+   toast's own color that hides the words scrolling under it. */
+.toast[data-open] > .button {
+  position: sticky;
+  bottom: 0;
+  box-shadow: 0 0 0 var(--space-2) var(--color-toast-bg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .toast[data-open] {
+    animation: toast-rise 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+@keyframes toast-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
+/* Banner: the in-app reminder. A card edged in primary like the Next card: the title
+   (Heading 22 / 700) with Close beside it when it can be dismissed, an optional line,
+   then the actions, which share a row while they fit. */
+.banner {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 2px solid var(--color-primary);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+.banner-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+.banner-title {
+  flex: 1 1 12rem;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-heading);
+  font-weight: 700;
+  line-height: 1.25;
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+}
+/* As in the sheet: Close stays at the right, its word on the card's inner edge. */
+.banner-header .button-quiet {
+  margin-inline: auto calc(-1 * var(--space-3));
+}
+.banner-body {
+  margin: 0;
+  overflow-wrap: break-word;
+}
+.banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.banner-actions .button {
+  flex: 1 1 auto;
+}
+
+/* Form fields (ChoiceGroup, TimeInput): a bold label over the control, then an
+   optional description, and an error in words with a warning icon. */
+.field {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.field-label {
+  font-size: var(--text-label);
+  font-weight: 700;
+}
+.field-description {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--color-missed-text);
+  font-size: var(--text-small);
+  font-weight: 700;
+}
+.field-error .icon {
+  margin-top: 0.125em;
+}
+
+/* ChoiceGroup: each option a large card, and the whole card takes the tap. The chosen
+   one gets a check in a filled circle and a heavier primary edge (an inset ring, so
+   nothing moves), not color alone. The grid layout fits as many columns as there is
+   room for; at large text, one. */
+.choice-options {
+  display: grid;
+  gap: var(--space-2);
+}
+.choice-options[data-layout='grid'] {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
+}
+.choice-field {
+  display: flex;
+  min-width: 0;
+}
+.choice {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: var(--target-large);
+  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-3);
+  border: 2px solid var(--color-control-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.choice[data-hovered] {
+  border-color: var(--color-text);
+}
+.choice[data-pressed]:not([data-selected]) {
+  background: var(--color-surface-muted);
+}
+.choice[data-selected] {
+  border-color: var(--color-primary);
+  box-shadow: inset 0 0 0 1px var(--color-primary);
+  background: var(--color-primary-soft);
+}
+/* The radio itself is hidden: the card shows the keyboard focus. */
+.choice[data-focus-visible] {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.choice-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.5em;
+  height: 1.5em;
+  border: 2px solid var(--color-control-border);
+  border-radius: 50%;
+}
+.choice[data-selected] .choice-mark {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+.choice-mark .icon {
+  width: 1em;
+  height: 1em;
+  stroke-width: 3;
+}
+.choice-text {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+/* Words, or a swatch and its name: side by side in a list, the swatch over its name in
+   a grid, so every tile lays out alike however long its name. */
+.choice-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 700;
+}
+.choice-options[data-layout='grid'] .choice-label {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+.choice-description {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+/* TimeInput: the time in parts (hour, minute, AM/PM) in one outlined box, Heading size,
+   each part a 48 px target. The part being set fills with primary, like a selection. */
+.time-field {
+  justify-items: start;
+}
+.time-input {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  max-width: 100%;
+  padding: var(--space-1);
+  border: 2px solid var(--color-control-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-heading);
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.time-input[data-hovered] {
+  border-color: var(--color-text);
+}
+.time-input[data-focus-within] {
+  border-color: var(--color-primary);
+}
+.time-input[data-invalid] {
+  border-color: var(--color-missed-text);
+}
+.time-segment {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--target-min);
+  min-height: var(--target-min);
+  padding-inline: var(--space-1);
+  border-radius: 8px;
+  -webkit-tap-highlight-color: transparent;
+}
+/* The hour leans on the ":" and the minute after it, so "8:00" reads as one time in
+   its 48 px parts. */
+.time-segment[data-type='hour'] {
+  justify-content: flex-end;
+}
+.time-segment[data-type='minute'] {
+  justify-content: flex-start;
+}
+/* ":" and the space before AM/PM: no target, but the space keeps its width. */
+.time-segment[data-type='literal'] {
+  min-width: 0;
+  padding-inline: 0;
+  white-space: pre;
+}
+.time-segment[data-placeholder] {
+  color: var(--color-text-muted);
+}
+.time-segment[data-focused] {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
