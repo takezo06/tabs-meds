@@ -67,7 +67,8 @@ test('turn on, snooze offline then online, and a 404 turns reminders off', async
   await context.setOffline(false)
   await expect.poll(() => count(`POST ${DEVICE}/snoozes`)).toBe(1)
   const snooze = JSON.parse(seen.find((call) => call.path === `${DEVICE}/snoozes`)?.body ?? '{}')
-  expect(snooze.fireAt).toBe(SNOOZED_UNTIL)
+  // Ten minutes from the tap: the page's clock runs on between the jump and the tap.
+  expect(Math.abs(snooze.fireAt - SNOOZED_UNTIL)).toBeLessThan(1_000)
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))) // another flush
   await jumpTo(page, DUE + 2 * 60_000) // and any retry timer
   expect(count(`POST ${DEVICE}/snoozes`)).toBe(1)

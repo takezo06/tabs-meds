@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type JSX, type KeyboardEvent, type ReactNode, type Ref } from 'react'
 import { deviceTimeZone, useNow } from '../clock'
 import { copy } from '../copy'
-import { addMed, deleteMed, finishMed, restartMed, updateMed, useMeds, type MedInput } from '../data/meds'
+import { addMed, deleteMed, finishMed, medCount, restartMed, updateMed, useMeds, type MedInput } from '../data/meds'
 import { deleteSnooze, snoozesForMed, type Undo } from '../data/snoozes'
 import { sameSchedule, todayDate } from '../domain/doses'
 import type { Med, Snooze } from '../domain/types'
@@ -61,7 +61,6 @@ function AddMed(): JSX.Element {
   const now = useNow()
   const notifier = useNotifier()
   const toast = useToast()
-  const meds = useMeds()
   // False once the person has left this screen (R113: a late redirect must not follow them).
   const mounted = useRef(true)
   const [step, setStep] = useState<Step>(1)
@@ -143,10 +142,12 @@ function AddMed(): JSX.Element {
     }
     savingRef.current = true
     setSaving(true)
-    // No med at all before this one (finished ones count): the first run.
-    const firstMed = meds !== undefined && meds.length === 0
+    // No med at all before this one (finished ones count): the first run. Counted now, not from
+    // the list query, which may not have loaded yet when a quick first save is pressed.
+    let firstMed: boolean
     let added: Med
     try {
+      firstMed = (await medCount()) === 0
       added = await addMed(result.input, now)
     } catch {
       savingRef.current = false

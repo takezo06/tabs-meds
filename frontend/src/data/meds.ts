@@ -131,6 +131,11 @@ export async function finishEndedCourses(now: number, tz: string): Promise<{ nam
 }
 
 /** Every med, oldest first, kept up to date; undefined while loading. */
+/** How many meds are stored (finished ones count), read now: for decisions made at the moment of a save. */
+export async function medCount(): Promise<number> {
+  return db.meds.count()
+}
+
 export function useMeds(): Med[] | undefined {
   return useLiveQuery(() => db.meds.toCollection().sortBy('createdAt'))
 }
