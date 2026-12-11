@@ -80,7 +80,11 @@ export function NextCard({
           )}
         </Button>
         {due ? (
-          <Button variant="secondary" onPress={() => void actions.snooze(doses.filter((dose) => dose.log === undefined))}>
+          <Button
+            variant="secondary"
+            onPress={() => void actions.snooze(doses.filter((dose) => dose.log === undefined))}
+            isDisabled={doses.every((dose) => actions.isSnoozing(dose))}
+          >
             {copy.today.snooze}
           </Button>
         ) : null}

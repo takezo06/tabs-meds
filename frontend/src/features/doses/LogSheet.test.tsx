@@ -140,6 +140,17 @@ describe('LogSheet: the time a dose was taken (R17)', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
+  it('starts the field at the time a taken dose was taken, so Taken keeps it as it was (H)', () => {
+    const taken: Dose = {
+      ...lateDose,
+      status: 'taken',
+      log: { id: 'l', medId: losartan.id, slotAt: lateDose.slotAt, action: 'taken', at: at('23:42', '2026-12-04') },
+    }
+    renderSheet(taken, at('09:00'))
+
+    expect(screen.getAllByRole('spinbutton').map((p) => p.textContent)).toEqual(['11', '42', 'PM'])
+  })
+
   it('offers Clear only for a logged dose', () => {
     const taken: Dose = {
       ...lateDose,

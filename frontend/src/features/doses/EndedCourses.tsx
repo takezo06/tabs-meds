@@ -3,6 +3,7 @@ import { deviceTimeZone, useNow } from '../../clock'
 import { finishEndedCourses } from '../../data/meds'
 import { todayDate } from '../../domain/doses'
 import { useNotifier } from '../../notify/notifier'
+import { notifyInOrder, type NotifierCall } from './actions'
 
 /**
  * Finishes every course that ended before today (DESIGN.md §4 "Course ending"): on app start,
@@ -29,9 +30,12 @@ export function EndedCourses({ onChecked }: { onChecked?: () => void }): null {
 
   const check = useEffectEvent(async () => {
     const { names, cancelled } = await finishEndedCourses(now, tz)
-    for (const snooze of cancelled) await notifier.cancelSnooze(snooze.id)
-    if (names.length > 0) await notifier.syncSchedule()
     onChecked?.()
+    // R81: the notifier hears of it after, and never holds up the app.
+    void notifyInOrder([
+      ...cancelled.map((snooze): NotifierCall => ({ kind: 'cancelSnooze', run: () => notifier.cancelSnooze(snooze.id) })),
+      ...(names.length > 0 ? [{ kind: 'syncSchedule', run: () => notifier.syncSchedule() } satisfies NotifierCall] : []),
+    ])
   })
 
   useEffect(() => {

@@ -42,7 +42,7 @@ export function AsNeeded({ day, actions }: { day: TodayData; actions: DoseAction
                 <LastTaken med={med} day={day} />
               </div>
             </div>
-            <Button variant="secondary" onPress={() => void actions.asNeeded(med)}>
+            <Button variant="secondary" onPress={() => void actions.asNeeded(med)} isDisabled={actions.isLoggingAsNeeded(med)}>
               {copy.today.logDose}{' '}
               <span className="visually-hidden">{med.name}</span>
             </Button>

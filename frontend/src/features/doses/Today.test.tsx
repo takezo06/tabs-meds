@@ -5,7 +5,7 @@ import { copy } from '../../copy'
 import { db } from '../../db/db'
 import { formatFullDate, formatTime } from '../../domain/format'
 import type { DoseLog, Med } from '../../domain/types'
-import { logDose } from '../../data/logs'
+import { logAsNeeded, logDose } from '../../data/logs'
 import { inAppNotifier } from '../../notify/notifier'
 import { TodayScreen } from '../../screens/Today'
 import { makeLog, makeMed, makeSnooze, resetDb } from '../../test/db'
@@ -16,7 +16,7 @@ import { InAppReminder } from './InAppReminder'
 // Counts the calls while keeping the real write: the double-tap test needs both.
 vi.mock('../../data/logs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../data/logs')>()
-  return { ...actual, logDose: vi.fn(actual.logDose) }
+  return { ...actual, logDose: vi.fn(actual.logDose), logAsNeeded: vi.fn(actual.logAsNeeded) }
 })
 
 const TZ = 'Asia/Manila'
@@ -60,6 +60,7 @@ beforeEach(async () => {
   await resetDb()
   resetTakeGuard() // the guard is app-wide (R74): no dose stays guarded from one test to the next
   vi.mocked(logDose).mockClear()
+  vi.mocked(logAsNeeded).mockClear()
 })
 
 afterEach(() => {
@@ -245,6 +246,94 @@ describe('Today: the Next card', () => {
   })
 })
 
+describe('Today: taps, Undo and the notifier', () => {
+  it('a double tap on Snooze snoozes once, and Undo leaves no snooze (D)', async () => {
+    await db.meds.bulkAdd([amlodipine])
+    renderToday(at('13:05'))
+
+    const snooze = within(await findNextCard()).getByRole('button', { name: copy.today.snooze })
+    fireEvent.click(snooze)
+    fireEvent.click(snooze)
+
+    await waitFor(() => expect(toast()).toHaveTextContent(text(copy.today.snoozed(time(at('13:15'))))))
+    await settle()
+    expect(await db.snoozes.toArray()).toHaveLength(1)
+    pressUndo()
+    await waitFor(async () => expect(await db.snoozes.toArray()).toEqual([]))
+  })
+
+  it('Undo still works after leaving the screen (Review Focus 4)', async () => {
+    await db.meds.bulkAdd([amlodipine])
+    const screenTree = (show: boolean) => (
+      <ToastProvider>
+        <NowProvider value={at('13:05')}>{show ? <TodayScreen /> : <p>Another screen</p>}</NowProvider>
+      </ToastProvider>
+    )
+    const { rerender } = render(screenTree(true))
+    fireEvent.click(within(await findNextCard()).getByRole('button', { name: /^Take/ }))
+    await waitFor(() => expect(toast()).not.toBeNull())
+
+    rerender(screenTree(false))
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull()
+    pressUndo()
+    await waitFor(async () => expect(await logsOf(amlodipine.id)).toEqual([]))
+  })
+
+  it('Undo does not re-send a restored snooze whose time has passed (R33)', async () => {
+    const notifierSnooze = vi.spyOn(inAppNotifier, 'snooze')
+    await db.meds.bulkAdd([amlodipine])
+    await db.snoozes.add(makeSnooze({ medId: amlodipine.id, slotAt: at('13:00'), fireAt: at('13:02') }))
+    renderToday(at('13:05'))
+
+    fireEvent.click(within(await findNextCard()).getByRole('button', { name: /^Take/ }))
+    await waitFor(() => expect(toast()).not.toBeNull())
+    pressUndo()
+    await waitFor(async () => expect(await db.snoozes.toArray()).toHaveLength(1)) // put back in the data
+    await settle()
+    expect(notifierSnooze).not.toHaveBeenCalled()
+  })
+
+  it('a notifier that never answers still lets Take, Snooze and a course end show their toast and Undo (R81)', async () => {
+    const never = () => new Promise<void>(() => {})
+    vi.spyOn(inAppNotifier, 'snooze').mockImplementation(never)
+    vi.spyOn(inAppNotifier, 'cancelSnooze').mockImplementation(never)
+    vi.spyOn(inAppNotifier, 'syncSchedule').mockImplementation(never)
+    const amoxicillin = makeMed({
+      name: 'Amoxicillin',
+      periods: [{ schedule: { kind: 'daily', times: ['13:00'] }, startDate: '2026-11-29', endDate: '2026-12-05', from: 0 }],
+    })
+    await db.meds.bulkAdd([amlodipine, amoxicillin])
+    await db.snoozes.add(makeSnooze({ medId: amlodipine.id, slotAt: at('13:00'), fireAt: at('13:10') }))
+    renderToday(at('13:05'))
+
+    fireEvent.click(within(await findNextCard()).getByRole('button', { name: copy.today.snooze }))
+    await waitFor(() => expect(toast()).toHaveTextContent(text(copy.today.snoozed(time(at('13:15'))))))
+    pressUndo()
+    await waitFor(async () => expect(await db.snoozes.toArray()).toHaveLength(1))
+
+    fireEvent.click(within(nextCard()).getByRole('button', { name: copy.today.takeAll }))
+    await waitFor(() => expect(toast()).toHaveTextContent(copy.today.courseDone('Amoxicillin')))
+    pressUndo()
+    await waitFor(async () => expect(await db.doseLogs.toArray()).toEqual([]))
+    await waitFor(async () => expect((await db.meds.get(amoxicillin.id))?.status).toBe('active'))
+  })
+
+  it('a failing notifier is logged by the kind of call only, never with a med name (R81)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(inAppNotifier, 'cancelSnooze').mockRejectedValue(new Error('offline'))
+    await db.meds.bulkAdd([amlodipine])
+    await db.snoozes.add(makeSnooze({ medId: amlodipine.id, slotAt: at('13:00'), fireAt: at('13:10') }))
+    renderToday(at('13:05'))
+
+    fireEvent.click(within(await findNextCard()).getByRole('button', { name: /^Take/ }))
+
+    await waitFor(() => expect(toast()).toHaveTextContent(text(copy.today.logged(time(at('13:05'))))))
+    await waitFor(() => expect(warn).toHaveBeenCalled())
+    expect(warn.mock.calls.flat().join(' ')).toContain('cancelSnooze')
+    expect(warn.mock.calls.flat().join(' ')).not.toContain('Amlodipine')
+  })
+})
+
 describe('Today: the list and the log sheet', () => {
   it('a row names the med, amount, time and status; Taken shows the time it was taken', async () => {
     await db.meds.bulkAdd([metformin])
@@ -366,6 +455,20 @@ describe('Today: as needed', () => {
     expect(screen.queryByText(/^Last taken/)).toBeNull()
   })
 
+  it('a double tap on Log a dose logs once, and Undo leaves no as-needed log (C)', async () => {
+    await db.meds.add(paracetamol)
+    renderToday(at('15:00'))
+
+    const log = await screen.findByRole('button', { name: `${copy.today.logDose} Paracetamol` })
+    fireEvent.click(log)
+    fireEvent.click(log)
+
+    await waitFor(() => expect(toast()).toHaveTextContent(text(copy.today.logged(time(at('15:00'))))))
+    expect(vi.mocked(logAsNeeded)).toHaveBeenCalledTimes(1)
+    pressUndo()
+    await waitFor(async () => expect(await logsOf(paracetamol.id)).toEqual([]))
+  })
+
   it('Log a dose logs it at now with a toast, and Undo takes it back', async () => {
     await db.meds.add(paracetamol)
     const now = at('15:00')
@@ -467,4 +570,11 @@ function type(text: string) {
       focused.dispatchEvent(new InputEvent('beforeinput', { data, inputType: 'insertText', bubbles: true, cancelable: true }))
     })
   }
+}
+
+/** Lets the live queries, effects and queued notifier calls settle. */
+async function settle() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 30))
+  })
 }

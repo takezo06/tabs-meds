@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../src/copy'
 import type { DoseLog, Med } from '../src/domain/types'
-import { expectScreenDoD, seed } from './helpers'
+import { expectNoOverflowAt200, expectScreenDoD, seed } from './helpers'
 
 // Today on a seeded Saturday, 5 December 2026, in Manila (playwright.config.ts): the kit's day.
 
@@ -63,6 +63,14 @@ test('Today with doses meets the UI Definition of Done', async ({ page }) => {
   await expect(takeButton(page)).toBeVisible()
 
   await expectScreenDoD(page)
+})
+
+test('a day of 24 doses keeps the progress on screen with text at 200% (G)', async ({ page }) => {
+  const hourly = Array.from({ length: 24 }, (_, hour) => `${String(hour).padStart(2, '0')}:30`)
+  await openToday(page, '13:05', { meds: [med('insulin', 'Insulin', hourly)] })
+  await expect(page.getByRole('progressbar', { name: copy.today.progress(0, 24) })).toBeVisible()
+
+  await expectNoOverflowAt200(page)
 })
 
 test('the log sheet meets the UI Definition of Done', async ({ page }) => {

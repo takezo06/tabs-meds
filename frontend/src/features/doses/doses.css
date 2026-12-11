@@ -2,7 +2,8 @@
    As needed and the in-app reminder. Built on ui.css; layouts after the kit's "Today" and
    "All done" boards. Every card shares one radius (--radius-card) and a 1px border, no shadow. */
 
-/* "2 of 4 taken": one segment per dose, the taken ones filled, the words beside them. */
+/* "2 of 4 taken": one segment per dose, the taken ones filled, the words beside them. A long day
+   (20 or more doses, or large text) wraps its segments onto more rows, never off the screen. */
 .today-progress {
   display: flex;
   flex-wrap: wrap;
@@ -12,6 +13,7 @@
 }
 .progress-bar {
   display: flex;
+  flex-wrap: wrap;
   flex: 0 1 auto;
   gap: var(--space-1);
   min-width: 0;

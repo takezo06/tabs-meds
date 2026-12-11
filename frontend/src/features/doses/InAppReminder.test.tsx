@@ -6,7 +6,7 @@ import { db } from '../../db/db'
 import { formatTime } from '../../domain/format'
 import type { Med } from '../../domain/types'
 import { navigate } from '../../router'
-import { makeMed, resetDb } from '../../test/db'
+import { makeMed, makeSnooze, resetDb } from '../../test/db'
 import { ToastProvider } from '../../ui/Toast'
 import { resetTakeGuard } from './actions'
 import { InAppReminder } from './InAppReminder'
@@ -115,15 +115,76 @@ describe('InAppReminder', () => {
     expect(banner()).toBeNull()
   })
 
-  it('is hidden on the med form', async () => {
+  it('stays quiet on the med form: no banner, no vibration, and nothing that came due there pops up later (A)', async () => {
     await db.meds.add(metformin)
     const { setNow } = await renderReminder(at('07:59'))
 
     act(() => navigate({ name: 'medNew' }))
     setNow(at('08:00') + 30 * SECOND)
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20))
-    })
+    await settle()
+    expect(banner()).toBeNull()
+    expect(vibrate).not.toHaveBeenCalled()
+
+    act(() => navigate({ name: 'today' }))
+    setNow(at('08:01'))
+    await settle()
+    expect(banner()).toBeNull()
+    expect(vibrate).not.toHaveBeenCalled()
+  })
+
+  it('shows two groups that come due in the same tick one after the other, each with its vibration (B)', async () => {
+    const amlodipine = makeMed({ name: 'Amlodipine', periods: daily('08:15') })
+    await db.meds.bulkAdd([metformin, amlodipine])
+    await db.snoozes.add(makeSnooze({ medId: metformin.id, slotAt: at('08:00'), fireAt: at('08:15') }))
+    const { setNow } = await renderReminder(at('08:14'))
+
+    setNow(at('08:15') + 30 * SECOND)
+    const first = await screen.findByRole('region', { name: /^Time for/ })
+    expect(screen.getAllByRole('region', { name: /^Time for/ })).toHaveLength(1)
+    const firstName = within(first).getAllByText(/^Time for/)[0].textContent
+    fireEvent.click(within(first).getByRole('button', { name: copy.common.close }))
+
+    const second = await screen.findByRole('region', { name: /^Time for/ })
+    expect(within(second).getAllByText(/^Time for/)[0].textContent).not.toBe(firstName)
+    expect([firstName, within(second).getAllByText(/^Time for/)[0].textContent].sort()).toEqual(
+      [copy.today.timeFor('Amlodipine', '1 tablet'), copy.today.timeFor('Metformin', '1 tablet')].sort(),
+    )
+    expect(vibrate).toHaveBeenCalledTimes(2)
+    fireEvent.click(within(second).getByRole('button', { name: copy.common.close }))
     expect(banner()).toBeNull()
   })
+
+  it('never replaces an open banner: a new one waits until it is closed (B)', async () => {
+    const amlodipine = makeMed({ name: 'Amlodipine', periods: daily('08:15') })
+    await db.meds.bulkAdd([metformin, amlodipine])
+    const { setNow } = await renderReminder(at('07:59'))
+
+    setNow(at('08:00') + 30 * SECOND)
+    await screen.findByRole('region', { name: copy.today.timeFor('Metformin', '1 tablet') })
+    setNow(at('08:15') + 30 * SECOND)
+    await settle()
+    const open = screen.getByRole('region', { name: /^Time for/ })
+    expect(open).toHaveAccessibleName(copy.today.timeFor('Metformin', '1 tablet'))
+
+    fireEvent.click(within(open).getByRole('button', { name: copy.common.close }))
+    expect(await screen.findByRole('region', { name: copy.today.timeFor('Amlodipine', '1 tablet') })).toBeInTheDocument()
+    expect(vibrate).toHaveBeenCalledTimes(2)
+  })
+
+  it("reminds after midnight when yesterday's 23:30 dose's snooze runs out (R55)", async () => {
+    const losartan = makeMed({ name: 'Losartan', periods: daily('23:30') })
+    await db.meds.add(losartan)
+    await db.snoozes.add(makeSnooze({ medId: losartan.id, slotAt: at('23:30', '2026-12-04'), fireAt: at('00:10') }))
+    const { setNow } = await renderReminder(at('00:09'))
+
+    setNow(at('00:10') + 30 * SECOND)
+    expect(await screen.findByRole('region', { name: copy.today.timeFor('Losartan', '1 tablet') })).toBeInTheDocument()
+  })
 })
+
+/** Lets the live queries and effects settle. */
+async function settle() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+}

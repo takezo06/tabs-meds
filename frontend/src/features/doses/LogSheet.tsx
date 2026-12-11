@@ -12,8 +12,8 @@ import './doses.css'
 
 /**
  * Fixes a dose's log (Today's rows, History's days): "Metformin, 8:00 AM", then Taken at a time
- * (now, or the real time for a dose taken earlier), Skipped, and Clear when it is logged. Each
- * closes the sheet and shows a toast with Undo. Open while `dose` is set; `onClose` should clear it.
+ * (starting at now, or at the time a taken dose was taken), Skipped, and Clear when it is logged.
+ * Each closes the sheet and shows a toast with Undo. Open while `dose` is set; `onClose` should clear it.
  */
 export function LogSheet({ dose, onClose }: { dose: Dose | null; onClose: () => void }): JSX.Element {
   const day = useTodayDoses()
@@ -31,7 +31,10 @@ export function LogSheet({ dose, onClose }: { dose: Dose | null; onClose: () => 
 
 function LogForm({ dose, day, onDone }: { dose: Dose; day: TodayData; onDone: () => void }): JSX.Element {
   const actions = useDoseActions(day)
-  const [time, setTime] = useState<LocalTime | null>(() => zonedParts(day.now, day.tz).time)
+  // A taken dose starts at the time it was taken, so Taken keeps it as it was (H); any other at now.
+  const [time, setTime] = useState<LocalTime | null>(
+    () => zonedParts(dose.log?.action === 'taken' ? dose.log.at : day.now, day.tz).time,
+  )
   const [error, setError] = useState<string | undefined>()
   const form = useRef<HTMLDivElement>(null)
   const hourCycle = day.timeFormat === '12h' ? 12 : day.timeFormat === '24h' ? 24 : undefined
