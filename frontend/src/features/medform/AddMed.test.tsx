@@ -337,16 +337,31 @@ describe('Add a med', () => {
     expect(await db.meds.count()).toBe(1)
   })
 
-  it('asks for the color too when only a shape is picked, and Save stays on step 3', async () => {
+  it('saves a picked shape with the first color when no color is picked, as the preview shows', async () => {
     renderAddMed()
     await typeName('Metformin')
     await next()
     await next()
-    fireEvent.click(radio(t.shapes.round))
+    fireEvent.click(radio(t.shapes.capsule))
+    expect(screen.getByRole('img', { name: 'White capsule' })).toBeInTheDocument()
     pressKey(button(t.save))
 
-    await waitFor(() => expect(radio(copy.format.colors.white)).toHaveFocus())
-    expect(screen.getByText(t.errors.lookColor)).toBeInTheDocument()
-    expect(addMed).not.toHaveBeenCalled()
+    await waitFor(() => expect(addMed).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(addMed).mock.calls[0][0].look).toEqual({ shape: 'capsule', color: 'white' })
+    await waitFor(() => expect(location.pathname).toBe('/today'))
+  })
+
+  it('saves a picked color with the first shape when no shape is picked, as the preview shows', async () => {
+    renderAddMed()
+    await typeName('Metformin')
+    await next()
+    await next()
+    fireEvent.click(radio(copy.format.colors.blue))
+    expect(screen.getByRole('img', { name: 'Blue round tablet' })).toBeInTheDocument()
+    pressKey(button(t.save))
+
+    await waitFor(() => expect(addMed).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(addMed).mock.calls[0][0].look).toEqual({ shape: 'round', color: 'blue' })
+    await waitFor(() => expect(location.pathname).toBe('/today'))
   })
 })

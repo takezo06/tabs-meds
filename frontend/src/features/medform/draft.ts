@@ -1,8 +1,7 @@
 import { zonedParts } from '@tabs-meds/shared'
-import { copy } from '../../copy'
 import type { MedInput } from '../../data/meds'
 import { todayDate } from '../../domain/doses'
-import type { LocalDate, LocalTime, MedColor, Schedule, Settings, Shape, Unit } from '../../domain/types'
+import { COLORS, SHAPES, type LocalDate, type LocalTime, type MedColor, type Schedule, type Settings, type Shape, type Unit } from '../../domain/types'
 import type { MedErrors } from './validate'
 
 /** One time in the times list. The id keeps its field in place while the list changes. */
@@ -105,11 +104,11 @@ export function sameEntries(a: readonly TimeEntry[], b: readonly TimeEntry[]): b
 /**
  * What the draft says, for validateMedInput. An empty field becomes '' so that it
  * fails there, in words; "Stop on a date" with no date is endDate ''. With
- * `withLook` false (Skip), or with no shape and no color, there is no look. Half a
- * look (only a shape, or only a color) is for lookErrors to catch.
+ * `withLook` false (Skip), or with no shape and no color, there is no look; half a
+ * look is completed by lookOf.
  */
 export function draftToInput(draft: MedDraft, withLook = true): Partial<MedInput> {
-  const look = withLook && draft.shape !== null && draft.color !== null ? { shape: draft.shape, color: draft.color } : undefined
+  const look = withLook ? lookOf(draft) : undefined
   return {
     name: draft.name,
     amount: draft.amount,
@@ -136,11 +135,14 @@ function scheduleOf(draft: MedDraft): Schedule {
   }
 }
 
-/** Half a look on Save, in words: a shape with no color, or a color with no shape. */
-export function lookErrors(draft: MedDraft): { shape?: string; color?: string } {
-  if (draft.shape !== null && draft.color === null) return { color: copy.meds.errors.lookColor }
-  if (draft.shape === null && draft.color !== null) return { shape: copy.meds.errors.lookShape }
-  return {}
+/**
+ * The look the draft stands for: with only a shape or only a color picked, the other
+ * half is the first of its list (white, round), as the step 3 preview shows it. None
+ * when neither is picked.
+ */
+export function lookOf(draft: MedDraft): MedInput['look'] {
+  if (draft.shape === null && draft.color === null) return undefined
+  return { shape: draft.shape ?? SHAPES[0], color: draft.color ?? COLORS[0] }
 }
 
 /** The Time format setting as a time field's hour cycle: the phone's own for 'device'. */

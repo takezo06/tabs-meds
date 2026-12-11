@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type JSX 
 import { deviceTimeZone, useNow } from '../clock'
 import { copy } from '../copy'
 import { addMed } from '../data/meds'
-import { draftToInput, lookErrors, newDraft, STEP_FIELDS, tidyTimes, type MedDraft } from '../features/medform/draft'
+import { draftToInput, newDraft, STEP_FIELDS, tidyTimes, type MedDraft } from '../features/medform/draft'
 import { LookStep } from '../features/medform/LookStep'
 import { NameStep } from '../features/medform/NameStep'
 import { ScheduleStep } from '../features/medform/ScheduleStep'
@@ -62,7 +62,6 @@ function AddMed(): JSX.Element {
   const shownStep = useRef(step)
 
   const errors: MedErrors = checked === step ? stepErrors(allErrors(draft), step) : {}
-  const halfLook = checked === 3 && step === 3 ? lookErrors(draft) : {}
 
   const change = (update: Partial<MedDraft>) => setDraft((current) => ({ ...current, ...update }))
 
@@ -109,11 +108,6 @@ function AddMed(): JSX.Element {
 
   async function save(withLook: boolean) {
     if (savingRef.current) return
-    if (withLook && Object.keys(lookErrors(draft)).length > 0) {
-      setChecked(3)
-      setErrorPress((n) => n + 1)
-      return
-    }
     const result = validateMedInput(draftToInput(draft, withLook))
     if (!result.ok) {
       // Each step was checked on Next, so this is rare: go to the first step with an error.
@@ -151,7 +145,7 @@ function AddMed(): JSX.Element {
         <form className="medform" noValidate onSubmit={onSubmit}>
           {step === 1 ? <NameStep draft={draft} onChange={change} errors={errors} nameRef={nameRef} /> : null}
           {step === 2 ? <ScheduleStep draft={draft} onChange={change} errors={errors} /> : null}
-          {step === 3 ? <LookStep draft={draft} onChange={change} errors={halfLook} /> : null}
+          {step === 3 ? <LookStep draft={draft} onChange={change} /> : null}
           <div className="medform-actions">
             {step > 1 ? (
               <Button variant="secondary" onPress={back} isDisabled={saving}>
@@ -179,7 +173,7 @@ function AddMed(): JSX.Element {
   )
 }
 
-/** Every error of the draft as it stands: validateMedInput's (half a look is the look step's own). */
+/** Every error of the draft as it stands, from validateMedInput. */
 function allErrors(draft: MedDraft): MedErrors {
   const result = validateMedInput(draftToInput(draft, false))
   return result.ok ? {} : result.errors

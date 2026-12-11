@@ -225,8 +225,6 @@ export const copy = {
       endDate: 'Fill in the whole last day, or turn off Stop on a date.',
       endBeforeStart: 'Pick a last day on or after the start date.',
       look: 'Pick a shape and a color again.',
-      lookShape: 'Pick a shape too, or press Skip.',
-      lookColor: 'Pick a color too, or press Skip.',
     },
   },
 

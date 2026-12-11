@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { copy } from '../src/copy'
 import type { DoseLog, Med, Snooze } from '../src/domain/types'
 import { expectA11yBothThemes, expectScreenDoD, inBothThemes, seed } from './helpers'
 
@@ -170,7 +171,7 @@ test('main and focus scrolling clear the measured tab bar at any text size', asy
   }
 
   await page.goto('/meds/new')
-  await expect(page.getByRole('heading', { level: 1, name: 'Add a med' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: copy.meds.whatTitle })).toBeVisible()
   const m = await measure()
   expect(m.published).toBe('0px')
   expect(m.mainPadding).toBeCloseTo(1.5 * m.rem, 0)

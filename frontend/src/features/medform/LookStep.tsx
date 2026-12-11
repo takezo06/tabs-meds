@@ -4,24 +4,23 @@ import { lookLabel } from '../../domain/format'
 import { COLORS, SHAPES, type MedColor, type Shape } from '../../domain/types'
 import { ChoiceGroup } from '../../ui/ChoiceGroup'
 import { MedIcon } from '../../ui/MedIcon'
-import type { MedDraft } from './draft'
+import { lookOf, type MedDraft } from './draft'
 import './medform.css'
 
 /**
  * Step 3, "How does it look?": the shape and the color, each a grid of pictures with
  * their names, over a preview of the med as it will show in lists, named in words
- * ("Yellow oval tablet"). Both are optional together: Skip saves with no look.
+ * ("Yellow oval tablet"). Both are optional: picking one fills the other with the first
+ * of its list, which the preview shows at once; Skip saves with no look.
  */
 export function LookStep({
   draft,
   onChange,
-  errors,
 }: {
   draft: MedDraft
   onChange: (change: Partial<MedDraft>) => void
-  errors: { shape?: string; color?: string }
 }): JSX.Element {
-  const look = draft.shape !== null && draft.color !== null ? { shape: draft.shape, color: draft.color } : undefined
+  const look = lookOf(draft)
   const label = lookLabel(look, draft.unit)
   return (
     <div className="medform-fields">
@@ -37,7 +36,6 @@ export function LookStep({
         layout="grid"
         value={draft.shape}
         onChange={(shape) => onChange({ shape })}
-        errorMessage={errors.shape}
         options={SHAPES.map((shape) => ({
           value: shape,
           label: (
@@ -53,7 +51,6 @@ export function LookStep({
         layout="grid"
         value={draft.color}
         onChange={(color) => onChange({ color })}
-        errorMessage={errors.color}
         options={COLORS.map((color) => ({
           value: color,
           label: (
