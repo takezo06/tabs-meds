@@ -545,6 +545,7 @@ describe('Settings', () => {
     await showSettings()
 
     expect(screen.getByText(s.version(version))).toBeInTheDocument()
+    expect(version).toBe('0.1.0') // phase 1's release: About reads "Version 0.1.0"
     const source = screen.getByRole('link', { name: new RegExp(`^${s.source}`) })
     expect(source).toHaveAttribute('href', 'https://github.com/takezo06/tabs-meds')
     expect(source).toHaveAttribute('target', '_blank')
