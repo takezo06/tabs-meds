@@ -164,6 +164,30 @@ describe('results', () => {
     expect(await putSubscription(dev, { subscription }, f)).toEqual({ ok: false, kind: 'network' })
   })
 
+  it('every request carries a 30 s timeout signal', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout')
+    const signals: unknown[] = []
+    const f: FetchFn = async (_, init) => {
+      signals.push(init.signal)
+      return new Response(null, { status: 204 })
+    }
+    await getVapidKey(f)
+    await registerDevice({ subscription, timeZone: 'Asia/Manila' }, f)
+    await putRules(dev, { revision: 1, timeZone: 'Asia/Manila', rules: [] }, f)
+    await putSubscription(dev, { subscription }, f)
+    await createSnooze(dev, { snoozeId: SNOOZE_ID, fireAt: 1 }, f)
+    await deleteSnooze(dev, SNOOZE_ID, f)
+    expect(signals).toHaveLength(6)
+    for (const signal of signals) expect(signal).toBeInstanceOf(AbortSignal)
+    expect(timeout.mock.calls).toEqual(Array.from({ length: 6 }, () => [30_000]))
+    timeout.mockRestore()
+  })
+
+  it.each(['TimeoutError', 'AbortError'])('a fetch aborted with %s is network', async (name) => {
+    const f: FetchFn = () => Promise.reject(new DOMException('The operation timed out.', name))
+    expect(await deleteSnooze(dev, SNOOZE_ID, f)).toEqual({ ok: false, kind: 'network' })
+  })
+
   it('a fetch that throws synchronously is network', async () => {
     const f: FetchFn = () => {
       throw new TypeError('bad')

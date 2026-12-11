@@ -25,6 +25,9 @@ export type ApiResult<T> =
 
 type Device = NonNullable<Settings['device']>
 
+/** A request still unanswered after this long is given up as `network`. */
+const REQUEST_TIMEOUT_MS = 30_000
+
 /** The global fetch, looked up at call time. */
 const globalFetch: FetchFn = (input, init) => fetch(input, init)
 
@@ -81,7 +84,7 @@ async function request<T>(f: FetchFn, method: string, path: string, options: Req
 
   const headers: Record<string, string> = {}
   if (options.token !== undefined) headers.Authorization = `Bearer ${options.token}`
-  const init: RequestInit = { method, headers }
+  const init: RequestInit = { method, headers, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }
   if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json'
     init.body = JSON.stringify(options.body)
@@ -89,7 +92,7 @@ async function request<T>(f: FetchFn, method: string, path: string, options: Req
 
   let response: Response
   try {
-    response = await f(base + path, init) // also catches a fetch that throws synchronously
+    response = await f(base + path, init) // also catches a fetch that throws synchronously, and a timeout
   } catch {
     return { ok: false, kind: 'network' }
   }

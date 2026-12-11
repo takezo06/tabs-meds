@@ -32,8 +32,8 @@ let sending: number | null = null
 /**
  * Queues a change for the server. Does nothing when the phone has no device (reminders are off).
  * A new putRules or putSubscription replaces any pending one of the same kind. A deleteSnooze
- * removes a pending createSnooze with the same id instead of queuing, unless that createSnooze is
- * being sent right now: then the deleteSnooze is queued, after it.
+ * removes a pending createSnooze with the same id instead of queuing, unless that createSnooze was
+ * already tried or is being sent right now: then the deleteSnooze is queued, after it.
  */
 export async function enqueue(item: NewOutboxItem, now: number): Promise<void> {
   const changed = await db.transaction('rw', db.settings, db.outbox, async () => {
@@ -44,7 +44,11 @@ export async function enqueue(item: NewOutboxItem, now: number): Promise<void> {
       const pending = await db.outbox
         .where('kind')
         .equals('createSnooze')
-        .filter((queued) => queued.kind === 'createSnooze' && queued.snoozeId === item.snoozeId && queued.id !== sending)
+        // Only a create never tried: one already tried may have reached the server.
+        .filter(
+          (queued) =>
+            queued.kind === 'createSnooze' && queued.snoozeId === item.snoozeId && queued.attempts === 0 && queued.id !== sending,
+        )
         .primaryKeys()
       if (pending.length > 0) {
         await db.outbox.bulkDelete(pending)
@@ -67,10 +71,14 @@ export interface FlushResult {
 
 let running: Promise<FlushResult> | null = null
 let rerun: Promise<FlushResult> | null = null
+/** The latest `now` and the latest FetchFn asked for while a flush runs: the rerun uses them. */
+let rerunNow: number | null = null
+let rerunFetch: FetchFn | undefined
 
 /**
  * Sends the due items in id order. One flush runs at a time: a call made while one runs gets one
- * more flush after it (calls made meanwhile share that one), never a parallel one.
+ * more flush after it (calls made meanwhile share that one, run at the latest `now` they asked
+ * for), never a parallel one.
  */
 export async function flushOutbox(now: number, f?: FetchFn): Promise<FlushResult> {
   if (running === null) {
@@ -79,11 +87,17 @@ export async function flushOutbox(now: number, f?: FetchFn): Promise<FlushResult
     })
     return running
   }
+  rerunNow = Math.max(rerunNow ?? now, now)
+  rerunFetch = f
   rerun ??= running
     .catch(() => undefined)
     .then(() => {
+      const next = rerunNow ?? now
+      const nextFetch = rerunFetch
       rerun = null
-      return flushOutbox(now, f)
+      rerunNow = null
+      rerunFetch = undefined
+      return flushOutbox(next, nextFetch)
     })
   return rerun
 }

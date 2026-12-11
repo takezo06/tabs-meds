@@ -108,6 +108,17 @@ describe('enqueue', () => {
     expect((await outbox()).map((item) => [item.kind, 'snoozeId' in item ? item.snoozeId : null])).toEqual([['createSnooze', S2]])
   })
 
+  it('a deleteSnooze does not cancel a createSnooze that was already attempted: it queues behind it', async () => {
+    await seed({ kind: 'createSnooze', snoozeId: S1, fireAt: NOW + 600_000 }, { attempts: 1, nextAttemptAt: NOW + 60_000 })
+    await enqueue({ kind: 'deleteSnooze', snoozeId: S1 }, NOW)
+    expect((await outbox()).map((item) => item.kind)).toEqual(['createSnooze', 'deleteSnooze'])
+
+    // Once the create is sent (it may have reached the server before), the delete follows it.
+    const { calls, f } = recorder(201, 204)
+    expect(await flushOutbox(NOW + 60_000, f)).toEqual({ sent: 2, left: 0 })
+    expect(calls.map((call) => call.method)).toEqual(['POST', 'DELETE'])
+  })
+
   it('a deleteSnooze with no pending createSnooze is queued', async () => {
     await enqueue({ kind: 'deleteSnooze', snoozeId: S1 }, NOW)
     expect((await outbox()).map((item) => item.kind)).toEqual(['deleteSnooze'])
@@ -250,6 +261,21 @@ describe('flushOutbox', () => {
     expect(await outbox()).toEqual([])
   })
 
+  it('a 404 for a device that was replaced meanwhile keeps the new device and the outbox', async () => {
+    const newDev = { deviceId: 'd6f1c0de-0000-4000-8000-000000000002', token: 'tok_NEW-456', vapidKey: 'vapid' }
+    await seed({ kind: 'deleteSnooze', snoozeId: S1 })
+    await seed({ kind: 'deleteSnooze', snoozeId: S2 })
+    const f: FetchFn = async () => {
+      await setSetting('device', newDev) // the phone registered again while the request was out
+      return new Response(null, { status: 404 })
+    }
+    await flushOutbox(NOW, f)
+    expect(await getSetting('device')).toEqual(newDev)
+    expect(await outbox()).toHaveLength(2)
+    expect(logged()).not.toContain(newDev.token)
+    expect(logged()).not.toContain(newDev.deviceId)
+  })
+
   it('Review Focus 5: a 400 drops that item (logging its kind only) and the next item is still sent', async () => {
     await seed({ kind: 'createSnooze', snoozeId: S1, fireAt: NOW + 600_000 })
     await seed({ kind: 'deleteSnooze', snoozeId: S2 })
@@ -363,6 +389,54 @@ describe('flushOutbox', () => {
     const { calls, f } = recorder()
     expect(await flushOutbox(NOW, f)).toEqual({ sent: 0, left: 2 })
     expect(calls).toHaveLength(0)
+  })
+
+  it('a rerun uses the latest requested now, so an item enqueued at that time is sent by it', async () => {
+    await seed({ kind: 'deleteSnooze', snoozeId: S1 })
+    let release = () => {}
+    const { calls, f: record } = recorder()
+    const f: FetchFn = async (input, init) => {
+      const response = await record(input, init)
+      if (calls.length === 1) await new Promise<void>((resolve) => (release = resolve))
+      return response
+    }
+    const first = flushOutbox(NOW, f)
+    await vi.waitFor(() => expect(calls).toHaveLength(1))
+    const second = flushOutbox(NOW, f)
+    const later = NOW + 5_000
+    await enqueue({ kind: 'createSnooze', snoozeId: S2, fireAt: later + 600_000 }, later) // due at `later`
+    const third = flushOutbox(later, f)
+    release()
+    await Promise.all([first, second, third])
+    expect(calls.map((call) => call.method)).toEqual(['DELETE', 'POST'])
+    expect(await outbox()).toEqual([])
+  })
+
+  it('a Dexie error during a flush rejects it, logs the error name only, and the next flush still works', async () => {
+    const quota = Object.assign(new Error(`disk full near ${S1}`), { name: 'QuotaExceededError' })
+    await seed({ kind: 'createSnooze', snoozeId: S1, fireAt: NOW + 600_000 })
+    vi.spyOn(db.outbox, 'update').mockRejectedValueOnce(quota)
+    const failing = recorder(503)
+    await expect(flushOutbox(NOW, failing.f)).rejects.toBe(quota)
+
+    // `sending` was reset: the never-attempted create can still be cancelled by its delete.
+    await enqueue({ kind: 'deleteSnooze', snoozeId: S1 }, NOW)
+    expect(await outbox()).toEqual([])
+
+    // `running` was reset: the next flush runs.
+    await seed({ kind: 'deleteSnooze', snoozeId: S2 })
+    const ok = recorder(204)
+    expect(await flushOutbox(NOW, ok.f)).toEqual({ sent: 1, left: 0 })
+  })
+
+  it('a trigger flush that fails on a Dexie error logs the error name only', async () => {
+    const quota = Object.assign(new Error(`disk full near ${S1}`), { name: 'QuotaExceededError' })
+    await seed({ kind: 'createSnooze', snoozeId: S1, fireAt: Date.now() + 600_000 })
+    vi.spyOn(db.outbox, 'update').mockRejectedValueOnce(quota)
+    vi.stubGlobal('fetch', recorder(503).f)
+    const stop = startOutboxTriggers()
+    await vi.waitFor(() => expect(console.error).toHaveBeenCalledWith('Outbox flush failed:', 'QuotaExceededError'))
+    stop()
   })
 
   it('does nothing without a device', async () => {
