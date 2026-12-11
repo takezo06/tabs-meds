@@ -101,6 +101,13 @@ test('the edit page of an active med meets the UI DoD', async ({ page }) => {
   await expect(page.getByRole('textbox', { name: t.name })).toHaveValue('Metformin')
   await expect(page.getByRole('button', { name: t.finish('Metformin') })).toBeVisible()
   await expectScreenDoD(page)
+
+  // Enter in a text field saves, as in any form.
+  await page.getByRole('textbox', { name: t.name }).fill('Metformin XR')
+  await page.getByRole('textbox', { name: t.name }).press('Enter')
+  await expect(page).toHaveURL('/meds')
+  await expect(page.getByRole('status').filter({ hasText: t.saved })).toBeVisible()
+  await expect(section(page, t.active).getByRole('link', { name: /Metformin XR/ })).toBeVisible()
 })
 
 test('the edit page of a finished med has Restart in place of the schedule, and meets the UI DoD', async ({ page }) => {

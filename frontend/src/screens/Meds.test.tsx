@@ -13,7 +13,8 @@ import { makeLog, makeMed, makeSnooze, resetDb } from '../test/db'
 // its Undo live in App's ToastProvider, so they outlive the screen that showed them.
 
 // The data layer as written, unless a test makes a write fail (a full disk, a closed db).
-const write = vi.hoisted(() => ({ fail: null as null | 'finishMed' | 'restartMed' | 'deleteMed' }))
+// Or makes Delete's Undo fail.
+const write = vi.hoisted(() => ({ fail: null as null | 'finishMed' | 'restartMed' | 'deleteMed', failUndo: false }))
 vi.mock('../data/meds', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../data/meds')>()
   const failing =
@@ -24,7 +25,13 @@ vi.mock('../data/meds', async (importOriginal) => {
     ...actual,
     finishMed: vi.fn(failing('finishMed', actual.finishMed)),
     restartMed: vi.fn(failing('restartMed', actual.restartMed)),
-    deleteMed: vi.fn(failing('deleteMed', actual.deleteMed)),
+    deleteMed: vi.fn(
+      failing('deleteMed', async (id: string) => {
+        const result = await actual.deleteMed(id)
+        const undo = () => (write.failUndo ? Promise.reject(new Error('AbortError')) : result.undo())
+        return { ...result, undo }
+      }),
+    ),
   }
 })
 
@@ -69,6 +76,8 @@ let calls: string[] = []
 beforeEach(async () => {
   await resetDb()
   write.fail = null
+  write.failUndo = false
+  vi.clearAllMocks() // the data mocks count calls per test
   calls = []
   vi.spyOn(inAppNotifier, 'syncSchedule').mockImplementation(async () => {
     calls.push('sync')
@@ -88,11 +97,20 @@ afterEach(() => {
 async function renderAt(path: string, meds: Med[] = []) {
   await db.meds.bulkAdd(meds)
   history.pushState(null, '', path)
-  render(
+  const view = render(
     <NowProvider value={NOW}>
       <App />
     </NowProvider>,
   )
+  /** Moves the clock to `time`, as minutes passing would. */
+  return {
+    setClock: (time: number) =>
+      view.rerender(
+        <NowProvider value={time}>
+          <App />
+        </NowProvider>,
+      ),
+  }
 }
 
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
@@ -203,7 +221,7 @@ describe('Meds list', () => {
 
     await press(t.restartMed('Amoxicillin'))
 
-    await waitFor(() => expect(toast()).toHaveTextContent(t.didNotSave))
+    await waitFor(() => expect(toast()).toHaveTextContent(t.saveFailed))
     expect(error).toHaveBeenCalledWith(expect.any(String), 'Error')
     expect(error.mock.calls.flat().join(' ')).not.toContain('Amoxicillin')
     expect(button(t.restartMed('Amoxicillin'))).toBeEnabled()
@@ -325,7 +343,7 @@ describe('Finish, Restart and Delete', () => {
 
     await press(finish)
 
-    await waitFor(() => expect(toast()).toHaveTextContent(t.didNotSave))
+    await waitFor(() => expect(toast()).toHaveTextContent(t.saveFailed))
     expect(location.pathname).toBe(`/meds/${metformin.id}`)
     expect(finish).toBeEnabled()
 
@@ -336,5 +354,66 @@ describe('Finish, Restart and Delete', () => {
     expect(location.pathname).toBe(`/meds/${metformin.id}`)
     expect(await db.meds.get(metformin.id)).toEqual(metformin)
     expect(calls).toEqual([])
+  })
+
+  it("R88: Delete's Undo pressed after a snooze's time has passed does not send that snooze again", async () => {
+    const snooze = makeSnooze({ id: 'snz', medId: metformin.id, slotAt: NOW - 5 * MIN, fireAt: NOW + 5 * MIN })
+    await db.snoozes.add(snooze)
+    // No finished med: nothing on the Meds list shows Restart.
+    const { setClock } = await renderAt(`/meds/${metformin.id}`, [metformin, ibuprofen])
+    await press(await screen.findByRole('button', { name: t.deleteMed('Metformin') }))
+    await waitFor(() => expect(calls).toEqual(['cancel:snz', 'sync']))
+    expect(screen.queryByRole('heading', { name: t.finished })).not.toBeInTheDocument()
+
+    setClock(NOW + 20 * MIN) // the toast stays (R64); the snooze's time goes by
+
+    await press(copy.common.undo)
+
+    await waitFor(() => expect(calls).toEqual(['cancel:snz', 'sync', 'sync']))
+    expect(await db.snoozes.toArray()).toEqual([snooze]) // the data is back all the same
+  })
+
+  it("R88: Delete's Undo pressed while a snooze is still ahead sends it again", async () => {
+    const snooze = makeSnooze({ id: 'snz', medId: metformin.id, slotAt: NOW - 5 * MIN, fireAt: NOW + 30 * MIN })
+    await db.snoozes.add(snooze)
+    const { setClock } = await renderAt(`/meds/${metformin.id}`, [metformin, ibuprofen])
+    await press(await screen.findByRole('button', { name: t.deleteMed('Metformin') }))
+    await waitFor(() => expect(calls).toEqual(['cancel:snz', 'sync']))
+
+    setClock(NOW + 20 * MIN)
+
+    await press(copy.common.undo)
+
+    await waitFor(() => expect(calls).toEqual(['cancel:snz', 'sync', 'snooze:snz', 'sync']))
+  })
+
+  it('an Undo that fails says so, logged by its kind only, with no unhandled rejection', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    write.failUndo = true
+    await renderAt(`/meds/${metformin.id}`, [metformin])
+    await press(await screen.findByRole('button', { name: t.deleteMed('Metformin') }))
+    await waitFor(() => expect(location.pathname).toBe('/meds'))
+
+    await press(copy.common.undo)
+
+    await waitFor(() => expect(toast()).toHaveTextContent(copy.common.undoFailed))
+    expect(error).toHaveBeenCalledWith(expect.any(String), 'Error')
+    expect(error.mock.calls.flat().join(' ')).not.toContain('Metformin')
+    expect(await db.meds.get(metformin.id)).toBeUndefined()
+    await waitFor(() => expect(calls).toEqual(['sync']))
+  })
+
+  it('a double press on Finish finishes once', async () => {
+    const { finishMed } = await import('../data/meds')
+    await renderAt(`/meds/${metformin.id}`, [metformin])
+    const finish = await screen.findByRole('button', { name: t.finish('Metformin') })
+
+    await act(async () => {
+      fireEvent.click(finish)
+      fireEvent.click(finish)
+    })
+
+    await waitFor(() => expect(location.pathname).toBe('/meds'))
+    expect(vi.mocked(finishMed)).toHaveBeenCalledTimes(1)
   })
 })

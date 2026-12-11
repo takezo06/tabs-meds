@@ -1,11 +1,11 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type JSX, type ReactNode, type Ref } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type JSX, type KeyboardEvent, type ReactNode, type Ref } from 'react'
 import { deviceTimeZone, useNow } from '../clock'
 import { copy } from '../copy'
 import { addMed, deleteMed, finishMed, restartMed, updateMed, useMeds, type MedInput } from '../data/meds'
 import { deleteSnooze, snoozesForMed, type Undo } from '../data/snoozes'
 import { sameSchedule, todayDate } from '../domain/doses'
 import type { Med, Snooze } from '../domain/types'
-import { afterWrite, logWriteFailure, undoWith, useActionNow } from '../features/medform/actions'
+import { afterWrite, logWriteFailure, queueReminders, undoWith } from '../features/medform/actions'
 import {
   draftToInput,
   medDraft,
@@ -145,7 +145,7 @@ function AddMed(): JSX.Element {
     navigate({ name: 'today' })
     // R81: the reminders never hold up the screen. The med is saved; the notifier
     // shows its own state, and a failure is logged by its kind only, never a name.
-    void notifier.syncSchedule().catch(logReminderFailure)
+    afterWrite(notifier)
   }
 
   function onSubmit(event: FormEvent) {
@@ -191,11 +191,6 @@ function AddMed(): JSX.Element {
 function allErrors(draft: MedDraft, thisYear: number): MedErrors {
   const result = validateMedInput(draftToInput(draft), thisYear)
   return result.ok ? {} : result.errors
-}
-
-/** Logs that the reminders could not be updated, by the kind of error only (R81). */
-function logReminderFailure(error: unknown): void {
-  console.warn('Reminders could not be updated:', error instanceof Error ? error.name : typeof error)
 }
 
 /**
@@ -251,7 +246,7 @@ function EditSection({
  */
 function EditMed({ med }: { med: Med }): JSX.Element {
   const t = copy.meds
-  const now = useActionNow()
+  const now = useNow()
   const notifier = useNotifier()
   const toast = useToast()
   const tz = deviceTimeZone()
@@ -330,7 +325,7 @@ function EditMed({ med }: { med: Med }): JSX.Element {
   function failed(error: unknown) {
     logWriteFailure(error)
     end()
-    toast({ message: t.didNotSave })
+    toast({ message: t.saveFailed })
   }
 
   async function save() {
@@ -345,21 +340,40 @@ function EditMed({ med }: { med: Med }): JSX.Element {
     // R56/R58: only a new schedule itself (not new dates, not the same times in
     // another order) starts new times; then today's snoozes belong to slots that
     // drop out today (R53) and go with them.
+    // They go first: if anything fails, the med keeps its old schedule, so a retry
+    // still sees a change and drops the rest. The ones gone are cancelled either way.
     const changed = !finished && !sameSchedule(current.schedule, result.input.schedule)
-    let dropped: Snooze[] = []
+    const dropped: Snooze[] = []
     try {
-      const today = todayDate(now, tz)
-      const stale = changed ? (await snoozesForMed(med.id)).filter((s) => todayDate(s.slotAt, tz) === today) : []
+      if (changed) {
+        const today = todayDate(now, tz)
+        for (const snooze of await snoozesForMed(med.id)) {
+          if (todayDate(snooze.slotAt, tz) !== today) continue
+          await deleteSnooze(snooze.id)
+          dropped.push(snooze)
+        }
+      }
       await updateMed(med.id, result.input, now)
-      for (const snooze of stale) await deleteSnooze(snooze.id)
-      dropped = stale
     } catch (error) {
       failed(error)
+      queueReminders(...dropped.map((snooze) => () => notifier.cancelSnooze(snooze.id)))
       return
     }
     toast({ message: changed ? t.newTimes : t.saved })
     navigate({ name: 'meds' })
     afterWrite(notifier, dropped)
+  }
+
+  /**
+   * Enter in a text field saves, as in any form. The browser won't submit this one on
+   * its own: it has several text fields and no submit button (the kit's Button is type button).
+   */
+  function saveOnEnter(event: KeyboardEvent<HTMLFormElement>) {
+    const target = event.target
+    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+    if (!(target instanceof HTMLInputElement) || target.type !== 'text') return
+    event.preventDefault()
+    void save()
   }
 
   async function finish() {
@@ -408,7 +422,16 @@ function EditMed({ med }: { med: Med }): JSX.Element {
 
   return (
     <>
-      <form ref={form} className="medform" noValidate onSubmit={(event) => event.preventDefault()}>
+      <form
+        ref={form}
+        className="medform"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault()
+          void save()
+        }}
+        onKeyDown={saveOnEnter}
+      >
         <EditSection heading={t.whatTitle}>
           <NameStep draft={draft} onChange={change} errors={errors} />
         </EditSection>

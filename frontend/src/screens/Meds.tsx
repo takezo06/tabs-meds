@@ -1,12 +1,12 @@
 import { useEffect, useId, useRef, useState, type JSX } from 'react'
-import { deviceTimeZone } from '../clock'
+import { deviceTimeZone, useNow } from '../clock'
 import { copy } from '../copy'
 import { restartMed, useMeds } from '../data/meds'
 import type { Undo } from '../data/snoozes'
 import { useSetting } from '../data/settings'
 import { formatAmount, scheduleSummary } from '../domain/format'
 import type { Med } from '../domain/types'
-import { afterWrite, logWriteFailure, undoWith, useActionNow } from '../features/medform/actions'
+import { afterWrite, logWriteFailure, undoWith } from '../features/medform/actions'
 import { useNotifier } from '../notify/notifier'
 import { Link, navigate, pathOf } from '../router'
 import { Button } from '../ui/Button'
@@ -132,7 +132,7 @@ function MedRow({ med }: { med: Med }): JSX.Element {
  * double tap restarts once. A write that fails says so, and the button comes back.
  */
 function RestartButton({ med, onRestarted }: { med: Med; onRestarted: (id: string) => void }): JSX.Element {
-  const now = useActionNow()
+  const now = useNow()
   const notifier = useNotifier()
   const toast = useToast()
   const [busy, setBusy] = useState(false)
@@ -149,7 +149,7 @@ function RestartButton({ med, onRestarted }: { med: Med; onRestarted: (id: strin
       logWriteFailure(error)
       busyRef.current = false
       setBusy(false)
-      toast({ message: t.didNotSave })
+      toast({ message: t.saveFailed })
       return
     }
     // The row moves to Active and this button goes: focus follows the med.

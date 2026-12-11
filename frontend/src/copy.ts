@@ -232,7 +232,7 @@ export const copy = {
     skip: 'Skip', // DRAFT
     save: 'Save', // DRAFT
     added: (name: string) => `${name} added.`, // DRAFT
-    saveFailed: "Couldn't save it. Try again.", // DRAFT
+    saveFailed: "That didn't save. Please try again.", // DRAFT: any write in this section that fails (R85)
     // Shown next to the field, in words, when Next or Save is pressed.
     errors: {
       name: 'Type the name of the med.', // DRAFT
@@ -263,7 +263,7 @@ export const copy = {
     saved: 'Saved.',
     newTimes: 'New times start now. Earlier doses stay as they were.', // DRAFT
     finish: (name: string) => `Finish ${name}`,
-    finishHint: 'It leaves Today. Its history stays.', // DRAFT
+    finishHint: "It won't show on Today. Its history stays.", // DRAFT
     finishedLine: 'Finished. Restart to take it again.', // DRAFT
     finishedToast: (name: string) => `${name} is finished.`,
     restarted: (name: string) => `${name} restarted.`,
@@ -271,7 +271,6 @@ export const copy = {
     deleted: (name: string) => `${name} deleted, with its history.`,
     notFound: 'This med no longer exists.',
     goToMeds: 'Go to your meds',
-    didNotSave: "That didn't save. Please try again.", // DRAFT
     noLookEdit: 'No look yet. Pick a shape or a color.', // DRAFT: the edit page's preview, which has no Skip
   },
 

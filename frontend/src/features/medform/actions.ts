@@ -1,27 +1,11 @@
-import { useEffect } from 'react'
-import { useNow } from '../../clock'
+import { nowForEvent } from '../../clock'
 import type { Undo } from '../../data/snoozes'
 import type { Snooze } from '../../domain/types'
 import type { Notifier } from '../../notify/notifier'
+import { errorKind } from '../doses/actions'
 
 // What the Meds list and the edit page share around a data write (Task D2): the
 // reminder calls that follow it (R81) and the Undo that takes it back (R33).
-
-/**
- * The time on the screen that last showed it: an Undo pressed long after its action
- * (Delete's toast stays until closed) checks the snoozes it puts back against this,
- * not the time of the action. The Meds list and the edit page keep it current.
- */
-let shownNow = 0
-
-/** useNow(), also kept for the Undo of an action on this screen (see shownNow). */
-export function useActionNow(): number {
-  const now = useNow()
-  useEffect(() => {
-    shownNow = now
-  }, [now])
-  return now
-}
 
 // Every reminder call waits for the one before it, so an Undo's re-sends never reach
 // the server before the cancels of the action it undoes. Each step catches its own
@@ -37,7 +21,7 @@ export function queueReminders(...steps: (() => Promise<unknown>)[]): void {
   for (const step of steps) {
     reminders = reminders.then(step).then(
       () => {},
-      (error: unknown) => console.warn('Reminders could not be updated:', kindOf(error)),
+      (error: unknown) => console.warn('Reminders could not be updated:', errorKind(error)),
     )
   }
 }
@@ -57,7 +41,8 @@ export function undoWith(notifier: Notifier, undo: Undo): () => Promise<void> {
     const restored = await undo()
     queueReminders(
       ...restored.map((snooze) => async () => {
-        if (snooze.fireAt > shownNow) await notifier.snooze(snooze)
+        // R88: the time when this runs, maybe long after the toast showed (Delete's stays).
+        if (snooze.fireAt > nowForEvent()) await notifier.snooze(snooze)
       }),
       () => notifier.syncSchedule(),
     )
@@ -66,9 +51,5 @@ export function undoWith(notifier: Notifier, undo: Undo): () => Promise<void> {
 
 /** Logs that a data write failed, by the kind of error only (R85): its message could name a med. */
 export function logWriteFailure(error: unknown): void {
-  console.error('Saving the med failed:', kindOf(error))
-}
-
-function kindOf(error: unknown): string {
-  return error instanceof Error ? error.name : typeof error
+  console.error('Saving the med failed:', errorKind(error))
 }

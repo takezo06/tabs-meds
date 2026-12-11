@@ -14,7 +14,17 @@ import { makeLog, makeMed, makeSnooze, resetDb } from '../../test/db'
 // from the med, with Save at the bottom. Through the real App, so Save's toast and the
 // navigation to Meds are the real ones.
 
-const updates = vi.hoisted(() => ({ fail: false }))
+// The data layer as written, unless a test makes updateMed fail, or deleteSnooze fail for one snooze.
+const updates = vi.hoisted(() => ({ fail: false, failSnooze: null as string | null }))
+vi.mock('../../data/snoozes', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../data/snoozes')>()
+  return {
+    ...actual,
+    deleteSnooze: vi.fn((id: string) =>
+      updates.failSnooze === id ? Promise.reject(new Error('QuotaExceededError')) : actual.deleteSnooze(id),
+    ),
+  }
+})
 vi.mock('../../data/meds', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../data/meds')>()
   return {
@@ -49,6 +59,8 @@ let calls: string[] = []
 beforeEach(async () => {
   await resetDb()
   updates.fail = false
+  updates.failSnooze = null
+  vi.clearAllMocks() // the data mocks count calls per test
   calls = []
   vi.spyOn(inAppNotifier, 'syncSchedule').mockImplementation(async () => {
     calls.push('sync')
@@ -207,6 +219,7 @@ describe('Edit med', () => {
     })
     await setSetting('timeFormat', '24h') // the arrow keys then run through all 24 hours
     await renderEdit(once)
+    await waitFor(() => expect(screen.queryByRole('spinbutton', { name: /^AM\/PM,/ })).toBeNull())
 
     stepHour(t.time(null), 1) // 08:00 -> 09:00
     await press(t.addTime) // the next round hour: 11:00
@@ -269,7 +282,7 @@ describe('Edit med', () => {
     fireEvent.change(nameField(), { target: { value: 'Metformin XR' } })
     await press(t.save)
 
-    await waitFor(() => expect(toast()).toHaveTextContent(t.didNotSave))
+    await waitFor(() => expect(toast()).toHaveTextContent(t.saveFailed))
     expect(error).toHaveBeenCalledWith(expect.any(String), 'Error')
     expect(nameField()).toHaveValue('Metformin XR')
     expect(button(t.save)).toBeEnabled()
@@ -286,6 +299,71 @@ describe('Edit med', () => {
     await save()
 
     expect(toast()).toHaveTextContent(t.saved)
+  })
+
+  it('B: a snooze that fails to delete stops the save before the med changes; the ones deleted are cancelled, and a retry drops the rest', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const first = makeSnooze({ id: 'a-today', medId: metformin.id, slotAt: todaySlot, fireAt: NOW + 5 * MIN })
+    const second = makeSnooze({ id: 'b-today', medId: metformin.id, slotAt: todaySlot, fireAt: NOW + 15 * MIN })
+    await db.snoozes.bulkAdd([first, second, yesterdaySnooze])
+    updates.failSnooze = 'b-today'
+    await renderEdit(metformin)
+
+    stepHour(t.time(1), 1) // 08:00 -> 09:00
+    await press(t.save)
+
+    await waitFor(() => expect(toast()).toHaveTextContent(t.saveFailed))
+    expect(error).toHaveBeenCalledWith(expect.any(String), 'Error')
+    expect(location.pathname).toBe(`/meds/${metformin.id}`)
+    expect((await db.meds.get(metformin.id))?.periods).toHaveLength(1) // the schedule did not change
+    await waitFor(() => expect(calls).toEqual(['cancel:a-today']))
+
+    updates.failSnooze = null
+    await save()
+
+    expect(toast()).toHaveTextContent(t.newTimes)
+    expect((await db.meds.get(metformin.id))?.periods).toHaveLength(2)
+    expect((await db.snoozes.toArray()).map((s) => s.id)).toEqual(['yesterday'])
+    await waitFor(() => expect(calls).toEqual(['cancel:a-today', 'cancel:b-today', 'sync']))
+  })
+
+  it('B: when updateMed fails after the stale snoozes went, it says so and still cancels them', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await db.snoozes.bulkAdd([todaySnooze, yesterdaySnooze])
+    updates.fail = true
+    await renderEdit(metformin)
+
+    stepHour(t.time(1), 1)
+    await press(t.save)
+
+    await waitFor(() => expect(toast()).toHaveTextContent(t.saveFailed))
+    expect((await db.meds.get(metformin.id))?.periods).toHaveLength(1)
+    await waitFor(() => expect(calls).toEqual(['cancel:today']))
+    expect(button(t.save)).toBeEnabled()
+  })
+
+  it('E: Enter in the name field saves', async () => {
+    await renderEdit(metformin)
+
+    fireEvent.change(nameField(), { target: { value: 'Metformin XR' } })
+    act(() => nameField().focus())
+    fireEvent.keyDown(nameField(), { key: 'Enter' })
+
+    await waitFor(() => expect(location.pathname).toBe('/meds'))
+    expect((await db.meds.get(metformin.id))?.name).toBe('Metformin XR')
+  })
+
+  it('H: a double press on Save saves once', async () => {
+    const { updateMed } = await import('../../data/meds')
+    await renderEdit(metformin)
+
+    await act(async () => {
+      fireEvent.click(button(t.save))
+      fireEvent.click(button(t.save))
+    })
+
+    await waitFor(() => expect(location.pathname).toBe('/meds'))
+    expect(vi.mocked(updateMed)).toHaveBeenCalledTimes(1)
   })
 
   it('shows "no longer exists" for an unknown med, with a way back to Meds', async () => {
