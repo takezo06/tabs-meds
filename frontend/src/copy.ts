@@ -328,11 +328,11 @@ export const copy = {
     remindersHeading: 'Reminders',
     // What the reminder channel does now, by the notifier's state (Task I adds the actions).
     reminderState: {
-      unsupported: 'Reminders while the app is open.', // DRAFT
-      on: 'Reminders are on, even when the app is closed.', // DRAFT
-      off: 'Reminders are off. You only get them while the app is open.', // DRAFT
-      denied: "Reminders are blocked in your phone's settings. You only get them while the app is open.", // DRAFT
-      needsInstall: 'To get reminders when the app is closed, add Tabs Meds to your home screen.', // DRAFT
+      unsupported: "This browser can't show reminders when Tabs is closed. Keep it open, or try Chrome.", // DRAFT
+      on: 'Reminders are on for this phone.', // DRAFT
+      off: 'Reminders are off.', // DRAFT
+      denied: 'Reminders are blocked in your browser settings.', // DRAFT
+      needsInstall: 'Add Tabs to your home screen first, then turn reminders on.', // DRAFT
     },
     displayHeading: 'Display',
     theme: 'Theme',
@@ -377,6 +377,38 @@ export const copy = {
     ask: (time: string, name: string) => `Want a reminder at ${time} for ${name}?`, // DRAFT
     turnOn: 'Turn on reminders', // DRAFT
     notNow: 'Not now', // DRAFT
+    // /reminders without a med (from Today's line or Settings).
+    askAll: 'Want reminders for your meds, even when Tabs is closed?', // DRAFT
+    turningOn: 'Turning on\u2026', // DRAFT: Turn on while the browser and the server answer
+    on: 'Reminders are on.', // DRAFT: the toast, and /reminders when they are on already
+    // enable() answered off although the person allowed notifications: the server or the push service failed.
+    failed: "Couldn't reach Tabs. Check your connection and try again.", // DRAFT
+    continue: 'Continue', // DRAFT
+    backToToday: 'Back to Today', // DRAFT
+    // How to allow notifications again in Chrome on Android, under "Reminders are blocked...".
+    allowTitle: 'To allow them in Chrome:', // DRAFT
+    allowSteps: [
+      'Tap the icon at the left of the web address.', // DRAFT
+      'Tap Permissions, then Notifications.', // DRAFT
+      'Choose Allow, then come back to Tabs.', // DRAFT
+    ],
+    // The iPhone install guide: the words in `strong` are the ones on the phone's screen.
+    installLead: 'Add Tabs to your home screen first, then turn reminders on.', // DRAFT
+    installSteps: [
+      { before: 'Tap ', strong: 'Share', after: ' in Safari.' }, // DRAFT: the Share icon shows before the word
+      { before: 'Tap ', strong: 'Add to Home Screen', after: '.' }, // DRAFT
+      { before: 'Open ', strong: 'Tabs', after: ' from your home screen, then turn reminders on there.' }, // DRAFT
+    ],
+    gotIt: 'Got it', // DRAFT
+    // Settings, when Tabs is not on the home screen yet: opens the guide.
+    showHow: 'Show me how', // DRAFT
+    // Today's line: "Reminders are off · Turn on", and a button that hides it for 7 days.
+    offLine: 'Reminders are off', // DRAFT
+    turnOnShort: 'Turn on', // DRAFT
+    separator: '\u00b7', // the dot between "Reminders are off" and Turn on, hidden from screen readers
+    hide: 'Hide', // DRAFT: the button's word on screen
+    hideFor: 'for a week', // DRAFT: read out after it ("Hide for a week"), hidden on screen
+    saveFailed: "That didn't save. Please try again.", // DRAFT: hiding the line failed (R85)
   },
 
   // owner: Track H
