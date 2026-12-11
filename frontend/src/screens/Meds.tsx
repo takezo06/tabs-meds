@@ -116,10 +116,12 @@ function MedRow({ med }: { med: Med }): JSX.Element {
       {/* Decorative: the name is right beside it. */}
       <MedIcon look={med.look} label={null} />
       <span className="meds-row-text">
-        <span className="meds-row-name">{med.name}</span>
+        <span className="meds-row-name" translate="no">
+          {med.name}
+        </span>{' '}
         <span className="meds-row-detail">
-          {formatAmount(med.amount, med.unit)}
-          <span aria-hidden="true">{` ${t.separator} `}</span>
+          {/* The spaces stay outside the hidden dot, so the link's name never reads "tabletEvery". */}
+          {formatAmount(med.amount, med.unit)} <span aria-hidden="true">{t.separator}</span>{' '}
           {scheduleSummary(currentOf(med), timeFormat)}
         </span>
       </span>
