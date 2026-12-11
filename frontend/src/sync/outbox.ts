@@ -1,0 +1,252 @@
+import { LIMITS, rulesFor, type MedSchedule, type PushSubscriptionJSON, type TimeRule } from '@tabs-meds/shared'
+import { deviceTimeZone, nowForEvent } from '../clock'
+import { currentPeriod } from '../data/meds'
+import { getSetting, setSetting } from '../data/settings'
+import { db } from '../db/db'
+import type { OutboxItem, Settings } from '../domain/types'
+import { createSnooze, deleteSnooze, putRules, putSubscription, type ApiResult, type FetchFn } from './api'
+
+// The queue of changes the reminders server has yet to hear about (DESIGN.md 6.9). Items keep
+// only what they need to be sent: putRules and putSubscription payloads are built when they are
+// sent, from the meds and the push subscription as they are then. Time comes only from the `now`
+// arguments. Logs name the item kind and the result kind (and status), never endpoints, tokens,
+// ids, med names or bodies.
+
+/** Omit applied to each member of a union, so each kind keeps its own fields. */
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
+
+/** An item as callers give it: the outbox fills in id, createdAt, attempts and nextAttemptAt. */
+export type NewOutboxItem = DistributiveOmit<OutboxItem, 'id' | 'createdAt' | 'attempts' | 'nextAttemptAt'>
+
+type Device = NonNullable<Settings['device']>
+
+const BACKOFF_BASE_MS = 30_000
+const BACKOFF_MAX_MS = 60 * 60_000
+
+/** Called after every enqueue that queued or cancelled something: startOutboxTriggers' flush. */
+const enqueueListeners = new Set<() => void>()
+
+/** The id of the item being sent now, so a deleteSnooze never cancels a createSnooze already on its way. */
+let sending: number | null = null
+
+/**
+ * Queues a change for the server. Does nothing when the phone has no device (reminders are off).
+ * A new putRules or putSubscription replaces any pending one of the same kind. A deleteSnooze
+ * removes a pending createSnooze with the same id instead of queuing, unless that createSnooze is
+ * being sent right now: then the deleteSnooze is queued, after it.
+ */
+export async function enqueue(item: NewOutboxItem, now: number): Promise<void> {
+  const changed = await db.transaction('rw', db.settings, db.outbox, async () => {
+    if ((await getSetting('device')) === null) return false
+    if (item.kind === 'putRules' || item.kind === 'putSubscription') {
+      await db.outbox.where('kind').equals(item.kind).delete()
+    } else if (item.kind === 'deleteSnooze') {
+      const pending = await db.outbox
+        .where('kind')
+        .equals('createSnooze')
+        .filter((queued) => queued.kind === 'createSnooze' && queued.snoozeId === item.snoozeId && queued.id !== sending)
+        .primaryKeys()
+      if (pending.length > 0) {
+        await db.outbox.bulkDelete(pending)
+        return true
+      }
+    }
+    const row: OutboxItem = { ...item, createdAt: now, attempts: 0, nextAttemptAt: now }
+    await db.outbox.add(row)
+    return true
+  })
+  if (changed) for (const listener of [...enqueueListeners]) listener()
+}
+
+export interface FlushResult {
+  /** Items the server accepted. */
+  sent: number
+  /** Items still queued. */
+  left: number
+}
+
+let running: Promise<FlushResult> | null = null
+let rerun: Promise<FlushResult> | null = null
+
+/**
+ * Sends the due items in id order. One flush runs at a time: a call made while one runs gets one
+ * more flush after it (calls made meanwhile share that one), never a parallel one.
+ */
+export async function flushOutbox(now: number, f?: FetchFn): Promise<FlushResult> {
+  if (running === null) {
+    running = flushOnce(now, f).finally(() => {
+      running = null
+    })
+    return running
+  }
+  rerun ??= running
+    .catch(() => undefined)
+    .then(() => {
+      rerun = null
+      return flushOutbox(now, f)
+    })
+  return rerun
+}
+
+/**
+ * Flushes on start, when the browser comes online, when the page becomes visible and after each
+ * enqueue. Returns a function that removes every listener it added.
+ */
+export function startOutboxTriggers(): () => void {
+  const flush = () => {
+    flushOutbox(nowForEvent()).catch((error: unknown) => {
+      console.error('Outbox flush failed:', error instanceof Error ? error.name : typeof error)
+    })
+  }
+  const onVisibilityChange = () => {
+    if (document.visibilityState === 'visible') flush()
+  }
+  window.addEventListener('online', flush)
+  document.addEventListener('visibilitychange', onVisibilityChange)
+  enqueueListeners.add(flush)
+  flush()
+  return () => {
+    window.removeEventListener('online', flush)
+    document.removeEventListener('visibilitychange', onVisibilityChange)
+    enqueueListeners.delete(flush)
+  }
+}
+
+/** What happened to one item: the server's answer, or dropped without a request. */
+type Outcome = ApiResult<unknown> | { ok: false; kind: 'dropped'; status?: undefined }
+
+async function flushOnce(now: number, f?: FetchFn): Promise<FlushResult> {
+  let sent = 0
+  const ids = await db.outbox.toCollection().primaryKeys() // ascending: id order
+  for (const id of ids) {
+    const device = await getSetting('device')
+    if (device === null) break
+    const item = await db.outbox.get(id)
+    // Gone (sent, cancelled or replaced) since the flush began, or not due yet.
+    if (item === undefined || item.nextAttemptAt > now) continue
+    // A deleteSnooze must not overtake the createSnooze it undoes.
+    if (item.kind === 'deleteSnooze' && (await createQueuedBefore(item.snoozeId, id))) continue
+
+    sending = id
+    try {
+      const { outcome, revision } = await send(item, device, now, f)
+      if (outcome.ok) {
+        await db.transaction('rw', db.settings, db.outbox, async () => {
+          await db.outbox.delete(id)
+          // The server ignores a revision at or below the one it has, so storing it after any ok is safe.
+          if (revision !== undefined) await setSetting('rulesRevision', revision)
+        })
+        sent++
+        continue
+      }
+      log(item.kind, outcome)
+      switch (outcome.kind) {
+        case 'dropped':
+        case 'rejected':
+          await db.outbox.delete(id)
+          break
+        case 'gone':
+          await forgetDevice(device)
+          return { sent, left: await db.outbox.count() }
+        case 'retry':
+        case 'network': {
+          const attempts = item.attempts + 1
+          // update, not put: an item cancelled or replaced meanwhile stays gone.
+          await db.outbox.update(id, { attempts, nextAttemptAt: now + Math.min(BACKOFF_BASE_MS * 2 ** attempts, BACKOFF_MAX_MS) })
+          if (outcome.kind === 'network') return { sent, left: await db.outbox.count() }
+          break
+        }
+      }
+    } finally {
+      sending = null
+    }
+  }
+  return { sent, left: await db.outbox.count() }
+}
+
+/** Sends one item, building putRules and putSubscription payloads now. */
+async function send(
+  item: OutboxItem,
+  device: Device,
+  now: number,
+  f: FetchFn | undefined,
+): Promise<{ outcome: Outcome; revision?: number }> {
+  switch (item.kind) {
+    case 'putRules': {
+      const revision = Math.max(now, (await getSetting('rulesRevision')) + 1)
+      const outcome = await putRules(device, { revision, timeZone: deviceTimeZone(), rules: await currentRules() }, f)
+      return { outcome, revision }
+    }
+    case 'putSubscription': {
+      const subscription = await currentSubscription()
+      if (subscription === null) return { outcome: { ok: false, kind: 'dropped' } }
+      return { outcome: await putSubscription(device, { subscription }, f) }
+    }
+    case 'createSnooze': {
+      // The server takes only a fireAt from 1 minute to 24 hours ahead (both ends included).
+      const ahead = item.fireAt - now
+      if (ahead < LIMITS.snoozeMinAheadMs || ahead > LIMITS.snoozeMaxAheadMs) {
+        return { outcome: { ok: false, kind: 'dropped' } }
+      }
+      return { outcome: await createSnooze(device, { snoozeId: item.snoozeId, fireAt: item.fireAt }, f) }
+    }
+    case 'deleteSnooze':
+      return { outcome: await deleteSnooze(device, item.snoozeId, f) }
+  }
+}
+
+/** The rules for the active meds' current periods, as `rulesFor` takes them (no `from` or `to`). */
+async function currentRules(): Promise<TimeRule[]> {
+  const meds = await db.meds.where('status').equals('active').toArray()
+  const schedules = meds.map((med): MedSchedule => {
+    const { schedule, startDate, endDate } = currentPeriod(med)
+    return endDate === undefined ? { schedule, startDate } : { schedule, startDate, endDate }
+  })
+  return rulesFor(schedules)
+}
+
+/**
+ * The browser's current push subscription, or null when there is none (or no service worker, as
+ * in phase 1). getRegistration, not `ready`: `ready` never settles when no worker is registered.
+ */
+async function currentSubscription(): Promise<PushSubscriptionJSON | null> {
+  try {
+    const registration = await navigator.serviceWorker?.getRegistration()
+    const json = (await registration?.pushManager.getSubscription())?.toJSON()
+    const endpoint = json?.endpoint
+    const p256dh = json?.keys?.p256dh
+    const auth = json?.keys?.auth
+    if (!endpoint || !p256dh || !auth) return null
+    return { endpoint, keys: { p256dh, auth } }
+  } catch {
+    return null
+  }
+}
+
+/** Whether a createSnooze for `snoozeId` is queued ahead of item `id`. */
+async function createQueuedBefore(snoozeId: string, id: number): Promise<boolean> {
+  const count = await db.outbox
+    .where('kind')
+    .equals('createSnooze')
+    .filter((queued) => queued.kind === 'createSnooze' && queued.snoozeId === snoozeId && (queued.id ?? Infinity) < id)
+    .count()
+  return count > 0
+}
+
+/**
+ * The server no longer knows this phone (401/404): reminders are off, visibly (Task I shows the
+ * line), and nothing queued for it can be sent. Skipped if the phone registered again meanwhile.
+ */
+async function forgetDevice(device: Device): Promise<void> {
+  await db.transaction('rw', db.settings, db.outbox, async () => {
+    if ((await getSetting('device'))?.deviceId !== device.deviceId) return
+    await setSetting('device', null)
+    await db.outbox.clear()
+  })
+}
+
+/** Logs a failed item by kinds (and status) only. */
+function log(itemKind: OutboxItem['kind'], outcome: Exclude<Outcome, { ok: true }>): void {
+  if (outcome.kind === 'network' || outcome.kind === 'retry') return // expected while offline; the item stays queued
+  console.warn('Outbox item not sent:', itemKind, outcome.kind, ...(outcome.status === undefined ? [] : [outcome.status]))
+}

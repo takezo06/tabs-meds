@@ -160,7 +160,7 @@ function undoChange(before: Med, after: Med, snoozes: Snooze[]): Undo {
 }
 
 /** The current period: the last one (a med always has one). */
-function currentPeriod(med: Med): SchedulePeriod {
+export function currentPeriod(med: Med): SchedulePeriod {
   return med.periods[med.periods.length - 1]
 }
 
