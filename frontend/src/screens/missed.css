@@ -1,0 +1,84 @@
+/* The missed-dose screen (Track E), after the kit's "Missed dose" board: back link, the Missed
+   chip, the heading, the question, the med in a card, and the help line and answers at the foot,
+   in thumb reach. Built on ui.css; the card has the app's one radius and a 1px border, no shadow. */
+
+/* A column that fills main (which fills the window), so the foot sits at the bottom when there
+   is room. Under large text it simply follows the rest and the page scrolls. Where :has() is not
+   supported main stays a block: the foot then follows the card, and nothing else changes. */
+.app main:has(> .missed) {
+  display: flex;
+  flex-direction: column;
+}
+.missed,
+.missed .page {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+/* The chip shows above the heading, as in the kit, but follows it in reading order (Page puts the
+   heading first): "You missed your 8:00 AM dose. 1 of 3. Missed." */
+.missed .page-back {
+  order: -2;
+  align-self: flex-start;
+}
+.missed-status {
+  order: -1;
+  align-self: flex-start;
+  margin: 0 0 var(--space-3);
+}
+/* The kit's large heading: 32 / 800. */
+.missed .page-title h1 {
+  margin-bottom: var(--space-3);
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.missed-question {
+  margin: 0 0 var(--space-5);
+}
+
+.missed-med {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+.missed-med-text {
+  flex: 1 1 8em;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.missed-med-text p {
+  margin: 0;
+}
+.missed-med-name {
+  font-size: var(--text-heading);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.missed-foot {
+  margin-top: auto;
+  padding-top: var(--space-6);
+}
+.missed-help {
+  margin: 0 0 var(--space-4);
+}
+.missed-actions {
+  display: grid;
+  gap: var(--space-3);
+}
+.missed-actions .button {
+  width: 100%;
+}
+
+/* Nothing to ask about: one line and the way back. */
+.missed-empty p {
+  margin: 0 0 var(--space-4);
+}

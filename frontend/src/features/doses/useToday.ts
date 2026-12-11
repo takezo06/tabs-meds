@@ -19,6 +19,9 @@ export interface TodayData {
   meds: Med[]
   /** Logs whose slot is yesterday or today: scheduled doses, and as-needed logs (slot = time taken). */
   logs: DoseLog[]
+  /** The range `logs` covers, [logsFrom, logsTo): the start of yesterday to the start of tomorrow. */
+  logsFrom: number
+  logsTo: number
   snoozes: Snooze[]
   /** Today's doses, for the list and the progress (Review Focus 2). */
   todayDoses: Dose[]
@@ -39,15 +42,43 @@ export function useTodayDoses(): TodayData {
   const yesterday = addDays(today, -1)
   const meds = useMeds()
   const snoozes = useSnoozes()
-  const logs = useLogsBetween(localToUtc(yesterday, '00:00', tz), localToUtc(addDays(today, 1), '00:00', tz))
+  const logsFrom = localToUtc(yesterday, '00:00', tz)
+  const logsTo = localToUtc(addDays(today, 1), '00:00', tz)
+  const logs = useLogsBetween(logsFrom, logsTo)
   const timeFormat = useSetting('timeFormat')
 
   return useMemo(() => {
     if (meds === undefined || snoozes === undefined || logs === undefined) {
-      return { loading: true, now, tz, today, timeFormat, meds: NONE, logs: NONE, snoozes: NONE, todayDoses: NONE, ahead: NONE }
+      return {
+        loading: true,
+        now,
+        tz,
+        today,
+        timeFormat,
+        meds: NONE,
+        logs: NONE,
+        logsFrom,
+        logsTo,
+        snoozes: NONE,
+        todayDoses: NONE,
+        ahead: NONE,
+      }
     }
     const todayDoses = dosesOnDate(meds, logs, snoozes, today, tz, now)
     const stillDue = dosesOnDate(meds, logs, snoozes, yesterday, tz, now).filter((dose) => dose.status === 'due')
-    return { loading: false, now, tz, today, timeFormat, meds, logs, snoozes, todayDoses, ahead: [...stillDue, ...todayDoses] }
-  }, [meds, snoozes, logs, now, tz, today, yesterday, timeFormat])
+    return {
+      loading: false,
+      now,
+      tz,
+      today,
+      timeFormat,
+      meds,
+      logs,
+      logsFrom,
+      logsTo,
+      snoozes,
+      todayDoses,
+      ahead: [...stillDue, ...todayDoses],
+    }
+  }, [meds, snoozes, logs, logsFrom, logsTo, now, tz, today, yesterday, timeFormat])
 }
