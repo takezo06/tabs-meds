@@ -117,7 +117,8 @@ describe('the first save', () => {
     const [med] = await db.meds.toArray()
     expect(location.search).toBe(`?med=${med.id}`)
     expect(screen.getByText(m.added('Metformin'))).toBeInTheDocument()
-    expect(notifier.syncSchedule).toHaveBeenCalled()
+    // afterWrite runs after the redirect and queues the notifier call (R81): it lands a moment later.
+    await waitFor(() => expect(notifier.syncSchedule).toHaveBeenCalled())
   })
 
   it.each<ReminderState>(['on', 'denied', 'unsupported'])('goes to Today when reminders are %s', async (state) => {
