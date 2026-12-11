@@ -1,5 +1,5 @@
 import { addDays, localToUtc, scheduleToRule, slotsOnDate, zonedParts } from '@tabs-meds/shared'
-import type { Dose, DoseLog, DoseStatus, LocalDate, Med, SchedulePeriod, Snooze } from './types'
+import type { Dose, DoseLog, DoseStatus, LocalDate, Med, Schedule, SchedulePeriod, Snooze } from './types'
 
 /**
  * The dose engine (DESIGN.md §4): which doses a day holds and the state of each, Taken, Due now,
@@ -41,15 +41,23 @@ export function statusOf(
  * is never born Missed. A slot belongs to the day it was scheduled on, so a 23:30 dose logged at
  * 00:10 stays on the day before.
  *
- * A schedule edit applies from now, and the old schedule's past unlogged slots that day drop out
- * (the spec, R53). So a period an edit closed, one whose next period starts exactly at its `to`,
- * gives no slots on the local date of its `to`, and its usual slots on every earlier date. A finish
- * is no edit, even with a restart later: it keeps its slots before `to`.
+ * A schedule edit applies from now, and the old schedule's past unlogged slots that day drop out,
+ * snoozed ones too (the spec, R53). An edit is where a period ends and the next one starts at that
+ * same instant with another schedule. Schedules compare as values: kind, times, days, interval hours
+ * and start time, with times and days as sets, as the rules read them (R58). So a period gives no
+ * slots on the local date of the edit that ended its schedule, and its usual slots on every earlier
+ * date.
  *
- * Logged doses never vanish: a log on `date` that no slot matches any more still shows, unless the
- * period covering its slot is as needed (those logs are History's, not this list's). That is also
- * how the logged doses of an edited period stay on the day of the edit. A dose's snooze is the
- * latest `fireAt` among the snoozes for its med and slot.
+ * A change of dates alone (start or end) is no edit: the periods it splits are one schedule, so their
+ * slots before it stay, unless a real edit ends that schedule later the same day (R58). A finish is
+ * no edit either, even with a restart later: it keeps its slots before `to`.
+ *
+ * Logged doses never vanish: a log on `date` that no slot matches any more still shows, unless it is
+ * an as-needed log, which is History's, not this list's. An as-needed log is one written at its slot
+ * (`at === slotAt`, as logAsNeeded writes it) that an as-needed period covers. A scheduled dose
+ * logged early or late is not one, even when the med became as needed before its slot (R59). That
+ * is also how the logged doses of an edited period stay on the day of the edit. A dose's snooze is
+ * the latest `fireAt` among the snoozes for its med and slot.
  */
 export function dosesOnDate(
   meds: Med[],
@@ -69,12 +77,12 @@ export function dosesOnDate(
     const slots = new Set<number>()
     for (const [index, period] of med.periods.entries()) {
       if (period.from >= near.end || (period.to ?? Infinity) <= near.start) continue
-      if (editedOn(period, med.periods[index + 1], date, tz)) continue
+      if (editedOn(med.periods, index, date, tz)) continue
       for (const slotAt of periodSlots(period, date, tz)) slots.add(slotAt)
     }
     for (const log of nearLogs) {
       if (log.medId !== med.id || slots.has(log.slotAt)) continue
-      if (zonedParts(log.slotAt, tz).date === date && !isAsNeeded(med, log.slotAt)) slots.add(log.slotAt)
+      if (zonedParts(log.slotAt, tz).date === date && !isAsNeeded(med, log)) slots.add(log.slotAt)
     }
     for (const slotAt of slots) {
       const key = doseKey(med.id, slotAt)
@@ -174,20 +182,53 @@ function periodSlots(period: SchedulePeriod, date: LocalDate, tz: string): numbe
 }
 
 /**
- * R53: whether an edit closed `period` on `date`. The next period starts exactly at its `to` (a finish
- * has no next period, and a restart starts later), and that `to` falls on `date` in `tz`.
+ * R53, R58: whether an edit ended the schedule of `periods[index]` on `date`. It follows the schedule
+ * through the periods after it that start exactly where the one before ends with the same schedule
+ * (changes of dates alone), to the first that brings another schedule. That edit's instant must fall
+ * on `date` in `tz`. A finish has no period after it, and a restart starts later: neither is an edit.
  */
-function editedOn(period: SchedulePeriod, next: SchedulePeriod | undefined, date: LocalDate, tz: string): boolean {
-  return period.to !== undefined && next?.from === period.to && zonedParts(period.to, tz).date === date
+function editedOn(periods: readonly SchedulePeriod[], index: number, date: LocalDate, tz: string): boolean {
+  let last = periods[index]
+  for (const next of periods.slice(index + 1)) {
+    if (last.to === undefined || next.from !== last.to) return false // not back to back: a finish, then a restart
+    if (!sameSchedule(last.schedule, next.schedule)) return zonedParts(last.to, tz).date === date
+    last = next // the same schedule with other dates: it carries on
+  }
+  return false // still current, or finished
+}
+
+/** R58: whether two schedules are the same: same kind and values, with times and days as sets. */
+function sameSchedule(a: Schedule, b: Schedule): boolean {
+  switch (a.kind) {
+    case 'daily':
+      return b.kind === 'daily' && sameSet(a.times, b.times)
+    case 'weekdays':
+      return b.kind === 'weekdays' && sameSet(a.days, b.days) && sameSet(a.times, b.times)
+    case 'interval':
+      return b.kind === 'interval' && a.everyHours === b.everyHours && a.startTime === b.startTime
+    case 'asNeeded':
+      return b.kind === 'asNeeded'
+  }
+}
+
+/** Whether two lists hold the same values in any order, repeats aside, as slotsOnDate reads them. */
+function sameSet<T>(a: readonly T[], b: readonly T[]): boolean {
+  const inA = new Set(a)
+  const inB = new Set(b)
+  return inA.size === inB.size && [...inA].every((value) => inB.has(value))
 }
 
 function covers(period: SchedulePeriod, instant: number): boolean {
   return period.from <= instant && instant < (period.to ?? Infinity)
 }
 
-/** R9: a log is as needed when the period covering its slot is. A slot no period covers is not. */
-function isAsNeeded(med: Med, slotAt: number): boolean {
-  return med.periods.find((period) => covers(period, slotAt))?.schedule.kind === 'asNeeded'
+/**
+ * R9, R59: whether `log` is an as-needed log: written at its slot, as logAsNeeded does, under an
+ * as-needed period. A log no period covers is not one.
+ */
+function isAsNeeded(med: Med, log: DoseLog): boolean {
+  if (log.at !== log.slotAt) return false // logged early or late: a scheduled dose
+  return med.periods.find((period) => covers(period, log.slotAt))?.schedule.kind === 'asNeeded'
 }
 
 function makeDose(
