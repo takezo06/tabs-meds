@@ -113,10 +113,12 @@ describe('Missed dose: one at a time', () => {
 
     const next = await findMissedHeading(at('08:00'))
     expect(screen.getByText(copy.missed.position(2, 3))).toBeInTheDocument()
-    expect(next).toHaveFocus()
+    // Focus moves in an effect after the heading changes, and the notifier runs in the
+    // background after the write (R81): wait for each (under load they land a moment later).
+    await waitFor(() => expect(next).toHaveFocus())
     expect(toast()).toHaveTextContent(text(copy.today.logged(time(NOW))))
     expect(await logsOf(metformin.id)).toMatchObject([{ slotAt: at('21:00', '2026-12-04'), action: 'taken', at: NOW }])
-    expect(cancelSnooze).toHaveBeenCalledWith(snoozed.id)
+    await waitFor(() => expect(cancelSnooze).toHaveBeenCalledWith(snoozed.id))
   })
 
   it('Skip this dose logs it skipped, and after the last one goes back to Today, the toast still showing', async () => {
@@ -152,7 +154,8 @@ describe('Missed dose: one at a time', () => {
 
     fireEvent.click(within(toast() as HTMLElement).getByRole('button', { name: copy.common.undo }))
 
-    expect(await findMissedHeading(at('21:00', '2026-12-04'))).toHaveFocus()
+    const back = await findMissedHeading(at('21:00', '2026-12-04'))
+    await waitFor(() => expect(back).toHaveFocus())
     expect(screen.getByText(copy.missed.position(1, 3))).toBeInTheDocument()
     expect(await logsOf(metformin.id)).toEqual([])
   })
