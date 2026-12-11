@@ -11,5 +11,8 @@ export default defineConfig({
     command: 'npm run build -- --mode e2e && npm run preview -- --port 4173 --strictPort',
     url: 'http://localhost:4173',
     reuseExistingServer: !process.env.CI,
+    // No API server in e2e builds, whatever a developer's .env.local says: specs stay on the
+    // in-app notifier unless one opts in to the test-only API base (R94/R95).
+    env: { VITE_API_BASE: '' },
   },
 })
