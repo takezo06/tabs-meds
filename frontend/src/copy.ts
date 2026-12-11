@@ -18,6 +18,9 @@ export const copy = {
     missed: 'Missed dose',
     reminders: 'Reminders',
     undoFailed: "Couldn't undo that.", // the toast, when an Undo itself fails
+    // The one screen shown when the app's storage cannot open (start.tsx).
+    storageTitle: "Tabs Meds can't save on this phone.", // DRAFT
+    storageBody: 'Your browser is blocking storage. Check that private browsing is off, then open the app again.', // DRAFT
   },
 
   // owner: lead
