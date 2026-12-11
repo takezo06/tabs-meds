@@ -1,0 +1,611 @@
+/* The shared UI kit (Track B) on top of styles/tokens.css: icons, Button, StatusChip,
+   MedIcon, Page, Sheet, Toast, Banner, ChoiceGroup and TimeInput. Each is styled once,
+   here; screens and features keep their own styles next to them. */
+
+/* Icons grow with the text beside them. */
+.icon {
+  flex: none;
+  width: 1.25em;
+  height: 1.25em;
+}
+
+/* Button: Label 18 / 700, at least 48 px; large fills the width (the kit's Take). */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: var(--target-min);
+  min-height: var(--target-min);
+  padding: var(--space-2) var(--space-4);
+  /* Transparent until a variant colors it; in forced colors it still draws the edge. */
+  border: 2px solid transparent;
+  border-radius: var(--radius-control);
+  font-size: var(--text-label);
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  /* Each variant's [data-pressed] style is the tap feedback; it shows at once. */
+  -webkit-tap-highlight-color: transparent;
+}
+.button-large {
+  width: 100%;
+  min-height: var(--target-large);
+  padding-block: var(--space-3);
+}
+
+.button-primary {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+.button-primary[data-hovered] {
+  background: var(--color-primary-hover);
+}
+.button-primary[data-pressed] {
+  background: var(--color-primary-pressed);
+}
+
+.button-secondary {
+  border-color: var(--color-control-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+.button-secondary[data-hovered] {
+  border-color: var(--color-text);
+}
+.button-secondary[data-pressed] {
+  border-color: var(--color-text);
+  background: var(--color-surface-muted);
+}
+
+.button-quiet {
+  background: transparent;
+  color: var(--color-primary);
+}
+.button-quiet[data-hovered],
+.button-quiet[data-pressed] {
+  background: var(--color-primary-soft);
+}
+
+/* Danger (Delete, Delete all data): the quiet layout in the missed red, which is
+   text-safe: on bg 6.18 light / 6.60 dark, on surface 6.47 / 5.90, and on its soft red
+   hover and press fill (missed-bg) 5.29 / 6.34. */
+.button-danger {
+  background: transparent;
+  color: var(--color-missed-text);
+}
+.button-danger[data-hovered],
+.button-danger[data-pressed] {
+  background: var(--color-missed-bg);
+}
+
+/* Disabled: plainly grey, still readable. */
+.button[data-disabled] {
+  border-color: transparent;
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+.button-quiet[data-disabled],
+.button-danger[data-disabled] {
+  background: transparent;
+}
+
+/* StatusChip: a tinted pill, 15 / 700, its icon in the word's text-safe color. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375em;
+  max-width: 100%;
+  padding: 0.25em 0.75em 0.25em 0.625em;
+  /* Unseen normally; in forced colors, where the tint drops out, it outlines the chip. */
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-chip);
+  font-weight: 700;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+.chip-label {
+  min-width: 0;
+}
+/* "Due now" and "8:02 AM" each stay whole (domain/format.ts puts a plain space before
+   AM): under large text the chip wraps only between the word and the time. */
+.chip-word,
+.chip-time {
+  white-space: nowrap;
+}
+.chip .icon {
+  width: 1.125em;
+  height: 1.125em;
+  stroke-width: 2.5;
+}
+.chip[data-status='taken'] {
+  background: var(--color-taken-bg);
+  color: var(--color-taken-text);
+}
+.chip[data-status='later'],
+.chip[data-status='due'] {
+  background: var(--color-due-bg);
+  color: var(--color-due-text);
+}
+.chip[data-status='missed'] {
+  background: var(--color-missed-bg);
+  color: var(--color-missed-text);
+}
+.chip[data-status='skipped'] {
+  background: var(--color-skipped-bg);
+  color: var(--color-skipped-text);
+}
+
+/* MedIcon: the pill in its own color on a soft badge, every line in the outline color. */
+.med-icon {
+  display: block;
+  flex: none;
+}
+.med-icon-badge {
+  fill: var(--color-surface-muted);
+}
+.med-icon-shape {
+  stroke: var(--color-med-outline);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.med-icon-line {
+  fill: none;
+}
+.med-icon-neutral {
+  fill: var(--color-med-neutral);
+}
+
+/* Page: clear of a notch or rounded corner (index.html asks for the full screen). App's
+   <main> adds the margins and the room under the content. */
+.page {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+.page-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: var(--target-min);
+  min-height: var(--target-min);
+  /* Even padding, pulled back by as much: the chevron stays on the text's edge, and the
+     pressed background sits evenly around "< Today". */
+  margin: 0 0 var(--space-3) calc(-1 * var(--space-2));
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-control);
+  color: var(--color-primary);
+  font-weight: 700;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.page-back .icon {
+  /* The chevron's drawing sits inside its box: line it up with the text's edge. */
+  margin-inline-start: -0.3em;
+  stroke-width: 2.5;
+}
+@media (hover: hover) {
+  .page-back:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+}
+.page-back:active {
+  background: var(--color-primary-soft);
+}
+.page-title {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+.page-title h1 {
+  overflow-wrap: break-word; /* a long med name in a title */
+}
+/* After the title in reading order (Page.tsx), above it on screen. */
+.page-eyebrow {
+  order: -1;
+  margin: 0 0 var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+/* Sheet: a bottom sheet over a dimmed page, above the tab bar, clear of the home indicator. */
+.sheet-overlay {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 10;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  /* React Aria sets the visible viewport's height, so an on-screen keyboard never hides the sheet. */
+  height: var(--visual-viewport-height, 100dvh);
+  background: var(--color-scrim);
+}
+.sheet {
+  width: 100%;
+  max-width: 34rem;
+  max-height: calc(100% - var(--space-6));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-4) calc(var(--space-4) + env(safe-area-inset-right)) calc(var(--space-5) + env(safe-area-inset-bottom))
+    calc(var(--space-4) + env(safe-area-inset-left));
+  border: 1px solid var(--color-border);
+  border-bottom: 0;
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+/* React Aria focuses the dialog itself on opening, so a screen reader reads its title.
+   It is not a control, so it draws no focus ring; everything inside it does. */
+.sheet-dialog {
+  outline: none;
+}
+.sheet-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-4);
+}
+.sheet-title {
+  flex: 1 1 12rem;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-heading);
+  font-weight: 700;
+  line-height: 1.25;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+/* Close stays at the right, on its own line too when large text wraps the title; its
+   word lines up with the sheet's edge and its target reaches into the padding. */
+.sheet-header .button-quiet {
+  margin-inline: auto calc(-1 * var(--space-3));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sheet-overlay[data-entering] {
+    animation: sheet-fade 200ms ease-out;
+  }
+  .sheet-overlay[data-exiting] {
+    animation: sheet-fade 160ms ease-in reverse forwards;
+  }
+  .sheet[data-entering] {
+    animation: sheet-rise 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .sheet[data-exiting] {
+    animation: sheet-rise 160ms ease-in reverse forwards;
+  }
+}
+@keyframes sheet-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sheet-rise {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+/* Read by screen readers, never seen: the polite announcer (Toast.tsx). */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Toast: one line of feedback, often with Undo, above the tab bar (or the home
+   indicator) and as wide as main at most. Its top never rises past the middle of the
+   screen, so the top half (Today's Next card and its Take) stays clear; longer words
+   scroll inside it, under buttons that stay in view. It wears the other theme's colors
+   (kit board 8): Undo is the app's primary button in them, Close (persistent toasts)
+   the quiet one. */
+.toast-host {
+  --toast-bottom: calc(max(var(--tabbar-height, 0px), env(safe-area-inset-bottom)) + var(--space-3));
+  position: fixed;
+  z-index: 5; /* over the page, under a sheet */
+  inset-inline: 0;
+  bottom: max(var(--tabbar-height, 0px), env(safe-area-inset-bottom));
+  max-width: 34rem; /* main's */
+  margin-inline: auto;
+  padding-inline: calc(var(--space-4) + env(safe-area-inset-left)) calc(var(--space-4) + env(safe-area-inset-right));
+  /* The gap above the tab bar is the host's own: its height is all the room a toast
+     takes, which Toast.tsx publishes as --toast-height. */
+  padding-block-end: var(--space-3);
+  pointer-events: none; /* an empty host never takes a tap */
+}
+.toast-message {
+  flex: 1 1 12rem;
+  min-width: 0;
+  font-size: var(--text-body);
+  font-weight: 700;
+  line-height: 1.35;
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+}
+.toast[data-open] {
+  --color-primary: var(--color-toast-action); /* Undo, and the focus ring */
+  --color-primary-hover: var(--color-toast-action-hover);
+  --color-primary-pressed: var(--color-toast-action-pressed);
+  --color-on-primary: var(--color-toast-on-action);
+  --color-primary-soft: var(--color-toast-soft); /* Close, hovered or pressed */
+  --color-text-muted: var(--color-toast-muted); /* Close, while it is off */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0 var(--space-3);
+  max-height: calc(50dvh - var(--toast-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  /* Unseen normally; in forced colors, where the fill drops out, it outlines the toast. */
+  border: 1px solid transparent;
+  border-radius: var(--radius-card);
+  background: var(--color-toast-bg);
+  color: var(--color-toast-text);
+  pointer-events: auto;
+}
+.toast[data-open] .toast-message {
+  padding-block: var(--space-2);
+}
+/* Undo, then Close: they wrap together, under the words when they no longer fit
+   beside them. When the words outgrow the toast, the buttons keep to its bottom edge,
+   on a band of the toast's own color that hides the words scrolling under them. */
+.toast-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  position: sticky;
+  bottom: 0;
+  background: var(--color-toast-bg);
+  box-shadow: 0 0 0 var(--space-2) var(--color-toast-bg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .toast[data-open] {
+    animation: toast-rise 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+@keyframes toast-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
+/* Banner: the in-app reminder. A card edged in primary like the Next card: the title
+   (Heading 22 / 700) with Close beside it when it can be dismissed, an optional line,
+   then the actions, which share a row while they fit. */
+.banner {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 2px solid var(--color-primary);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+.banner-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+.banner-title {
+  flex: 1 1 12rem;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-heading);
+  font-weight: 700;
+  line-height: 1.25;
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+}
+/* As in the sheet: Close stays at the right, its word on the card's inner edge. */
+.banner-header .button-quiet {
+  margin-inline: auto calc(-1 * var(--space-3));
+}
+.banner-body {
+  margin: 0;
+  overflow-wrap: break-word;
+}
+.banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.banner-actions .button {
+  flex: 1 1 auto;
+}
+
+/* Form fields (ChoiceGroup, TimeInput): a bold label over the control, then an
+   optional description, and an error in words with a warning icon. */
+.field {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.field-label {
+  font-size: var(--text-label);
+  font-weight: 700;
+}
+.field-description {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--color-missed-text);
+  font-size: var(--text-small);
+  font-weight: 700;
+}
+.field-error .icon {
+  margin-top: 0.125em;
+}
+
+/* ChoiceGroup: each option a large card, and the whole card takes the tap. The chosen
+   one gets a check in a filled circle and a heavier primary edge (an inset ring, so
+   nothing moves), not color alone. The grid layout fits as many columns as there is
+   room for; at large text, one. */
+.choice-options {
+  display: grid;
+  gap: var(--space-2);
+}
+.choice-options[data-layout='grid'] {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
+}
+.choice-field {
+  display: flex;
+  min-width: 0;
+}
+.choice {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: var(--target-large);
+  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-3);
+  border: 2px solid var(--color-control-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.choice[data-hovered] {
+  border-color: var(--color-text);
+}
+.choice[data-pressed]:not([data-selected]) {
+  background: var(--color-surface-muted);
+}
+.choice[data-selected] {
+  border-color: var(--color-primary);
+  box-shadow: inset 0 0 0 1px var(--color-primary);
+  background: var(--color-primary-soft);
+}
+/* The radio itself is hidden: the card shows the keyboard focus. */
+.choice[data-focus-visible] {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.choice-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.5em;
+  height: 1.5em;
+  border: 2px solid var(--color-control-border);
+  border-radius: 50%;
+}
+.choice[data-selected] .choice-mark {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+.choice-mark .icon {
+  width: 1em;
+  height: 1em;
+  stroke-width: 3;
+}
+.choice-text {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+/* Words, or a swatch and its name: side by side in a list, the swatch over its name in
+   a grid, so every tile lays out alike however long its name. */
+.choice-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 700;
+}
+.choice-options[data-layout='grid'] .choice-label {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+.choice-description {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+/* TimeInput: the time in parts (hour, minute, AM/PM) in one outlined box, Heading size,
+   each part a 48 px target. The part being set fills with primary, like a selection. */
+.time-field {
+  justify-items: start;
+}
+.time-input {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  max-width: 100%;
+  padding: var(--space-1);
+  border: 2px solid var(--color-control-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-heading);
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.time-input[data-hovered] {
+  border-color: var(--color-text);
+}
+.time-input[data-focus-within] {
+  border-color: var(--color-primary);
+}
+.time-input[data-invalid] {
+  border-color: var(--color-missed-text);
+}
+.time-segment {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--target-min);
+  min-height: var(--target-min);
+  padding-inline: var(--space-1);
+  border-radius: calc(var(--radius-control) - var(--space-1)); /* the input's, less its padding: they nest evenly */
+  -webkit-tap-highlight-color: transparent;
+}
+/* The hour leans on the ":" and the minute after it, so "8:00" reads as one time in
+   its 48 px parts. */
+.time-segment[data-type='hour'] {
+  justify-content: flex-end;
+}
+.time-segment[data-type='minute'] {
+  justify-content: flex-start;
+}
+/* ":" and the space before AM/PM: no target, but the space keeps its width. */
+.time-segment[data-type='literal'] {
+  min-width: 0;
+  padding-inline: 0;
+  white-space: pre;
+}
+.time-segment[data-placeholder] {
+  color: var(--color-text-muted);
+}
+.time-segment[data-focused] {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}

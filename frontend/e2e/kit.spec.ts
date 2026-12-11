@@ -1,0 +1,532 @@
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { copy } from '../src/copy'
+import { expectA11yBothThemes, expectNoOverflowAt200, expectScreenDoD, expectTargets48 } from './helpers'
+
+// The UI kit page (/__kit, development and e2e builds only): every shared component in
+// a light panel and a dark panel, a sample sheet and sample toasts. UI Definition of
+// Done, step 3, plus the theme rules the components rely on.
+
+const LIGHT_BG = 'rgb(250, 250, 247)' // --color-bg, light
+const DARK_BG = 'rgb(11, 22, 32)' // --color-bg, dark
+const SHEET_TITLE = 'Metformin, 8:00 AM'
+const BANNER_TITLE = 'Time for Metformin, 1 tablet.'
+const TOAST = 'Got it. Logged at 9:01\u00a0PM.'
+
+/** WCAG contrast ratio of two computed colors such as 'rgb(14, 110, 140)'. */
+function contrast(a: string, b: string): number {
+  const luminance = (color: string) => {
+    const [r, g, b] = color
+      .match(/[\d.]+/g)!
+      .slice(0, 3)
+      .map((value) => {
+        const c = Number(value) / 255
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+      })
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+  return (light + 0.05) / (dark + 0.05)
+}
+
+/** Scrolls the page until `control` sits at the very bottom of the window, where a toast rises. */
+async function toTheBottom(page: Page, control: Locator): Promise<void> {
+  await control.evaluate((element) => window.scrollBy(0, element.getBoundingClientRect().bottom - window.innerHeight + 4))
+  const box = (await control.boundingBox())!
+  expect(box.y + box.height, 'the control at the bottom of the window').toBeCloseTo(page.viewportSize()!.height - 4, 0)
+}
+
+/** Times inside root ("8:02 AM", from domain/format.ts): how many, and those that run over two lines. */
+function timesIn(root: Locator): Promise<{ count: number; split: string[] }> {
+  return root.evaluate((element) => {
+    const result = { count: 0, split: [] as string[] }
+    const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+    const range = document.createRange()
+    for (let node = texts.nextNode(); node !== null; node = texts.nextNode()) {
+      for (const match of (node.textContent ?? '').matchAll(/\d{1,2}:\d{2}\s(?:AM|PM)/g)) {
+        range.setStart(node, match.index)
+        range.setEnd(node, match.index + match[0].length)
+        const lines = new Set([...range.getClientRects()].map((rect) => Math.round(rect.top)))
+        result.count++
+        if (lines.size > 1) result.split.push(match[0])
+      }
+    }
+    return result
+  })
+}
+
+function panels(page: Page) {
+  return {
+    light: page.getByRole('region', { name: 'Light theme' }),
+    dark: page.getByRole('region', { name: 'Dark theme' }),
+  }
+}
+
+/** The toast's own Undo (the panels show a quiet Undo button too). */
+function toastUndo(page: Page): Locator {
+  return page.locator('.toast').getByRole('button', { name: copy.common.undo })
+}
+
+test('the kit shows every component in a light and a dark panel, and meets the UI DoD', async ({ page }) => {
+  await page.goto('/__kit')
+
+  await expect(page.getByRole('heading', { level: 1, name: 'UI kit' })).toBeVisible()
+  await expect(page.getByRole('link', { name: copy.nav.today })).toHaveAttribute('href', '/today')
+  for (const panel of Object.values(panels(page))) {
+    // Take and Snooze: on their own, and again in the reminder banner.
+    await expect(panel.getByRole('button', { name: 'Take', exact: true })).toHaveCount(2)
+    await expect(panel.getByRole('button', { name: 'Snooze 10\u00a0min' })).toHaveCount(2)
+    await expect(panel.getByRole('button', { name: 'Delete' })).toBeVisible()
+    for (const word of Object.values(copy.status)) await expect(panel.getByText(word, { exact: true }).first()).toBeVisible()
+    await expect(panel.getByText(`${copy.status.taken} 8:02 AM`).first()).toBeVisible()
+    await expect(panel.getByRole('img', { name: 'White oval tablet' }).first()).toBeVisible()
+
+    const banner = panel.getByRole('region', { name: BANNER_TITLE })
+    await expect(banner.getByText('After breakfast · 8:00\u00a0AM')).toBeVisible()
+    await expect(banner.getByRole('button', { name: copy.common.close })).toBeVisible()
+
+    await expect(panel.getByRole('radiogroup', { name: 'Theme' }).getByRole('radio', { name: 'Same as phone' })).toBeChecked()
+    await expect(panel.getByRole('radiogroup', { name: 'Shape' }).getByRole('radio')).toHaveCount(7)
+    await expect(panel.getByText('Pick how often you take it.')).toBeVisible()
+    await expect(panel.getByRole('group', { name: 'Dose time', exact: true }).getByRole('spinbutton')).toHaveText(['8', '00', 'AM'])
+    await expect(panel.getByRole('group', { name: 'Dose time, 24-hour clock' }).getByRole('spinbutton')).toHaveText(['21', '00'])
+  }
+  await expectScreenDoD(page)
+})
+
+test('the danger button (Delete) reads in red at 4.5:1 or more, in both panels', async ({ page }) => {
+  await page.goto('/__kit')
+
+  for (const panel of Object.values(panels(page))) {
+    const { text, background } = await panel.getByRole('button', { name: 'Delete' }).evaluate((button) => ({
+      text: getComputedStyle(button).color,
+      background: getComputedStyle(button.closest('.kit-panel')!).backgroundColor,
+    }))
+    expect(contrast(text, background)).toBeGreaterThanOrEqual(4.5)
+  }
+})
+
+test('a reminder banner is a named region, said politely when it appears, never an alert', async ({ page }) => {
+  await page.goto('/__kit')
+
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  // The announcer was on the page before the banners came: their words are said once, politely.
+  await expect(page.locator('[aria-live="polite"]').filter({ hasText: BANNER_TITLE })).toHaveText(
+    `${BANNER_TITLE} After breakfast · 8:00\u00a0AM`,
+  )
+  await expect(page.locator('[aria-live="assertive"]').filter({ hasText: BANNER_TITLE })).toHaveCount(0)
+})
+
+test('a toast rises at the bottom with its buttons, and the screen meets the UI DoD while it shows', async ({ page }) => {
+  await page.goto('/__kit')
+  const status = page.getByRole('status')
+  await expect(status).toHaveText('') // on the page, empty, before any toast
+
+  await page.getByRole('button', { name: 'Show a toast' }).click()
+  await expect(status).toHaveText(TOAST)
+  await toastUndo(page).focus() // it waits while focus is on it, however long the checks take
+  await expectScreenDoD(page)
+
+  await expect(status).toHaveText(TOAST)
+  await expect(toastUndo(page)).toBeFocused()
+
+  // One that stays: Close after Undo.
+  await page.getByRole('button', { name: 'Show one that stays' }).click()
+  await expect(page.locator('.toast').getByRole('button')).toHaveText([copy.common.undo, copy.common.close])
+  await expectScreenDoD(page)
+})
+
+test('a toast that stays waits as long as it takes, and Close takes it away and gives focus back', async ({ page }) => {
+  await page.clock.install()
+  await page.goto('/__kit')
+  const status = page.getByRole('status')
+  const opener = page.getByRole('button', { name: 'Show one that stays' })
+  await opener.focus()
+  await page.keyboard.press('Enter')
+
+  await page.clock.runFor(60_000)
+  await expect(status).toHaveText('Deleted Metformin.')
+
+  await page.locator('.toast').getByRole('button', { name: copy.common.close }).focus()
+  await page.keyboard.press('Enter')
+  await expect(status).toHaveText('')
+  await expect(opener).toBeFocused()
+})
+
+test('a toast never hides the end of the page or the control in focus, at 100% and 200% text', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' }) // measured where it rests, not as it rises
+  await page.goto('/__kit')
+  const toast = page.locator('.toast')
+  const height = page.viewportSize()!.height
+  const lastControls = ['Show a toast', 'Show a long toast', 'Show one that stays', 'Show one without Undo', 'Show an Undo that fails']
+  const lastContent = page.locator('main').getByRole('button').last()
+  await page.getByRole('button', { name: 'Show one that stays' }).click()
+  await expect(toast).toBeVisible()
+
+  // The room it takes, from its top to the bottom of the window (the kit has no tab bar),
+  // is published for the page, and kept up to date as the toast grows.
+  const published = async () => {
+    const room = await page.evaluate(() =>
+      parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--toast-height')),
+    )
+    return Math.abs(room - (height - (await toast.boundingBox())!.y)) < 0.5
+  }
+
+  for (const size of ['100%', '200%']) {
+    if (size === '200%') await page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+    await expect.poll(published, { message: `--toast-height at ${size} text` }).toBe(true)
+
+    // Keyboard focus lands clear of it: from the top of the page, Tab down to the last controls.
+    await page.getByRole('button', { name: 'Open a sample sheet' }).focus()
+    await page.evaluate(() => window.scrollTo(0, 0))
+    for (const name of lastControls) {
+      await page.keyboard.press('Tab')
+      await expect(page.getByRole('button', { name, exact: true })).toBeFocused()
+      const [focused, over] = [(await page.locator(':focus').boundingBox())!, (await toast.boundingBox())!]
+      const clear = focused.y + focused.height <= over.y || focused.y >= over.y + over.height
+      expect(clear, `${name} under the toast at ${size} text`).toBe(true)
+    }
+
+    // Scrolled to the bottom, the page's last content sits above it.
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    const [last, over] = [(await lastContent.boundingBox())!, (await toast.boundingBox())!]
+    expect(last.y + last.height, `the end of the page at ${size} text`).toBeLessThanOrEqual(over.y)
+  }
+})
+
+test('a toast that rises over the control with keyboard focus scrolls it clear', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' }) // measured where it rests, not as it rises
+  await page.goto('/__kit')
+  const toast = page.locator('.toast')
+  const opener = page.getByRole('button', { name: 'Show one that stays' })
+  await page.getByRole('button', { name: 'Show a long toast' }).focus()
+  await page.keyboard.press('Tab')
+  await expect(opener).toBeFocused()
+  await toTheBottom(page, opener)
+
+  await page.keyboard.press('Enter') // focus stays on the opener, where the toast rises
+
+  await expect(toast).toBeVisible()
+  await expect(opener).toBeFocused()
+  const [box, over] = [(await opener.boundingBox())!, (await toast.boundingBox())!]
+  expect(box.y + box.height, 'the opener clear of the toast').toBeLessThanOrEqual(over.y)
+})
+
+test('keyboard focus that a closing sheet gives back is clear of the toast the sheet shows', async ({ page }) => {
+  // With motion: the sheet slides away first, so focus comes back after the toast has risen.
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/__kit')
+  const toast = page.locator('.toast')
+  const opener = page.getByRole('button', { name: 'Open a sample sheet' })
+  await page.getByRole('button', { name: 'Show a toast', exact: true }).focus()
+  await page.keyboard.press('Shift+Tab')
+  await expect(opener).toBeFocused()
+  await toTheBottom(page, opener)
+  await page.keyboard.press('Enter')
+  const sheet = page.getByRole('dialog', { name: SHEET_TITLE })
+  await sheet.getByRole('button', { name: 'Taken' }).focus()
+
+  await page.keyboard.press('Enter') // the sheet closes, a toast rises, focus comes back to the opener
+
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByRole('status')).toHaveText('Got it. Logged at 8:02\u00a0AM.')
+  await expect(opener).toBeFocused()
+  await toast.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)))
+  const [box, over] = [(await opener.boundingBox())!, (await toast.boundingBox())!]
+  expect(box.y + box.height, 'the opener clear of the toast').toBeLessThanOrEqual(over.y)
+})
+
+test('a toast shown with a tap leaves the page where it is', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/__kit')
+  const opener = page.getByRole('button', { name: 'Show one that stays' })
+  await toTheBottom(page, opener)
+  const before = await page.evaluate(() => window.scrollY)
+  const box = (await opener.boundingBox())!
+
+  // A finger on the screen, there: no scrolling first, as locator.tap() would.
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+
+  await expect(page.locator('.toast')).toBeVisible()
+  expect(await page.evaluate(() => window.scrollY)).toBe(before)
+})
+
+test('a toast keeps above the tab bar, as wide as main at most, and out of the top half of the screen', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' }) // measured where it rests, not as it rises
+  await page.goto('/__kit')
+  const toast = page.locator('.toast')
+  const viewport = page.viewportSize()!
+  // The kit has no tab bar: stand one in, as TabBar publishes its height.
+  await page.evaluate(() => document.documentElement.style.setProperty('--tabbar-height', '80px'))
+
+  await page.getByRole('button', { name: 'Show a toast' }).click()
+  const box = (await toast.boundingBox())!
+  expect(box.y + box.height).toBeCloseTo(viewport.height - 80 - 12, 0)
+  expect(box.x).toBeCloseTo(16, 0)
+  expect(box.width).toBeCloseTo(viewport.width - 32, 0)
+
+  // Long words in large text: the toast grows up to the middle of the screen, no further, and Undo stays in view.
+  await page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+  await page.getByRole('button', { name: 'Show a long toast' }).click()
+  const tall = (await toast.boundingBox())!
+  expect(tall.y).toBeGreaterThanOrEqual(viewport.height / 2 - 1)
+  await expect(toastUndo(page)).toBeInViewport({ ratio: 1 })
+
+  // On a wide screen, it keeps main's width (34rem) and its middle.
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const wide = (await toast.boundingBox())!
+  const rem = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize))
+  expect(wide.width).toBeLessThanOrEqual(34 * rem)
+  expect(wide.x + wide.width / 2).toBeCloseTo(640, 0)
+})
+
+test('a toast leaves after 6 s, but waits while the pointer or the focus is on it', async ({ page }) => {
+  await page.clock.install()
+  await page.goto('/__kit')
+  const status = page.getByRole('status')
+  const opener = page.getByRole('button', { name: 'Show a toast' })
+
+  await opener.click()
+  await page.clock.runFor(4_000)
+  await expect(status).toHaveText(TOAST)
+  await page.clock.runFor(3_000)
+  await expect(status).toHaveText('')
+
+  await opener.click()
+  await page.locator('.toast').hover()
+  await page.clock.runFor(10_000)
+  await expect(status).toHaveText(TOAST)
+  await page.mouse.move(1, 1)
+  await page.clock.runFor(7_000)
+  await expect(status).toHaveText('')
+
+  await opener.click()
+  await toastUndo(page).focus()
+  await page.clock.runFor(10_000)
+  await expect(status).toHaveText(TOAST)
+  await opener.focus()
+  await page.clock.runFor(7_000)
+  await expect(status).toHaveText('')
+})
+
+test('Undo runs once, the toast closes and focus goes back where it was', async ({ page }) => {
+  await page.goto('/__kit')
+  const opener = page.getByRole('button', { name: 'Show a toast' })
+  await opener.focus()
+  await page.keyboard.press('Enter')
+
+  await toastUndo(page).focus()
+  await page.keyboard.press('Enter')
+
+  await expect(page.getByRole('status')).toHaveText('')
+  await expect(toastUndo(page)).toHaveCount(0)
+  await expect(opener).toBeFocused()
+})
+
+test('an open sheet hides the page from screen readers, but not the toast, so a toast shown as it closes is heard', async ({ page }) => {
+  await page.goto('/__kit')
+  await page.getByRole('button', { name: 'Show a long toast' }).click() // 10 s: time enough to open the sheet
+  await page.getByRole('button', { name: 'Open a sample sheet' }).click()
+  const sheet = page.getByRole('dialog', { name: SHEET_TITLE })
+  await expect(sheet).toBeVisible()
+
+  // React Aria takes the page behind the sheet away from screen readers (inert), all but the toast.
+  const outOfReach = (selector: string) =>
+    page.locator(selector).evaluate((element) => element.closest('[inert], [aria-hidden="true"]') !== null)
+  expect(await outOfReach('h1')).toBe(true)
+  expect(await outOfReach('.toast')).toBe(false)
+  await expect(page.getByRole('status')).toHaveText(/^Got it\. Logged Metformin and Vitamin D/)
+
+  await sheet.getByRole('button', { name: 'Taken' }).click()
+  await expect(page.getByRole('status')).toHaveText('Got it. Logged at 8:02\u00a0AM.')
+  await expect(sheet).toHaveCount(0)
+})
+
+test('a choice group is one tab stop, chosen or not, and the arrow keys move the choice', async ({ page }) => {
+  await page.goto('/__kit')
+  const { light } = panels(page)
+  const theme = light.getByRole('radiogroup', { name: 'Theme' })
+  const often = light.getByRole('radiogroup', { name: 'How often?' })
+
+  await theme.getByRole('radio', { name: 'Same as phone' }).focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(theme.getByRole('radio', { name: 'Light' })).toBeChecked()
+  await expect(theme.getByRole('radio', { name: 'Light' })).toBeFocused()
+
+  await page.keyboard.press('Tab') // to the next group, on its chosen option
+  await expect(light.getByRole('radiogroup', { name: 'Shape' }).getByRole('radio', { name: 'Oval' })).toBeFocused()
+  await page.keyboard.press('Tab') // nothing chosen here yet: its first option
+  await expect(often.getByRole('radio', { name: 'Every day' })).toBeFocused()
+  await page.keyboard.press('Tab') // and on, out of the group
+  expect(await often.evaluate((group) => group.contains(document.activeElement))).toBe(false)
+
+  await light.getByText('On some days').click() // a tap on the card
+  await expect(often.getByRole('radio', { name: 'On some days' })).toBeChecked()
+  await expect(light.getByText('Pick how often you take it.')).toHaveCount(0)
+})
+
+test('a time input takes a time typed on the number keyboard, and gives back "HH:MM"', async ({ page }) => {
+  await page.goto('/__kit')
+  const { light } = panels(page)
+  const field = light.getByRole('group', { name: 'Dose time', exact: true })
+
+  await field.getByRole('spinbutton').first().click()
+  await page.keyboard.type('915p')
+
+  await expect(field.getByRole('spinbutton')).toHaveText(['9', '15', 'PM'])
+  await expect(light.getByText('Value: 21:15')).toBeVisible()
+})
+
+test('each panel keeps its own theme, whatever the system theme', async ({ page }) => {
+  await page.goto('/__kit')
+  const { light, dark } = panels(page)
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expect(page.locator('body')).toHaveCSS('background-color', colorScheme === 'light' ? LIGHT_BG : DARK_BG)
+    await expect(light).toHaveCSS('background-color', LIGHT_BG)
+    await expect(light).toHaveCSS('color-scheme', 'light')
+    await expect(dark).toHaveCSS('background-color', DARK_BG)
+    await expect(dark).toHaveCSS('color-scheme', 'dark')
+  }
+})
+
+test('a saved Light or Dark theme (data-theme on <html>) wins over the system theme, and System follows it', async ({ page }) => {
+  await page.goto('/__kit')
+  const html = page.locator('html')
+  const body = page.locator('body')
+  const setTheme = (theme: 'light' | 'dark' | null) =>
+    page.evaluate((theme) => {
+      if (theme === null) delete document.documentElement.dataset.theme
+      else document.documentElement.dataset.theme = theme
+    }, theme)
+
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await setTheme('light')
+  await expect(body).toHaveCSS('background-color', LIGHT_BG)
+  await expect(html).toHaveCSS('color-scheme', 'light')
+  await setTheme(null)
+  await expect(body).toHaveCSS('background-color', DARK_BG)
+  await expect(html).toHaveCSS('color-scheme', 'dark')
+
+  await page.emulateMedia({ colorScheme: 'light' })
+  await expect(body).toHaveCSS('background-color', LIGHT_BG)
+  await setTheme('dark')
+  await expect(body).toHaveCSS('background-color', DARK_BG)
+  await expect(html).toHaveCSS('color-scheme', 'dark')
+})
+
+test('a white pill keeps an outline of at least 3:1 against its badge, in both panels', async ({ page }) => {
+  await page.goto('/__kit')
+
+  for (const panel of Object.values(panels(page))) {
+    const { outline, badge } = await panel
+      .getByRole('img', { name: 'White oval tablet' })
+      .first()
+      .evaluate((icon) => ({
+        outline: getComputedStyle(icon.querySelector('.med-icon-body')!).stroke,
+        badge: getComputedStyle(icon.querySelector('.med-icon-badge')!).fill,
+      }))
+    expect(contrast(outline, badge)).toBeGreaterThanOrEqual(3)
+  }
+})
+
+test('the sample sheet meets the UI DoD in both themes, closes on Esc and gives focus back', async ({ page }) => {
+  await page.goto('/__kit')
+  const opener = page.getByRole('button', { name: 'Open a sample sheet' })
+  await opener.focus()
+  await page.keyboard.press('Enter')
+
+  const sheet = page.getByRole('dialog', { name: SHEET_TITLE })
+  await expect(sheet).toBeVisible()
+  await expect(sheet.getByRole('heading', { name: SHEET_TITLE })).toBeVisible()
+  await expect(sheet.getByRole('button', { name: copy.common.close })).toBeVisible()
+  await expectA11yBothThemes(page)
+  await expectTargets48(page)
+  await expectNoOverflowAt200(page)
+
+  await page.keyboard.press('Escape')
+  await expect(sheet).toHaveCount(0)
+  await expect(opener).toBeFocused()
+})
+
+test('the sample sheet also closes from its Close button and from a tap outside it', async ({ page }) => {
+  await page.goto('/__kit')
+  const opener = page.getByRole('button', { name: 'Open a sample sheet' })
+  const sheet = page.getByRole('dialog', { name: SHEET_TITLE })
+
+  await opener.tap()
+  await sheet.getByRole('button', { name: copy.common.close }).tap()
+  await expect(sheet).toHaveCount(0)
+
+  await opener.tap()
+  await expect(sheet).toBeVisible()
+  await page.touchscreen.tap(20, 20) // on the dimmed page above the sheet
+  await expect(sheet).toHaveCount(0)
+})
+
+test.describe('on a 390 px wide phone', () => {
+  test.use({ viewport: { width: 390, height: 844 } })
+
+  test('200% text still fits, and no time splits across two lines, on the kit and in its sheet', async ({ page }) => {
+    await page.goto('/__kit')
+    await expect(page.getByRole('heading', { level: 1, name: 'UI kit' })).toBeVisible()
+    await expectNoOverflowAt200(page)
+
+    const largeText = await page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+    const onPage = await timesIn(page.locator('body'))
+    expect(onPage.count, 'times measured on the kit').toBeGreaterThan(0)
+    expect(onPage.split, 'times split across lines on the kit').toEqual([])
+
+    await page.getByRole('button', { name: 'Open a sample sheet' }).click()
+    const sheet = page.getByRole('dialog', { name: SHEET_TITLE })
+    await expect(sheet).toBeVisible()
+    const inSheet = await timesIn(sheet) // the page behind keeps its own times: count the sheet's alone
+    expect(inSheet.count, 'times measured in the sheet').toBeGreaterThan(0)
+    expect(inSheet.split, 'times split across lines in the sheet').toEqual([])
+    await largeText.evaluate((node) => node.parentNode?.removeChild(node))
+    await expectNoOverflowAt200(page)
+  })
+})
+
+test('the sheet slides up, except with reduced motion', async ({ page }) => {
+  await page.goto('/__kit')
+  // Probes in the states React Aria gives the sheet while it opens and closes.
+  const animations = () =>
+    page.evaluate(() =>
+      ['entering', 'exiting'].map((state) => {
+        const probe = document.createElement('div')
+        probe.className = 'sheet'
+        probe.setAttribute(`data-${state}`, 'true')
+        document.body.append(probe)
+        const name = getComputedStyle(probe).animationName
+        probe.remove()
+        return name
+      }),
+    )
+
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  expect(await animations()).not.toContain('none')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  expect(await animations()).toEqual(['none', 'none'])
+})
+
+test('the 48 px check skips screen-reader-only buttons but still catches small visible ones', async ({ page }) => {
+  // React Aria's modal adds a Dismiss button for screen readers in a 1 px clipped box: nothing to tap.
+  const hidden =
+    '<div style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">' +
+    '<button tabindex="-1" style="width: 1px; height: 1px">Dismiss</button></div>'
+  const screen = (content: string) =>
+    page.setContent(`<!doctype html><html lang="en"><title>Targets</title><main>${hidden}${content}</main></html>`)
+  // The failure list is printed as quoted strings, so the quotes around "OK" come escaped.
+  const tooSmall = /OK\W+is 40 x 40 px/
+
+  await screen('<button style="width: 48px; height: 48px">OK</button>')
+  await expectTargets48(page)
+
+  await screen('<button style="width: 40px; height: 40px">OK</button>')
+  await expect(expectTargets48(page)).rejects.toThrow(tooSmall)
+
+  // A card that clips its content is no hidden helper: a small button in it still fails.
+  await screen('<div style="width: 300px; height: 120px; overflow: hidden"><button style="width: 40px; height: 40px">OK</button></div>')
+  await expect(expectTargets48(page)).rejects.toThrow(tooSmall)
+})

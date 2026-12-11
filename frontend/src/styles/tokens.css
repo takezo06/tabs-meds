@@ -1,38 +1,25 @@
-/* Design tokens. Values from BRAND.md and the brand kit mockups.
-   Final hex values are still open (BRAND.md "Open questions"): change them here only. */
+/* Design tokens: the brand kit's system (docs/design/GUIDELINES.md tables). Change
+   values here only. Contrast ratios are WCAG 2 ratios; src/styles/tokens.test.ts
+   checks every pair below: text 4.5:1 on what it sits on, icons and the edges of
+   controls 3:1. Cells the kit leaves open ("—" in GUIDELINES.md) are marked "picked". */
+
+/* The same in both themes. */
 :root {
-  color-scheme: light dark;
-
-  --color-bg: #fafaf7;
-  --color-surface: #ffffff;
-  --color-surface-muted: #f3f4f6;
-  --color-border: #e5e7eb;
-  --color-text: #1f2937;
-  --color-text-muted: #4b5563;
-  --color-primary: #0e6e8c;
-  --color-on-primary: #ffffff;
-
-  --color-taken-fg: #166534;
-  --color-taken-bg: #dcfce7;
-  --color-due-fg: #92400e;
-  --color-due-bg: #fef3c7;
-  --color-missed-fg: #b91c1c;
-  --color-missed-bg: #fee2e2;
-  --color-skipped-fg: #4b5563;
-  --color-skipped-bg: #f3f4f6;
-
   --font-body: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
-  /* rem-based so the phone's font size setting is respected. Never lock text size. */
-  --text-base: 1.0625rem; /* about 17px at default */
-  --text-sm: 1rem;
-  --text-lg: 1.25rem;
-  --text-xl: 1.625rem;
-  --text-2xl: 2.125rem;
 
-  --radius-sm: 4px;
-  --radius-md: 14px;
-  --radius-lg: 16px;
-  --radius-pill: 999px;
+  /* Type scale in rem, so the phone's text size applies; never lock it. Weights 400,
+     700 and 800 only, never lighter. */
+  --text-display: 2.5rem; /* 40 / 800  "All done for today." */
+  --text-title: 1.75rem; /* 28 / 700  "Time for Metformin, 1 tablet" */
+  --text-heading: 1.375rem; /* 22 / 700  "After breakfast · 8:00 AM" */
+  --text-body: 1.125rem; /* 18 / 400 */
+  --text-label: 1.125rem; /* 18 / 700  buttons: "Taken · Snooze 10 min · Undo" */
+  --text-small: 1rem; /* 16 / 400  "Logged at 8:02 AM." The least for any text but chips and tabs. */
+  --text-chip: 0.9375rem; /* 15 / 700  chips (and tabs), never less */
+  /* The names index.css uses. */
+  --text-base: 1.125rem; /* body, as --text-body */
+  --text-sm: 1rem; /* the tab bar, as --text-small */
+  --text-2xl: 2.125rem; /* screen titles (h1): the kit's "Today", 34 / 800 */
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -41,27 +28,160 @@
   --space-5: 1.5rem;
   --space-6: 2rem;
 
-  --target-min: 48px;
+  --radius-card: 16px; /* cards and sheets */
+  --radius-control: 12px; /* buttons */
+  --radius-pill: 999px; /* chips */
+
+  --target-min: 48px; /* every button and link, at least */
+  --target-large: 56px; /* the large, full-width button (the kit's Take) */
 }
 
+/* Light: the default, and the Light setting on <html>. The attribute works on any
+   element, so a panel (the /__kit page) can show one theme inside the other. */
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+
+  --color-bg: #fafaf7;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f3f4f6; /* med icon badges, disabled buttons, quiet fills */
+  --color-border: #e5e7eb; /* decorative dividers and card edges: 1.24 on surface, 1.18 on bg */
+  --color-control-border: #7d8590; /* picked: edges of controls (secondary button): 3.73 on surface, 3.57 on bg, 3.39 on surface-muted */
+  --color-scrim: rgb(11 22 32 / 0.55); /* behind a sheet */
+
+  --color-text: #1f2937; /* 14.68 on surface, 14.04 on bg, 13.34 on surface-muted */
+  --color-text-muted: #4b5563; /* secondary text: 7.56 on surface, 7.23 on bg, 6.87 on surface-muted */
+
+  --color-primary: #0e6e8c; /* 5.79 on surface, 5.54 on bg: quiet buttons, links, focus ring */
+  --color-primary-hover: #0b5c75; /* picked: on-primary on it 7.49 */
+  --color-primary-pressed: #094b60; /* picked: on-primary on it 9.60 */
+  --color-primary-soft: #e6f2f6; /* picked: quiet button, hovered or pressed; primary on it 5.07 */
+  --color-on-primary: #ffffff; /* on primary 5.79 */
+
+  /* Status: always color + icon + word, in a tinted chip. *-text is text-safe on its
+     chip; *-icon (about 3:1) is for icons on surface or bg only, never for text. Later
+     and Due now share the amber row. */
+  --color-taken-text: #15803d; /* on taken-bg 4.57 */
+  --color-taken-bg: #dcfce7;
+  --color-taken-icon: #16a34a; /* 3.30 on surface, 3.15 on bg */
+  --color-due-text: #b45309; /* on due-bg 4.51 */
+  --color-due-bg: #fef3c7;
+  --color-due-icon: #d97706; /* 3.19 on surface, 3.05 on bg */
+  --color-missed-text: #b91c1c; /* on missed-bg 5.30 */
+  --color-missed-bg: #fee2e2; /* picked */
+  --color-missed-icon: #dc2626; /* 4.83 on surface, 4.62 on bg */
+  --color-skipped-text: #4b5563; /* on skipped-bg 6.87 */
+  --color-skipped-bg: #f3f4f6;
+  --color-skipped-icon: #6b7280; /* 4.83 on surface, 4.62 on bg */
+
+  /* Med icons: the pill's own color is the med's; these frame it. */
+  --color-med-outline: #4b5563; /* picked: on the badge (surface-muted) 6.87, so a white or yellow pill shows */
+  --color-med-neutral: #d1d5db; /* picked: the generic pill when the look is unknown (the outline carries the shape) */
+
+  /* The toast wears the other theme's colors, so it stands out from the page it floats
+     over (kit board 8 draws the dark theme's: light, with a teal Undo). Here, picked as
+     its mirror: dark slate, with the dark theme's primary as Undo. */
+  --color-toast-bg: #1f2937; /* picked: the text color */
+  --color-toast-text: #fafaf7; /* picked: the page color; 14.03 on toast-bg */
+  --color-toast-action: #5bb8d4; /* picked: Undo, the focus ring and Close's words in the toast; 6.46 on toast-bg */
+  --color-toast-on-action: #0b1620; /* picked: on toast-action 8.04 */
+  --color-toast-action-hover: #7cc8df; /* picked: on-action on it 9.72 */
+  --color-toast-action-pressed: #9ad5e7; /* picked: on-action on it 11.34 */
+  --color-toast-soft: #17303b; /* picked, the dark theme's primary-soft: Close hovered or pressed; toast-action on it 6.08 */
+  --color-toast-muted: #9ca3af; /* the dark theme's text-muted: Close while it is off; 5.78 on toast-bg */
+}
+
+/* Dark, by the system: only while no Light setting overrides it. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+
     --color-bg: #0b1620;
     --color-surface: #16212b;
-    --color-surface-muted: #1e2a35;
-    --color-border: #2a3743;
-    --color-text: #f3f4f6;
-    --color-text-muted: #c4c9d0;
-    --color-primary: #5bb8d4;
-    --color-on-primary: #0b1620;
+    --color-surface-muted: #222e3a; /* picked */
+    --color-border: #2c3a47; /* picked: decorative, as in light: 1.40 on surface, 1.57 on bg */
+    --color-control-border: #76838f; /* picked: 4.21 on surface, 4.71 on bg, 3.56 on surface-muted */
+    --color-scrim: rgb(0 0 0 / 0.6);
 
-    --color-taken-fg: #4ade80;
+    --color-text: #f3f4f6; /* 14.83 on surface, 16.60 on bg, 12.55 on surface-muted */
+    --color-text-muted: #9ca3af; /* 6.43 on surface, 7.19 on bg, 5.44 on surface-muted */
+
+    --color-primary: #5bb8d4; /* 7.19 on surface, 8.05 on bg */
+    --color-primary-hover: #7cc8df; /* picked: on-primary on it 9.73 */
+    --color-primary-pressed: #9ad5e7; /* picked: on-primary on it 11.35 */
+    --color-primary-soft: #17303b; /* picked: primary on it 6.08 */
+    --color-on-primary: #0b1620; /* dark text, never white (white on primary is 2.27): 8.05 */
+
+    --color-taken-text: #4ade80; /* on taken-bg 8.21 */
     --color-taken-bg: #12301f;
-    --color-due-fg: #fbbf24;
-    --color-due-bg: #33260b;
-    --color-missed-fg: #ff8a80;
+    --color-taken-icon: #4ade80; /* picked, as the text: 9.37 on surface, 10.48 on bg */
+    --color-due-text: #fbbf24; /* on due-bg 8.84 */
+    --color-due-bg: #33260b; /* picked */
+    --color-due-icon: #fbbf24; /* picked, as the text: 9.78 on surface, 10.94 on bg */
+    --color-missed-text: #f87171; /* on missed-bg 6.35 */
     --color-missed-bg: #2a1215;
-    --color-skipped-fg: #c4c9d0;
-    --color-skipped-bg: #1e2a35;
+    --color-missed-icon: #f87171; /* picked, as the text: 5.90 on surface, 6.60 on bg */
+    --color-skipped-text: #9ca3af; /* on skipped-bg 5.44 */
+    --color-skipped-bg: #222e3a; /* picked */
+    --color-skipped-icon: #9ca3af; /* picked, as the text: 6.43 on surface, 7.19 on bg */
+
+    --color-med-outline: #b8c0ca; /* picked: on the badge (surface-muted) 7.52 */
+    --color-med-neutral: #4b5563; /* picked */
+
+    --color-toast-bg: #f3f4f6; /* kit board 8 */
+    --color-toast-text: #0b1620; /* kit board 8: 16.59 on toast-bg */
+    --color-toast-action: #0e6e8c; /* kit board 8: the light primary; 5.26 on toast-bg */
+    --color-toast-on-action: #ffffff; /* on toast-action 5.78 */
+    --color-toast-action-hover: #0b5c75; /* picked, the light primary's: on-action on it 7.49 */
+    --color-toast-action-pressed: #094b60; /* picked, the light primary's: on-action on it 9.60 */
+    --color-toast-soft: #e6f2f6; /* picked, the light theme's primary-soft: Close hovered or pressed; toast-action on it 5.07 */
+    --color-toast-muted: #4b5563; /* the light theme's text-muted: Close while it is off; 6.87 on toast-bg */
   }
+}
+
+/* Dark, by the setting: the same values as the rule above, keep them in step
+   (tokens.test.ts checks). */
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-bg: #0b1620;
+  --color-surface: #16212b;
+  --color-surface-muted: #222e3a; /* picked */
+  --color-border: #2c3a47; /* picked: decorative, as in light: 1.40 on surface, 1.57 on bg */
+  --color-control-border: #76838f; /* picked: 4.21 on surface, 4.71 on bg, 3.56 on surface-muted */
+  --color-scrim: rgb(0 0 0 / 0.6);
+
+  --color-text: #f3f4f6; /* 14.83 on surface, 16.60 on bg, 12.55 on surface-muted */
+  --color-text-muted: #9ca3af; /* 6.43 on surface, 7.19 on bg, 5.44 on surface-muted */
+
+  --color-primary: #5bb8d4; /* 7.19 on surface, 8.05 on bg */
+  --color-primary-hover: #7cc8df; /* picked: on-primary on it 9.73 */
+  --color-primary-pressed: #9ad5e7; /* picked: on-primary on it 11.35 */
+  --color-primary-soft: #17303b; /* picked: primary on it 6.08 */
+  --color-on-primary: #0b1620; /* dark text, never white (white on primary is 2.27): 8.05 */
+
+  --color-taken-text: #4ade80; /* on taken-bg 8.21 */
+  --color-taken-bg: #12301f;
+  --color-taken-icon: #4ade80; /* picked, as the text: 9.37 on surface, 10.48 on bg */
+  --color-due-text: #fbbf24; /* on due-bg 8.84 */
+  --color-due-bg: #33260b; /* picked */
+  --color-due-icon: #fbbf24; /* picked, as the text: 9.78 on surface, 10.94 on bg */
+  --color-missed-text: #f87171; /* on missed-bg 6.35 */
+  --color-missed-bg: #2a1215;
+  --color-missed-icon: #f87171; /* picked, as the text: 5.90 on surface, 6.60 on bg */
+  --color-skipped-text: #9ca3af; /* on skipped-bg 5.44 */
+  --color-skipped-bg: #222e3a; /* picked */
+  --color-skipped-icon: #9ca3af; /* picked, as the text: 6.43 on surface, 7.19 on bg */
+
+  --color-med-outline: #b8c0ca; /* picked: on the badge (surface-muted) 7.52 */
+  --color-med-neutral: #4b5563; /* picked */
+
+  --color-toast-bg: #f3f4f6; /* kit board 8 */
+  --color-toast-text: #0b1620; /* kit board 8: 16.59 on toast-bg */
+  --color-toast-action: #0e6e8c; /* kit board 8: the light primary; 5.26 on toast-bg */
+  --color-toast-on-action: #ffffff; /* on toast-action 5.78 */
+  --color-toast-action-hover: #0b5c75; /* picked, the light primary's: on-action on it 7.49 */
+  --color-toast-action-pressed: #094b60; /* picked, the light primary's: on-action on it 9.60 */
+  --color-toast-soft: #e6f2f6; /* picked, the light theme's primary-soft: Close hovered or pressed; toast-action on it 5.07 */
+  --color-toast-muted: #4b5563; /* the light theme's text-muted: Close while it is off; 6.87 on toast-bg */
 }

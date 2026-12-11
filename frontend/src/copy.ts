@@ -9,6 +9,15 @@ export const copy = {
   // owner: Track B
   common: {
     undo: 'Undo',
+    close: 'Close',
+    back: 'Back', // only for the UI kit page, which no screen links back to
+    // A back link names the screen it goes to: a tab screen by its tab (nav), these by name.
+    medNew: 'Add a med',
+    medEdit: 'Edit med',
+    report: 'Report',
+    missed: 'Missed dose',
+    reminders: 'Reminders',
+    undoFailed: "Couldn't undo that.", // the toast, when an Undo itself fails
   },
 
   // owner: lead
