@@ -34,6 +34,8 @@ const MORNING: DoseLog[] = [
 async function openToday(page: Page, time: string, data: { meds?: Med[]; doseLogs?: DoseLog[] } = {}) {
   await page.clock.setFixedTime(new Date(at(time)))
   await page.goto('/')
+  // R75: the app renders a moment after load (the stored theme comes first): wait for it before seeding.
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await seed(page, data)
   await expect(page.getByRole('heading', { level: 1, name: copy.today.title })).toBeVisible()
 }

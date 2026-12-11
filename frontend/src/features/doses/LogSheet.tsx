@@ -91,14 +91,20 @@ function LogForm({ dose, day, onDone }: { dose: Dose; day: TodayData; onDone: ()
   )
 }
 
+const HOUR_MS = 60 * 60_000
+
 /**
- * R17: the instant a time of day picked for a dose means. Of that time on the dose's own date,
- * the day before and the day after, the one closest to the dose's slot among those that have
- * passed: 00:10 for last night's 23:30 dose is just after midnight. Null when none has passed.
+ * R17, R71: the instant a time of day picked for a dose means. Its readings are that time on the
+ * dose's own date, the day before and the day after; one counts when it has passed and lies from
+ * 12 hours before the slot to 24 hours after it. Of two that count (24 hours apart, one before the
+ * slot and one after), the later one wins: a dose is logged late far more often than early, so
+ * 9:00 PM for an 8:00 AM dose is that evening, not the evening before. 00:05 for last night's 23:30
+ * dose is just after midnight. Null when none counts.
  */
 function takenAt(slotAt: number, time: LocalTime, tz: string, now: number): number | null {
   const date = zonedParts(slotAt, tz).date
-  const passed = [-1, 0, 1].map((days) => localToUtc(addDays(date, days), time, tz)).filter((instant) => instant <= now)
-  if (passed.length === 0) return null
-  return passed.reduce((best, instant) => (Math.abs(instant - slotAt) < Math.abs(best - slotAt) ? instant : best))
+  const counted = [-1, 0, 1]
+    .map((days) => localToUtc(addDays(date, days), time, tz))
+    .filter((instant) => instant <= now && instant >= slotAt - 12 * HOUR_MS && instant <= slotAt + 24 * HOUR_MS)
+  return counted.length === 0 ? null : Math.max(...counted)
 }

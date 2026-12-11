@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { copy } from '../../copy'
 import { clearLog, logAsNeeded, logDose } from '../../data/logs'
 import { finishMed } from '../../data/meds'
 import { deleteSnooze, snoozeDose, type Undo } from '../../data/snoozes'
 import { lastDayOfCourse, todayDate } from '../../domain/doses'
 import { formatTime } from '../../domain/format'
-import type { Dose, Med, Snooze } from '../../domain/types'
+import type { DoseLog, Dose, Med, Snooze } from '../../domain/types'
 import { useNotifier, type Notifier } from '../../notify/notifier'
 import { useToast } from '../../ui/Toast'
 import type { TodayData } from './useToday'
@@ -14,26 +14,72 @@ import type { TodayData } from './useToday'
 const keyOf = (dose: Dose): string => `${dose.med.id}|${dose.slotAt}`
 
 /**
+ * R74: one double-tap guard for the whole app, shared by the Next card, the log sheet and the
+ * in-app reminder (Review Focus 4). A dose is left alone while a log of it is being written, and
+ * after that until fresh logs arrive (by then every screen shows it logged). So the same dose
+ * taken from two places at once is written once, and the one toast's Undo takes it back.
+ */
+const writing = new Set<string>()
+const written = new Set<string>()
+const guardListeners = new Set<() => void>()
+let guardVersion = 0
+
+function guardChanged(): void {
+  guardVersion += 1
+  for (const listener of guardListeners) listener()
+}
+
+function subscribeGuard(listener: () => void): () => void {
+  guardListeners.add(listener)
+  return () => guardListeners.delete(listener)
+}
+
+/** Marks the doses being written and returns them, leaving out any already being written or just written. */
+function claim(doses: Dose[]): Dose[] {
+  const fresh = doses.filter((dose) => !writing.has(keyOf(dose)) && !written.has(keyOf(dose)))
+  for (const dose of fresh) writing.add(keyOf(dose))
+  if (fresh.length > 0) guardChanged()
+  return fresh
+}
+
+/** The write is over: once it succeeded, the doses stay guarded until fresh logs arrive. */
+function release(doses: Dose[], succeeded: boolean): void {
+  for (const dose of doses) {
+    writing.delete(keyOf(dose))
+    if (succeeded) written.add(keyOf(dose))
+  }
+  guardChanged()
+}
+
+/** For tests: forgets every guarded dose. */
+export function resetTakeGuard(): void {
+  writing.clear()
+  written.clear()
+  guardChanged()
+}
+
+/** The names of several meds in one phrase: "Amoxicillin and Cefalexin" (R73). */
+const listOfNames = new Intl.ListFormat('en', { type: 'conjunction' })
+
+/**
  * The dose actions of Today, its log sheet and the in-app reminder: each writes, tells the
  * notifier about every snooze it adds or removes (R13, R33, R35), and shows a toast with Undo.
- *
- * Take is guarded against a double tap (Review Focus 4): a dose is ignored while its Take is
- * pending, and after it succeeded until fresh logs arrive (the card has re-rendered by then).
  */
 export function useDoseActions(day: TodayData) {
   const toast = useToast()
   const notifier = useNotifier()
   const latest = useRef(day)
-  const pending = useRef(new Set<string>())
-  const done = useRef(new Set<string>())
-  const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set())
+  const seenLogs = useRef<DoseLog[]>(day.logs)
+  useSyncExternalStore(subscribeGuard, () => guardVersion) // redraw as doses start and stop being written
 
   useEffect(() => {
     latest.current = day
   })
-  // Fresh logs: whatever was taken shows as taken now, so the guard may forget it.
+  // Fresh logs (not the first ones this sees): whatever was written shows now, so the guard may forget it.
   useEffect(() => {
-    done.current.clear()
+    if (seenLogs.current === day.logs) return
+    seenLogs.current = day.logs
+    written.clear()
   }, [day.logs])
 
   /** Runs an undo, then re-sends to the notifier the snoozes it put back that still lie ahead (R33). */
@@ -57,8 +103,10 @@ export function useDoseActions(day: TodayData) {
       const finish = await finishIfLast(dose)
       if (finish) finished.push(finish)
     }
+    const names = listOfNames.format(finished.map((finish) => finish.name))
+    const courseLine = action === 'taken' ? copy.today.courseDone : copy.today.courseEnded
     toast({
-      message: finished.length > 0 ? copy.today.courseDone(finished[0].name) : message,
+      message: finished.length > 0 ? courseLine(names) : message,
       undo: async () => {
         for (const finish of finished.toReversed()) await rearm(finish.undo)
         for (const undo of undos.toReversed()) await rearm(undo)
@@ -84,20 +132,22 @@ export function useDoseActions(day: TodayData) {
     return { name: med.name, undo }
   }
 
-  /** Take on the card or the reminder: logs the doses at now. A dose already being taken is left out. */
+  /** Take on the card or the reminder: logs the doses at now. A dose already being written is left out. */
   async function take(doses: Dose[]): Promise<void> {
-    const fresh = doses.filter((dose) => !pending.current.has(keyOf(dose)) && !done.current.has(keyOf(dose)))
+    const now = latest.current.now
+    await guarded(doses, (fresh) => logAll(fresh, 'taken', now, copy.today.logged(time(now))))
+  }
+
+  /** Runs `write` for the doses no other action is writing (R74), then releases them. */
+  async function guarded(doses: Dose[], write: (fresh: Dose[]) => Promise<void>): Promise<void> {
+    const fresh = claim(doses)
     if (fresh.length === 0) return
-    const keys = fresh.map(keyOf)
-    for (const key of keys) pending.current.add(key)
-    setBusy(new Set(pending.current))
+    let succeeded = false
     try {
-      const now = latest.current.now
-      await logAll(fresh, 'taken', now, copy.today.logged(time(now)))
-      for (const key of keys) done.current.add(key)
+      await write(fresh)
+      succeeded = true
     } finally {
-      for (const key of keys) pending.current.delete(key)
-      setBusy(new Set(pending.current))
+      release(fresh, succeeded)
     }
   }
 
@@ -124,7 +174,8 @@ export function useDoseActions(day: TodayData) {
 
   /** The log sheet's Taken (at the time it resolved) and Skipped (at now). */
   async function log(dose: Dose, action: 'taken' | 'skipped', at: number): Promise<void> {
-    await logAll([dose], action, at, action === 'taken' ? copy.today.logged(time(at)) : copy.today.skipped)
+    const message = action === 'taken' ? copy.today.logged(time(at)) : copy.today.skipped
+    await guarded([dose], (fresh) => logAll(fresh, action, at, message))
   }
 
   /** The log sheet's Clear. */
@@ -146,8 +197,8 @@ export function useDoseActions(day: TodayData) {
     log,
     clear,
     asNeeded,
-    /** Whether this dose's Take is still being written: its button is off meanwhile. */
-    isTaking: (dose: Dose): boolean => busy.has(keyOf(dose)),
+    /** Whether a log of this dose is still being written: its Take is off meanwhile. */
+    isTaking: (dose: Dose): boolean => writing.has(keyOf(dose)),
   }
 }
 

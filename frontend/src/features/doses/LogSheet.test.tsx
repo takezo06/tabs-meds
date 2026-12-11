@@ -7,6 +7,7 @@ import { formatTime } from '../../domain/format'
 import type { Dose, Med } from '../../domain/types'
 import { makeMed, resetDb } from '../../test/db'
 import { ToastProvider } from '../../ui/Toast'
+import { resetTakeGuard } from './actions'
 import { LogSheet } from './LogSheet'
 
 const TZ = 'Asia/Manila'
@@ -46,6 +47,7 @@ const pressTaken = () => fireEvent.click(screen.getByRole('button', { name: copy
 
 beforeEach(async () => {
   await resetDb()
+  resetTakeGuard() // the guard is app-wide (R74): no dose stays guarded from one test to the next
   await db.meds.add(losartan)
 })
 
@@ -59,14 +61,14 @@ describe('LogSheet: the time a dose was taken (R17)', () => {
     expect(screen.getAllByRole('spinbutton').map((p) => p.textContent)).toEqual(['12', '20', 'AM'])
   })
 
-  it("logs 00:10 for last night's 23:30 dose as just after midnight, on the next date", async () => {
+  it("logs 00:05 for last night's 23:30 dose as just after midnight, on the next date", async () => {
     const onClose = renderSheet(lateDose, at('00:20'))
 
-    setTime('12', '10', 'a')
+    setTime('12', '05', 'a')
     pressTaken()
 
     expect(onClose).toHaveBeenCalled()
-    await waitFor(async () => expect(await db.doseLogs.toArray()).toMatchObject([{ slotAt: lateDose.slotAt, at: at('00:10') }]))
+    await waitFor(async () => expect(await db.doseLogs.toArray()).toMatchObject([{ slotAt: lateDose.slotAt, at: at('00:05') }]))
   })
 
   it('logs 23:45 for the same dose on its own date', async () => {
@@ -78,6 +80,39 @@ describe('LogSheet: the time a dose was taken (R17)', () => {
     await waitFor(async () =>
       expect(await db.doseLogs.toArray()).toMatchObject([{ slotAt: lateDose.slotAt, at: at('23:45', '2026-12-04') }]),
     )
+  })
+
+  // R71: a reading counts only from 12 hours before the slot to 24 hours after it.
+  it("asks for a time that has passed for 8:30 PM picked at 8:00 PM for today's 9:00 PM dose, and logs nothing", async () => {
+    const tonight: Dose = { med: losartan, slotAt: at('21:00'), status: 'later' }
+    const onClose = renderSheet(tonight, at('20:00'))
+
+    setTime('8', '30', 'p')
+    pressTaken()
+
+    expect(await screen.findByText(copy.today.pickPast)).toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(await db.doseLogs.toArray()).toEqual([])
+  })
+
+  it('logs 9:00 PM on the same day for an 8:00 AM dose taken late that evening', async () => {
+    const morning: Dose = { med: losartan, slotAt: at('08:00'), status: 'missed' }
+    renderSheet(morning, at('21:30'))
+
+    setTime('9', '00', 'p')
+    pressTaken()
+
+    await waitFor(async () => expect(await db.doseLogs.toArray()).toMatchObject([{ slotAt: morning.slotAt, at: at('21:00') }]))
+  })
+
+  it('logs 7:30 AM for an 8:00 AM dose taken early', async () => {
+    const morning: Dose = { med: losartan, slotAt: at('08:00'), status: 'due' }
+    renderSheet(morning, at('08:10'))
+
+    setTime('7', '30', 'a')
+    pressTaken()
+
+    await waitFor(async () => expect(await db.doseLogs.toArray()).toMatchObject([{ slotAt: morning.slotAt, at: at('07:30') }]))
   })
 
   it('asks for a time that has passed when every reading of it is still ahead, and logs nothing', async () => {

@@ -134,6 +134,8 @@ export const copy = {
     clear: 'Clear',
     enterTime: 'Enter the time you took it.', // DRAFT
     pickPast: 'Pick a time that has passed.', // DRAFT
+    // R72: the last dose of a course was skipped. No praise for that.
+    courseEnded: (name: string) => `That was the last ${name}.`, // DRAFT
   },
 
   // owner: Track E

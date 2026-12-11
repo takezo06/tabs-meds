@@ -8,6 +8,7 @@ import type { Med } from '../../domain/types'
 import { navigate } from '../../router'
 import { makeMed, resetDb } from '../../test/db'
 import { ToastProvider } from '../../ui/Toast'
+import { resetTakeGuard } from './actions'
 import { InAppReminder } from './InAppReminder'
 
 const TZ = 'Asia/Manila'
@@ -43,6 +44,7 @@ let vibrate: ReturnType<typeof vi.fn>
 
 beforeEach(async () => {
   await resetDb()
+  resetTakeGuard() // the guard is app-wide (R74): no dose stays guarded from one test to the next
   vibrate = vi.fn(() => true)
   Object.defineProperty(navigator, 'vibrate', { value: vibrate, configurable: true })
 })

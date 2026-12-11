@@ -10,6 +10,8 @@ import { inAppNotifier } from '../../notify/notifier'
 import { TodayScreen } from '../../screens/Today'
 import { makeLog, makeMed, makeSnooze, resetDb } from '../../test/db'
 import { ToastProvider } from '../../ui/Toast'
+import { resetTakeGuard } from './actions'
+import { InAppReminder } from './InAppReminder'
 
 // Counts the calls while keeping the real write: the double-tap test needs both.
 vi.mock('../../data/logs', async (importOriginal) => {
@@ -47,6 +49,7 @@ function renderToday(now: number) {
   return { ...view, setNow: (next: number) => view.rerender(tree(next)) }
 }
 
+const nextCard = () => screen.getByRole('region', { name: /^Next/ })
 const findNextCard = () => screen.findByRole('region', { name: /^Next/ })
 const row = (name: RegExp) => screen.getByRole('button', { name })
 const toast = () => document.querySelector('.toast[data-open]')
@@ -55,6 +58,7 @@ const logsOf = (medId: string) => db.doseLogs.where('medId').equals(medId).toArr
 
 beforeEach(async () => {
   await resetDb()
+  resetTakeGuard() // the guard is app-wide (R74): no dose stays guarded from one test to the next
   vi.mocked(logDose).mockClear()
 })
 
@@ -167,6 +171,30 @@ describe('Today: the Next card', () => {
     pressUndo()
     await waitFor(async () => expect(await logsOf(amlodipine.id)).toEqual([]))
     await waitFor(() => expect(row(/^Amlodipine/)).toHaveTextContent(copy.status.due))
+  })
+
+  it('Take on the card and on the reminder at the same moment logs once, and Undo leaves the dose untaken (R74)', async () => {
+    await db.meds.bulkAdd([amlodipine])
+    const both = (now: number) => (
+      <ToastProvider>
+        <NowProvider value={now}>
+          <InAppReminder />
+          <TodayScreen />
+        </NowProvider>
+      </ToastProvider>
+    )
+    const { rerender } = render(both(at('12:59')))
+    await findNextCard()
+    rerender(both(at('13:00') + 30_000))
+    const reminder = await screen.findByRole('region', { name: copy.today.timeFor('Amlodipine', '1 tablet') })
+
+    fireEvent.click(within(nextCard()).getByRole('button', { name: /^Take/ }))
+    fireEvent.click(within(reminder).getByRole('button', { name: copy.today.take }))
+
+    await waitFor(() => expect(toast()).toHaveTextContent(text(copy.today.logged(time(at('13:00') + 30_000)))))
+    expect(vi.mocked(logDose)).toHaveBeenCalledTimes(1)
+    pressUndo()
+    await waitFor(async () => expect(await logsOf(amlodipine.id)).toEqual([]))
   })
 
   it('Snooze keeps the dose Due now 70 minutes after its time (Review Focus 1); Undo removes the snooze', async () => {
@@ -383,6 +411,41 @@ describe('Today: a course that ends', () => {
     await waitFor(async () => expect((await db.meds.get(amoxicillin.id))?.status).toBe('active'))
     await waitFor(async () => expect(await logsOf(amoxicillin.id)).toHaveLength(1)) // the 08:00 log stays
     expect(syncSchedule).toHaveBeenCalledTimes(2)
+  })
+
+  it('skipping the last dose also finishes the med, with a toast that does not praise (R72)', async () => {
+    await db.meds.add(amoxicillin)
+    await db.doseLogs.add(makeLog({ medId: amoxicillin.id, slotAt: at('08:00'), at: at('08:01') }))
+    renderToday(at('20:05'))
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Amoxicillin.*8:00.PM/ }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: copy.today.markSkipped }))
+
+    await waitFor(() => expect(toast()).toHaveTextContent(copy.today.courseEnded('Amoxicillin')))
+    expect(toast()).not.toHaveTextContent('Well done')
+    expect((await db.meds.get(amoxicillin.id))?.status).toBe('finished')
+  })
+
+  it('names every course that one Take all finishes, and its Undo brings them all back (R73)', async () => {
+    const cefalexin = makeMed({ ...amoxicillin, id: crypto.randomUUID(), name: 'Cefalexin' })
+    await db.meds.bulkAdd([amoxicillin, cefalexin])
+    await db.doseLogs.bulkAdd([
+      makeLog({ medId: amoxicillin.id, slotAt: at('08:00'), at: at('08:01') }),
+      makeLog({ medId: cefalexin.id, slotAt: at('08:00'), at: at('08:01') }),
+    ])
+    renderToday(at('20:05'))
+
+    fireEvent.click(within(await findNextCard()).getByRole('button', { name: copy.today.takeAll }))
+
+    const names = new Intl.ListFormat('en', { type: 'conjunction' }).format(['Amoxicillin', 'Cefalexin'])
+    await waitFor(() => expect(toast()).toHaveTextContent(copy.today.courseDone(names)))
+    expect((await db.meds.get(amoxicillin.id))?.status).toBe('finished')
+    expect((await db.meds.get(cefalexin.id))?.status).toBe('finished')
+
+    pressUndo()
+    await waitFor(async () => expect((await db.meds.get(amoxicillin.id))?.status).toBe('active'))
+    await waitFor(async () => expect((await db.meds.get(cefalexin.id))?.status).toBe('active'))
+    await waitFor(async () => expect(await db.doseLogs.toArray()).toHaveLength(2)) // the 8 AM logs stay
   })
 
   it('does not finish the med while a later dose of it remains that day', async () => {
