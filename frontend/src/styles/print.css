@@ -1,0 +1,51 @@
+/* The printable report on paper (Task F2; imported by screens/Report.tsx). Every rule is for
+   print only: black on white, no button, back link, tab bar, toast or reminder, and no day split
+   across two pages. The tables keep their columns and fit the width of an A4 page. */
+@media print {
+  :root:has(.report) {
+    color-scheme: light;
+  }
+  :root:has(.report) body,
+  :root:has(.report) .app,
+  :root:has(.report) .app main {
+    background: #fff;
+    color: #000;
+  }
+  :root:has(.report) .app main {
+    max-width: none;
+    padding: 0;
+  }
+  :root:has(.report) .tabbar,
+  :root:has(.report) .toast-host,
+  :root:has(.report) .reminder,
+  .report .page-back,
+  .report-print {
+    display: none !important;
+  }
+  .report,
+  .report * {
+    color: #000 !important;
+    background: transparent !important;
+  }
+  .report-day {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .report-table {
+    table-layout: auto;
+    font-size: 11pt;
+  }
+  .report-table th,
+  .report-table td {
+    padding: 3pt 6pt;
+    border: 1px solid #000;
+  }
+  .report-table thead {
+    display: table-header-group;
+  }
+  .report .chip {
+    padding: 0;
+    border: 0;
+    font-size: inherit;
+  }
+}

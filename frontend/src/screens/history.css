@@ -1,0 +1,186 @@
+/* History (Track F2): the past days, each a heading, how many were taken and its dose rows
+   (features/doses/doses.css), then Show earlier; and the Export sheet. */
+
+.history-export {
+  margin-bottom: var(--space-5);
+}
+
+.history-empty {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-heading);
+  font-weight: 700;
+  line-height: 1.3;
+  text-wrap: pretty;
+}
+
+.history-day {
+  margin-bottom: var(--space-6);
+  /* A long history draws only the days near the screen. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 20rem;
+}
+.history-day-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.history-day-title {
+  margin: 0;
+  font-size: var(--text-heading);
+  font-weight: 700;
+  line-height: 1.25;
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+  scroll-margin-top: var(--space-4);
+}
+.history-day-progress {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* An as-needed dose: a dose row's look, with nothing to press. */
+.history-plain-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  min-height: var(--target-min);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  overflow-wrap: break-word;
+}
+
+.history-nowrap {
+  white-space: nowrap;
+}
+
+.history-earlier .button {
+  width: 100%;
+}
+
+/* The Export sheet: which days, then the two ways out. */
+.history-export-form {
+  display: grid;
+  gap: var(--space-5);
+}
+.history-export-actions {
+  display: grid;
+  gap: var(--space-3);
+}
+.history-export-actions .button {
+  width: 100%;
+}
+
+/* The printable report: the days it covers, Print or save as PDF, then a table per day. On a
+   wide screen (and on paper, see styles/print.css) each day is a plain table. On a phone, or with
+   large text, each dose becomes a small card: the med and its status, then its times and amount,
+   each named, so nothing has to scroll sideways. */
+.report {
+  container: report / inline-size;
+}
+.report-range {
+  margin: 0 0 var(--space-4);
+  font-weight: 700;
+  text-wrap: pretty;
+}
+.report-print {
+  margin-bottom: var(--space-5);
+}
+.report-day {
+  margin-bottom: var(--space-6);
+}
+.report-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.report-caption {
+  margin-bottom: var(--space-3);
+  text-align: start;
+}
+.report-caption-date {
+  font-size: var(--text-heading);
+  font-weight: 700;
+  line-height: 1.25;
+}
+.report-caption-progress {
+  display: block;
+  font-weight: 700;
+}
+.report-table th,
+.report-table td {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: break-word;
+}
+.report-table th {
+  font-weight: 700;
+}
+.report-med {
+  font-weight: 700;
+}
+.report-time {
+  white-space: nowrap;
+}
+
+@media screen {
+  /* "Everything" can be hundreds of days: only those near the screen are drawn. */
+  .report-day {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 24rem;
+  }
+  @container report (width < 30em) {
+    .report-table thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .report-table tbody {
+      display: grid;
+      gap: var(--space-2);
+    }
+    .report-table tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: var(--space-1) var(--space-3);
+      padding: var(--space-3);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-card);
+      background: var(--color-surface);
+    }
+    .report-table td {
+      grid-column: 1 / -1;
+      padding: 0;
+      border: 0;
+      white-space: normal;
+    }
+    .report-table td:empty {
+      display: none;
+    }
+    .report-table td.report-med {
+      grid-column: 1;
+      grid-row: 1;
+    }
+    .report-table td.report-status {
+      grid-column: 2;
+      grid-row: 1;
+      font-weight: 700;
+    }
+    .report-table td[data-label]::before {
+      content: attr(data-label) ' ';
+      font-weight: 700;
+    }
+  }
+}
