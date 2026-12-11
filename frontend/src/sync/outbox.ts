@@ -149,7 +149,11 @@ export function startOutboxTriggers(): () => void {
   }
   function flush() {
     flushOutbox(nowForEvent()).then(
-      () => scheduleRetry().catch(failed),
+      () =>
+        scheduleRetry().catch((error: unknown) => {
+          failed(error)
+          arm(BACKOFF_BASE_MS)
+        }),
       (error: unknown) => {
         failed(error)
         arm(BACKOFF_BASE_MS) // a storage error: try again later, not in a loop
