@@ -149,6 +149,50 @@ export const copy = {
   // owner: Track F1
   settings: {
     title: 'Settings',
+    remindersHeading: 'Reminders',
+    // What the reminder channel does now, by the notifier's state (Task I adds the actions).
+    reminderState: {
+      unsupported: 'Reminders while the app is open.', // DRAFT
+      on: 'Reminders are on, even when the app is closed.', // DRAFT
+      off: 'Reminders are off. You only get them while the app is open.', // DRAFT
+      denied: "Reminders are blocked in your phone's settings. You only get them while the app is open.", // DRAFT
+      needsInstall: 'To get reminders when the app is closed, add Tabs Meds to your home screen.', // DRAFT
+    },
+    displayHeading: 'Display',
+    theme: 'Theme',
+    themeSystem: 'System',
+    themeSystemNote: 'Same as your phone', // DRAFT
+    themeLight: 'Light',
+    themeDark: 'Dark',
+    timeFormat: 'Time format',
+    timeDevice: 'Device default',
+    time12: '12-hour',
+    time24: '24-hour',
+    timeExample: (time: string) => `A dose at 8 in the evening shows as ${time}.`, // DRAFT
+    dataHeading: 'Your data',
+    dataNote: 'Your meds stay on this phone. Save a backup file now and then.', // DRAFT
+    saveBackup: 'Save a backup file',
+    restore: 'Restore from file',
+    deleteAll: 'Delete all data',
+    // Why a file could not be restored, by parseBackup's reason. Nothing was changed.
+    restoreFailed: {
+      not_json: "Couldn't read that file. Pick a backup file saved from Tabs Meds. Nothing changed.", // DRAFT
+      not_tabs: "That file isn't a Tabs Meds backup. Pick a backup file saved from Tabs Meds. Nothing changed.", // DRAFT
+      newer_version: 'That backup is from a newer Tabs Meds. Update the app, then try again. Nothing changed.', // DRAFT
+      invalid: 'Part of that backup file is damaged. Nothing changed. Try another backup file.', // DRAFT
+    },
+    restoreError: "Couldn't restore that file. Nothing changed. Try again.", // DRAFT
+    deleteError: "Couldn't delete your data. Nothing changed. Try again.", // DRAFT
+    saveError: "Couldn't save a backup file. Try again.", // DRAFT
+    restored: (meds: number, doses: number, day: string) =>
+      `Restored ${meds} ${meds === 1 ? 'med' : 'meds'} and ${doses} ${doses === 1 ? 'dose' : 'doses'} from ${day}.`,
+    deleted: 'All data deleted.', // DRAFT
+    aboutHeading: 'About',
+    version: (version: string) => `Version ${version}`,
+    source: 'Free and open source',
+    donate: 'Donate',
+    newTab: '(opens in a new tab)',
+    privacy: 'No account. No ads. Your meds never leave this phone readable.',
   },
 
   // owner: Track I
