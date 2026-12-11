@@ -1,8 +1,126 @@
+import { useId, useState, type JSX } from 'react'
 import { copy } from '../copy'
+import { dayProgress, lastDayOfCourse, nextGroup } from '../domain/doses'
+import { formatFullDate } from '../domain/format'
+import type { Dose } from '../domain/types'
+import { useDoseActions } from '../features/doses/actions'
+import { AsNeeded } from '../features/doses/AsNeeded'
+import { DoseRow } from '../features/doses/DoseRow'
+import { LogSheet } from '../features/doses/LogSheet'
+import { NextCard } from '../features/doses/NextCard'
+import { useTodayDoses } from '../features/doses/useToday'
+import { navigate } from '../router'
+import { Button } from '../ui/Button'
+import { IconCheck } from '../ui/icons'
+import { Page } from '../ui/Page'
+import '../features/doses/doses.css'
 
-// Placeholder until Track E builds Today (Task E1).
-// Every screen gives its <h1> tabIndex={-1}: App moves focus there after a
-// navigation, so screen readers announce the screen.
-export function TodayScreen() {
-  return <h1 tabIndex={-1}>{copy.today.title}</h1>
+/**
+ * Today (DESIGN.md §4, kit "Today"): the date, how many doses are taken, the Next card (or All
+ * done), every dose of the day, and the as-needed meds. "Did I take it?" in one look.
+ */
+export function TodayScreen(): JSX.Element {
+  const day = useTodayDoses()
+  const actions = useDoseActions(day)
+  const [sheetDose, setSheetDose] = useState<Dose | null>(null)
+  const listTitleId = useId()
+  const eyebrow = formatFullDate(day.today, day.today)
+
+  // The heading is there from the first render (App focuses it after a navigation).
+  if (day.loading) return <Page title={copy.today.title} eyebrow={eyebrow}>{null}</Page>
+
+  if (day.meds.length === 0) {
+    return (
+      <Page title={copy.today.title} eyebrow={eyebrow}>
+        <div className="today-empty">
+          <p className="today-empty-text">{copy.today.empty}</p>
+          <Button variant="primary" size="large" onPress={() => navigate({ name: 'medNew' })}>
+            {copy.today.addFirst}
+          </Button>
+        </div>
+      </Page>
+    )
+  }
+
+  const progress = dayProgress(day.todayDoses)
+  const group = nextGroup(day.ahead)
+  const lastDays = day.meds.filter((med) => med.status === 'active' && lastDayOfCourse(med, day.today))
+
+  return (
+    <Page title={copy.today.title} eyebrow={eyebrow}>
+      {progress.total > 0 ? <Progress taken={progress.taken} total={progress.total} /> : null}
+      {lastDays.map((med) => (
+        <p key={med.id} className="today-quiet">
+          {copy.today.lastDay(med.name)}
+        </p>
+      ))}
+
+      {group !== null ? (
+        <NextCard group={group} day={day} actions={actions} />
+      ) : progress.allDone ? (
+        <AllDone />
+      ) : day.todayDoses.length === 0 ? (
+        <p className="today-quiet">{copy.today.nothingToday}</p>
+      ) : null}
+
+      {day.todayDoses.length > 0 ? (
+        <section className="today-section" aria-labelledby={listTitleId}>
+          <h2 id={listTitleId} className="today-section-title">
+            {copy.today.allDoses}
+          </h2>
+          <ul className="dose-list">
+            {day.todayDoses.map((dose) => (
+              <li key={`${dose.med.id}|${dose.slotAt}`}>
+                <DoseRow dose={dose} tz={day.tz} onPress={() => setSheetDose(dose)} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      <AsNeeded day={day} actions={actions} />
+      <LogSheet dose={sheetDose} onClose={() => setSheetDose(null)} />
+    </Page>
+  )
+}
+
+/** "2 of 4 taken": a bar of one segment per dose, the taken ones filled, then the words, which name it. */
+function Progress({ taken, total }: { taken: number; total: number }): JSX.Element {
+  const labelId = useId()
+  const words = copy.today.progress(taken, total)
+  return (
+    <div className="today-progress">
+      <div
+        className="progress-bar"
+        role="progressbar"
+        aria-labelledby={labelId}
+        aria-valuemin={0}
+        aria-valuemax={total}
+        aria-valuenow={taken}
+        aria-valuetext={words}
+      >
+        {Array.from({ length: total }, (_, index) => (
+          <span key={index} className="progress-step" data-done={index < taken || undefined} />
+        ))}
+      </div>
+      <p id={labelId} className="progress-words">
+        {words}
+      </p>
+    </div>
+  )
+}
+
+/** In place of the Next card once every dose of the day is taken or skipped (kit "All done"). */
+function AllDone(): JSX.Element {
+  return (
+    <div className="all-done">
+      <span className="all-done-mark">
+        <IconCheck />
+      </span>
+      <div>
+        <p className="all-done-title">{copy.today.allDone}</p>
+        <p className="all-done-ingat">{copy.today.ingat}</p>
+      </div>
+    </div>
+  )
 }

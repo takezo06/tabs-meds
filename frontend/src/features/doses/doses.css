@@ -1,0 +1,285 @@
+/* Today and its parts (Track E): the progress, the Next card, the dose rows, the log sheet,
+   As needed and the in-app reminder. Built on ui.css; layouts after the kit's "Today" and
+   "All done" boards. Every card shares one radius (--radius-card) and a 1px border, no shadow. */
+
+/* "2 of 4 taken": one segment per dose, the taken ones filled, the words beside them. A long day
+   (20 or more doses, or large text) wraps its segments onto more rows, never off the screen. */
+.today-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-4);
+}
+.progress-bar {
+  display: flex;
+  flex-wrap: wrap;
+  flex: 0 1 auto;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.progress-step {
+  flex: 0 1 auto;
+  width: 1.75rem;
+  min-width: 0.5rem;
+  height: 0.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-control-border);
+}
+.progress-step[data-done] {
+  background: var(--color-taken-icon);
+}
+.progress-words {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A quiet line: "Last day of Amoxicillin.", "Nothing scheduled today." */
+.today-quiet {
+  margin: 0 0 var(--space-4);
+  overflow-wrap: break-word;
+}
+
+/* The Next card: edged in primary, as is the reminder banner. */
+.next-card {
+  display: grid;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+  padding: var(--space-4);
+  border: 2px solid var(--color-primary);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+.next-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+.next-title {
+  margin: 0;
+  font-size: var(--text-heading);
+  font-weight: 700;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
+}
+.next-meds {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.next-med {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.next-med-text {
+  flex: 1 1 8em;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.next-med-text p {
+  margin: 0;
+}
+.next-med-name {
+  font-size: var(--text-heading);
+  font-weight: 700;
+  line-height: 1.25;
+}
+.next-med-note {
+  font-weight: 700;
+}
+.next-snoozed {
+  margin: 0;
+  font-weight: 700;
+}
+.next-actions {
+  display: grid;
+  gap: var(--space-3);
+}
+.next-actions .button {
+  width: 100%;
+}
+
+/* All done: the kit's card with a check in a soft green circle. */
+.all-done {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+  padding: var(--space-5) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+.all-done-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  background: var(--color-taken-bg);
+  color: var(--color-taken-icon);
+}
+.all-done-mark .icon {
+  width: 1.75rem;
+  height: 1.75rem;
+  stroke-width: 2.5;
+}
+.all-done div {
+  min-width: 0;
+}
+.all-done p {
+  margin: 0;
+}
+.all-done-title {
+  font-size: var(--text-display);
+  font-weight: 800;
+  line-height: 1.1;
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+}
+.all-done-ingat {
+  margin-top: var(--space-1);
+  font-size: var(--text-heading);
+  font-weight: 700;
+}
+
+/* No meds yet. */
+.today-empty {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-3);
+}
+.today-empty-text {
+  margin: 0;
+  font-size: var(--text-heading);
+  font-weight: 700;
+  line-height: 1.3;
+  text-wrap: pretty;
+}
+
+/* "All doses today" and "As needed". */
+.today-section {
+  margin-bottom: var(--space-5);
+}
+.today-section-title {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-label);
+  font-weight: 700;
+}
+.dose-list,
+.as-needed-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* DoseRow: the whole row is one secondary Button, laid out as a list row: icon and words at
+   the start, the chip at the end. When they no longer fit side by side (large text), the chip
+   wraps under the name instead of squeezing it. */
+.dose-row > .button {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  width: 100%;
+  padding: var(--space-3);
+  /* A list row as in the kit: a quiet edge, darker under the finger or the pointer. */
+  border-width: 1px;
+  border-color: var(--color-border);
+  border-radius: var(--radius-card);
+  font-weight: 400;
+  text-align: start;
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+}
+.dose-row > .button[data-hovered],
+.dose-row > .button[data-pressed] {
+  border-color: var(--color-text);
+}
+.dose-row-med {
+  display: flex;
+  flex: 1 1 8em;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.dose-row-text {
+  display: grid;
+  min-width: 0;
+}
+.dose-row-name {
+  font-weight: 700;
+}
+.dose-row-meta {
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+.dose-row .chip {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+/* As needed: a row of icon and words, Log a dose beside it, or under it when it no longer fits. */
+.as-needed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+.as-needed-med {
+  display: flex;
+  flex: 1 1 10em;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.as-needed-text {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.as-needed-text p {
+  margin: 0;
+}
+.as-needed-name {
+  font-weight: 700;
+}
+.as-needed-meta,
+.as-needed-last {
+  font-size: var(--text-small);
+}
+.as-needed .button {
+  margin-inline-start: auto;
+}
+
+/* The log sheet: the time, then Taken, Skipped and Clear. */
+.log-form {
+  display: grid;
+  gap: var(--space-5);
+}
+.log-actions {
+  display: grid;
+  gap: var(--space-3);
+}
+.log-actions .button {
+  width: 100%;
+}
+
+/* The in-app reminder sits at the top of the screen's content. */
+.reminder {
+  margin-bottom: var(--space-4);
+}
