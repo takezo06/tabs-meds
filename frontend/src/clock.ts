@@ -1,13 +1,32 @@
-import { createContext, createElement, useContext, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, createElement, useContext, useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react'
 
 const TICK_MS = 30_000
 
 /** A fixed time set by NowProvider, or null for the real, ticking clock. */
 const FixedNow = createContext<number | null>(null)
 
-/** Fixes useNow() at `value` for everything inside, without ticking. For tests. */
+/** The values of the NowProviders mounted now, latest last: what nowForEvent() reads in tests. */
+const mountedFixed: { value: number }[] = []
+
+/** Fixes useNow() at `value` for everything inside, without ticking, and nowForEvent() while mounted. For tests. */
 export function NowProvider({ value, children }: { value: number; children?: ReactNode }) {
+  useLayoutEffect(() => {
+    const entry = { value }
+    mountedFixed.push(entry)
+    return () => {
+      mountedFixed.splice(mountedFixed.indexOf(entry), 1)
+    }
+  }, [value])
   return createElement(FixedNow.Provider, { value }, children)
+}
+
+/**
+ * The time at the moment an event is handled, for a decision made long after the last
+ * render: an Undo pressed minutes or hours after its toast appeared (R88). Renders use
+ * useNow(); this is only for handlers and what they await. A mounted NowProvider fixes it too.
+ */
+export function nowForEvent(): number {
+  return mountedFixed.at(-1)?.value ?? Date.now()
 }
 
 // One clock for the whole app, so every screen agrees on the time: a single 30 s timer

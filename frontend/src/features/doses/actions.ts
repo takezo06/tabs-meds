@@ -1,0 +1,347 @@
+import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { copy } from '../../copy'
+import { clearLog, logAsNeeded, logDose } from '../../data/logs'
+import { finishMed } from '../../data/meds'
+import { deleteSnooze, snoozeDose, type Undo } from '../../data/snoozes'
+import { lastDayOfCourse, todayDate } from '../../domain/doses'
+import { formatTime } from '../../domain/format'
+import type { Dose, Med, Snooze } from '../../domain/types'
+import { useNotifier, type Notifier } from '../../notify/notifier'
+import { useToast } from '../../ui/Toast'
+import type { TodayData } from './useToday'
+
+/** What a guard key waits for: true once the write it guarded shows in the data on screen. */
+type Shows = (day: TodayData) => boolean
+
+/** A dose's log and its snooze (one med at one slot), and a med's as-needed log: what the guard keys on. */
+const logKey = (dose: Dose): string => `log|${dose.med.id}|${dose.slotAt}`
+const snoozeKey = (dose: Dose): string => `snooze|${dose.med.id}|${dose.slotAt}`
+const asNeededKey = (med: Med): string => `asNeeded|${med.id}`
+
+/**
+ * R74: one double-tap guard for the whole app, shared by the Next card, the log sheet, the
+ * as-needed list and the in-app reminder (Review Focus 4). A dose is left alone while it is being
+ * written, and after that until the write shows in the data (by then every screen shows it). So
+ * the same tap made twice, or from two places at once, writes once, and the one toast's Undo
+ * takes it back. Logs, snoozes and as-needed logs each have their own keys.
+ */
+const writing = new Set<string>()
+const written = new Map<string, Shows>()
+const guardListeners = new Set<() => void>()
+let guardVersion = 0
+
+function guardChanged(): void {
+  guardVersion += 1
+  for (const listener of guardListeners) listener()
+}
+
+function subscribeGuard(listener: () => void): () => void {
+  guardListeners.add(listener)
+  return () => guardListeners.delete(listener)
+}
+
+/** Marks the items being written and returns them, leaving out any already being written or just written. */
+function claim<T>(items: T[], keyOf: (item: T) => string): T[] {
+  const fresh = items.filter((item) => !writing.has(keyOf(item)) && !written.has(keyOf(item)))
+  for (const item of fresh) writing.add(keyOf(item))
+  if (fresh.length > 0) guardChanged()
+  return fresh
+}
+
+/** The write is over: once it succeeded, each key stays guarded until what it wrote shows. */
+function release(keys: string[], shows: Map<string, Shows> | null): void {
+  for (const key of keys) {
+    writing.delete(key)
+    const showing = shows?.get(key)
+    if (showing) written.set(key, showing)
+  }
+  guardChanged()
+}
+
+/** An Undo was pressed: the keys may be written again at once. */
+function forget(keys: string[]): void {
+  for (const key of keys) written.delete(key)
+  guardChanged()
+}
+
+/** For tests: forgets every guarded dose. */
+export function resetTakeGuard(): void {
+  writing.clear()
+  written.clear()
+  guardChanged()
+}
+
+/** An error's kind for the log: its name ("QuotaExceededError"), never its message, which could name a med. */
+export function errorKind(error: unknown): string {
+  if (typeof error === 'object' && error !== null && 'name' in error && typeof error.name === 'string') return error.name
+  return typeof error
+}
+
+/** One call to the notifier, named by its kind for the log (never with a med name). */
+export type NotifierCall = { kind: keyof Notifier; run: () => Promise<void> }
+
+/**
+ * R81: runs notifier calls one after the other, after `after`, without anyone awaiting them. A
+ * call that fails is logged by its kind only and the next one still runs; one that never answers
+ * holds up only the calls behind it, never the UI. Returns the chain, for calls that must follow.
+ */
+export function notifyInOrder(calls: NotifierCall[], after: Promise<void> = Promise.resolve()): Promise<void> {
+  return calls.reduce(
+    (chain, call) =>
+      chain.then(() =>
+        call.run().catch((error: unknown) => {
+          console.warn('Notifier call failed:', call.kind, errorKind(error))
+        }),
+      ),
+    after,
+  )
+}
+
+/** The names of several meds in one phrase: "Amoxicillin and Cefalexin" (R73). */
+const listOfNames = new Intl.ListFormat('en', { type: 'conjunction' })
+
+/**
+ * The dose actions of Today, its log sheet and the in-app reminder: each writes, shows a toast
+ * with Undo, then tells the notifier about every snooze it added or removed (R13, R33, R35, R81).
+ */
+export function useDoseActions(day: TodayData) {
+  const toast = useToast()
+  const notifier = useNotifier()
+  const latest = useRef(day)
+  useSyncExternalStore(subscribeGuard, () => guardVersion) // redraw as doses start and stop being written
+
+  useEffect(() => {
+    latest.current = day
+  })
+  // Fresh data: a guarded write that shows in it may be written again (E: only those, never all).
+  useEffect(() => {
+    let dropped = false
+    for (const [key, shows] of written) {
+      if (shows(day)) {
+        written.delete(key)
+        dropped = true
+      }
+    }
+    if (dropped) guardChanged()
+  }, [day])
+
+  const cancelCalls = (snoozes: Snooze[]): NotifierCall[] =>
+    snoozes.map((snooze) => ({ kind: 'cancelSnooze', run: () => notifier.cancelSnooze(snooze.id) }))
+  const syncCall: NotifierCall = { kind: 'syncSchedule', run: () => notifier.syncSchedule() }
+  /** R33: the snoozes an undo put back that still lie ahead go back to the notifier. */
+  const rearmCalls = (restored: Snooze[]): NotifierCall[] =>
+    restored
+      .filter((snooze) => snooze.fireAt > latest.current.now)
+      .map((snooze) => ({ kind: 'snooze', run: () => notifier.snooze(snooze) }))
+
+  const time = (ms: number) => formatTime(ms, day.tz, day.timeFormat)
+
+  /** R85: a forward data write failed. Never silent: logged by kind only, and a toast says it didn't save. */
+  function failed(action: string, error: unknown): void {
+    console.error('Dose write failed:', action, errorKind(error))
+    toast({ message: copy.today.writeFailed })
+  }
+
+  /**
+   * Shows the toast, then runs the action's notifier calls. Its Undo awaits the data undo only, and
+   * its own notifier calls follow the action's, so the notifier hears of both in order. An Undo whose
+   * write fails is logged by kind and re-thrown (R86): the Toast, which awaits it, then shows the
+   * kit's "Couldn't undo that." (persistent when its toast was). The notifier hears nothing of it.
+   */
+  function toastThenNotify(message: string, calls: NotifierCall[], undo: () => Promise<NotifierCall[]>): void {
+    let chain = Promise.resolve()
+    toast({
+      message,
+      undo: async () => {
+        let after: NotifierCall[]
+        try {
+          after = await undo()
+        } catch (error) {
+          console.error('Dose write failed:', 'undo', errorKind(error))
+          throw error
+        }
+        chain = notifyInOrder(after, chain)
+      },
+    })
+    chain = notifyInOrder(calls)
+  }
+
+  /**
+   * When an action of several writes fails part way, takes back the writes that did happen (best
+   * effort: a failure there is logged by kind), so a failed action leaves nothing half done.
+   */
+  async function rollBack(undos: Undo[]): Promise<void> {
+    for (const undo of undos.toReversed()) {
+      try {
+        await undo()
+      } catch (error) {
+        console.error('Dose write roll-back failed:', errorKind(error))
+      }
+    }
+  }
+
+  /** Logs each dose, finishes a course whose last dose of the day this was, and toasts once with one Undo. */
+  async function logAll(doses: Dose[], action: 'taken' | 'skipped', at: number, message: string): Promise<Map<string, Shows>> {
+    const undos: Undo[] = []
+    const finished: { name: string; undo: Undo }[] = []
+    const calls: NotifierCall[] = []
+    const shows = new Map<string, Shows>()
+    const done: Undo[] = [] // every write so far, in order, for a roll-back
+    try {
+      for (const dose of doses) {
+        const { undo, cancelled } = await logDose(dose.med.id, dose.slotAt, action, at)
+        undos.push(undo)
+        done.push(undo)
+        calls.push(...cancelCalls(cancelled))
+        shows.set(logKey(dose), ({ logs }) =>
+          logs.some((log) => log.medId === dose.med.id && log.slotAt === dose.slotAt && log.action === action && log.at === at),
+        )
+        const finish = await finishIfLast(dose)
+        if (finish) {
+          finished.push(finish)
+          done.push(finish.undo)
+          calls.push(...cancelCalls(finish.cancelled), syncCall)
+        }
+      }
+    } catch (error) {
+      await rollBack(done)
+      throw error
+    }
+    const names = listOfNames.format(finished.map((finish) => finish.name))
+    const courseLine = action === 'taken' ? copy.today.courseDone : copy.today.courseEnded
+    toastThenNotify(finished.length > 0 ? courseLine(names) : message, calls, async () => {
+      forget([...shows.keys()])
+      const after: NotifierCall[] = []
+      for (const finish of finished.toReversed()) after.push(...rearmCalls(await finish.undo()))
+      for (const undo of undos.toReversed()) after.push(...rearmCalls(await undo()))
+      if (finished.length > 0) after.push(syncCall)
+      return after
+    })
+    return shows
+  }
+
+  /**
+   * On the last day of an active med's course, logging its last dose of that day (no later dose of
+   * it left unlogged today) finishes the med. Returns its undo, or null when this was not that dose.
+   */
+  async function finishIfLast(dose: Dose): Promise<{ name: string; undo: Undo; cancelled: Snooze[] } | null> {
+    const { loading, today, tz, todayDoses, now } = latest.current
+    const { med } = dose
+    if (loading || med.status !== 'active' || !lastDayOfCourse(med, today)) return null
+    if (todayDate(dose.slotAt, tz) !== today) return null
+    const laterLeft = todayDoses.some((other) => other.med.id === med.id && other.slotAt > dose.slotAt && other.log === undefined)
+    if (laterLeft) return null
+    const { undo, cancelled } = await finishMed(med.id, now)
+    return { name: med.name, undo, cancelled }
+  }
+
+  /**
+   * Runs `write` for the items no other tap is writing (R74), then releases them. A write that fails
+   * releases them at once and says so (R85); it never rejects.
+   */
+  async function guarded<T>(
+    action: string,
+    items: T[],
+    keyOf: (item: T) => string,
+    write: (fresh: T[]) => Promise<Map<string, Shows>>,
+  ): Promise<void> {
+    const fresh = claim(items, keyOf)
+    if (fresh.length === 0) return
+    let shows: Map<string, Shows> | null = null
+    try {
+      shows = await write(fresh)
+    } catch (error) {
+      failed(action, error)
+    } finally {
+      release(fresh.map(keyOf), shows)
+    }
+    // The write may already show (the data came back before it returned): then nothing waits for it.
+    if (shows) {
+      for (const [key, showing] of shows) if (showing(latest.current)) written.delete(key)
+      guardChanged()
+    }
+  }
+
+  /** Take on the card or the reminder: logs the doses at now. A dose already being written is left out. */
+  async function take(doses: Dose[]): Promise<void> {
+    const now = latest.current.now
+    await guarded('take', doses, logKey, (fresh) => logAll(fresh, 'taken', now, copy.today.logged(time(now))))
+  }
+
+  /** Snooze 10 min for every dose given, with one Undo that removes them all. A dose being snoozed is left out (D). */
+  async function snooze(doses: Dose[]): Promise<void> {
+    const now = latest.current.now
+    await guarded('snooze', doses, snoozeKey, async (fresh) => {
+      const snoozes: Snooze[] = []
+      const shows = new Map<string, Shows>()
+      try {
+        for (const dose of fresh) {
+          const snoozed = await snoozeDose(dose.med.id, dose.slotAt, now)
+          snoozes.push(snoozed)
+          shows.set(snoozeKey(dose), (data) => data.snoozes.some((each) => each.id === snoozed.id))
+        }
+      } catch (error) {
+        await rollBack(snoozes.map((snoozed) => () => deleteSnooze(snoozed.id).then(() => [])))
+        throw error
+      }
+      toastThenNotify(
+        copy.today.snoozed(time(snoozes[0].fireAt)),
+        snoozes.map((snoozed) => ({ kind: 'snooze', run: () => notifier.snooze(snoozed) })),
+        async () => {
+          forget([...shows.keys()])
+          for (const snoozed of snoozes.toReversed()) await deleteSnooze(snoozed.id)
+          return cancelCalls(snoozes.toReversed())
+        },
+      )
+      return shows
+    })
+  }
+
+  /** The log sheet's Taken (at the time it resolved) and Skipped (at now). */
+  async function log(dose: Dose, action: 'taken' | 'skipped', at: number): Promise<void> {
+    const message = action === 'taken' ? copy.today.logged(time(at)) : copy.today.skipped
+    await guarded(action === 'taken' ? 'logTaken' : 'logSkipped', [dose], logKey, (fresh) => logAll(fresh, action, at, message))
+  }
+
+  /** The log sheet's Clear. */
+  async function clear(dose: Dose): Promise<void> {
+    let undo: Undo
+    try {
+      undo = await clearLog(dose.med.id, dose.slotAt)
+    } catch (error) {
+      return failed('clear', error)
+    }
+    toastThenNotify(copy.today.cleared, [], async () => rearmCalls(await undo()))
+  }
+
+  /** Log a dose of an as-needed med, at now. A second tap while the first is being written is left out (C). */
+  async function asNeeded(med: Med): Promise<void> {
+    const now = latest.current.now
+    await guarded('asNeeded', [med], asNeededKey, async () => {
+      const undo = await logAsNeeded(med.id, now)
+      const key = asNeededKey(med)
+      toastThenNotify(copy.today.logged(time(now)), [], async () => {
+        forget([key])
+        return rearmCalls(await undo())
+      })
+      const shows: Shows = ({ logs }) => logs.some((log) => log.medId === med.id && log.at === now && log.action === 'taken')
+      return new Map([[key, shows]])
+    })
+  }
+
+  return {
+    take,
+    snooze,
+    log,
+    clear,
+    asNeeded,
+    /** Whether a log of this dose is still being written: its Take is off meanwhile. */
+    isTaking: (dose: Dose): boolean => writing.has(logKey(dose)),
+    /** Whether a snooze of this dose is still being written: its Snooze is off meanwhile. */
+    isSnoozing: (dose: Dose): boolean => writing.has(snoozeKey(dose)),
+    /** Whether an as-needed log of this med is still being written: its Log a dose is off meanwhile. */
+    isLoggingAsNeeded: (med: Med): boolean => writing.has(asNeededKey(med)),
+  }
+}
+
+export type DoseActions = ReturnType<typeof useDoseActions>

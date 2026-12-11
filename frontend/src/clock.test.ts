@@ -1,7 +1,7 @@
 import { act, render, renderHook } from '@testing-library/react'
 import { createElement, useEffect, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { deviceTimeZone, NowProvider, useNow } from './clock'
+import { deviceTimeZone, NowProvider, nowForEvent, useNow } from './clock'
 
 const START = Date.parse('2026-12-05T08:00:00+08:00')
 
@@ -138,6 +138,41 @@ describe('useNow', () => {
 
     expect(result.current).toBe(fixed)
     expect(vi.getTimerCount()).toBe(0)
+  })
+})
+
+describe('nowForEvent', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: START })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('is the time when it is called, even long after the last render (a late Undo)', () => {
+    const { result } = renderHook(() => useNow())
+    vi.setSystemTime(START + 2 * 60 * 60_000) // two hours on, with no tick delivered yet
+
+    expect(result.current).toBe(START)
+    expect(nowForEvent()).toBe(START + 2 * 60 * 60_000)
+  })
+
+  it('is the time a mounted NowProvider gives, and the real time again once it unmounts', () => {
+    const fixed = START - 5 * 60 * 60_000
+    const { unmount } = render(createElement(NowProvider, { value: fixed }))
+
+    expect(nowForEvent()).toBe(fixed)
+
+    unmount()
+    expect(nowForEvent()).toBe(START)
+  })
+
+  it('follows a NowProvider whose value changes', () => {
+    const { rerender } = render(createElement(NowProvider, { value: START + 1 }))
+    rerender(createElement(NowProvider, { value: START + 2 }))
+
+    expect(nowForEvent()).toBe(START + 2)
   })
 })
 
