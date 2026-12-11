@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { copy } from '../src/copy'
 import { expectA11yBothThemes, expectNoOverflowAt200, expectScreenDoD, expectTargets48 } from './helpers'
 
@@ -26,11 +26,11 @@ function contrast(a: string, b: string): number {
   return (light + 0.05) / (dark + 0.05)
 }
 
-/** Times on the page ("8:02 AM", from domain/format.ts): how many, and those that run over two lines. */
-function timesOnScreen(page: Page): Promise<{ count: number; split: string[] }> {
-  return page.evaluate(() => {
+/** Times inside root ("8:02 AM", from domain/format.ts): how many, and those that run over two lines. */
+function timesIn(root: Locator): Promise<{ count: number; split: string[] }> {
+  return root.evaluate((element) => {
     const result = { count: 0, split: [] as string[] }
-    const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
     const range = document.createRange()
     for (let node = texts.nextNode(); node !== null; node = texts.nextNode()) {
       for (const match of (node.textContent ?? '').matchAll(/\d{1,2}:\d{2}\s(?:AM|PM)/g)) {
@@ -164,14 +164,16 @@ test.describe('on a 390 px wide phone', () => {
     await expectNoOverflowAt200(page)
 
     const largeText = await page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
-    const onPage = await timesOnScreen(page)
-    expect(onPage.count).toBeGreaterThan(0)
+    const onPage = await timesIn(page.locator('body'))
+    expect(onPage.count, 'times measured on the kit').toBeGreaterThan(0)
     expect(onPage.split, 'times split across lines on the kit').toEqual([])
 
     await page.getByRole('button', { name: 'Open a sample sheet' }).click()
     const sheet = page.getByRole('dialog', { name: SHEET_TITLE })
     await expect(sheet).toBeVisible()
-    expect((await timesOnScreen(page)).split, 'times split across lines in the sheet').toEqual([])
+    const inSheet = await timesIn(sheet) // the page behind keeps its own times: count the sheet's alone
+    expect(inSheet.count, 'times measured in the sheet').toBeGreaterThan(0)
+    expect(inSheet.split, 'times split across lines in the sheet').toEqual([])
     await largeText.evaluate((node) => node.parentNode?.removeChild(node))
     await expectNoOverflowAt200(page)
   })
@@ -204,10 +206,18 @@ test('the 48 px check skips screen-reader-only buttons but still catches small v
   const hidden =
     '<div style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">' +
     '<button tabindex="-1" style="width: 1px; height: 1px">Dismiss</button></div>'
-  await page.setContent(`<!doctype html><html lang="en"><title>Targets</title><main>${hidden}<button style="width: 48px; height: 48px">OK</button></main></html>`)
+  const screen = (content: string) =>
+    page.setContent(`<!doctype html><html lang="en"><title>Targets</title><main>${hidden}${content}</main></html>`)
+  // The failure list is printed as quoted strings, so the quotes around "OK" come escaped.
+  const tooSmall = /OK\W+is 40 x 40 px/
+
+  await screen('<button style="width: 48px; height: 48px">OK</button>')
   await expectTargets48(page)
 
-  await page.setContent(`<!doctype html><html lang="en"><title>Targets</title><main>${hidden}<button style="width: 40px; height: 40px">OK</button></main></html>`)
-  // The failure list is printed as quoted strings, so the quotes around "OK" come escaped.
-  await expect(expectTargets48(page)).rejects.toThrow(/OK\W+is 40 x 40 px/)
+  await screen('<button style="width: 40px; height: 40px">OK</button>')
+  await expect(expectTargets48(page)).rejects.toThrow(tooSmall)
+
+  // A card that clips its content is no hidden helper: a small button in it still fails.
+  await screen('<div style="width: 300px; height: 120px; overflow: hidden"><button style="width: 40px; height: 40px">OK</button></div>')
+  await expect(expectTargets48(page)).rejects.toThrow(tooSmall)
 })

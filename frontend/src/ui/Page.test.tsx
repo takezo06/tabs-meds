@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { copy } from '../copy'
-import type { Route } from '../router'
+import { pathOf, type Route } from '../router'
 import { Page } from './Page'
 
 describe('Page', () => {
@@ -53,10 +53,30 @@ describe('Page', () => {
     expect(link.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
   })
 
-  it('links back to a screen without a tab with the word Back', () => {
-    render(<Page title="Reminders" back={{ name: 'medNew' }}>{null}</Page>)
+  it.each([
+    [{ name: 'medNew' }, copy.common.medNew],
+    [{ name: 'medEdit', id: 'med-1' }, copy.common.medEdit],
+    [{ name: 'report' }, copy.common.report],
+    [{ name: 'missed' }, copy.common.missed],
+    [{ name: 'reminders' }, copy.common.reminders],
+  ] satisfies [Route, string][])('links back to a screen without a tab by its name: %o', (route, name) => {
+    render(
+      <Page title="Reminders" back={route}>
+        {null}
+      </Page>,
+    )
 
-    expect(screen.getByRole('link', { name: copy.common.back })).toHaveAttribute('href', '/meds/new')
+    expect(screen.getByRole('link', { name })).toHaveAttribute('href', pathOf(route))
+  })
+
+  it('says Back for the UI kit page, which no screen links back to', () => {
+    render(
+      <Page title="Reminders" back={{ name: 'kit' }}>
+        {null}
+      </Page>,
+    )
+
+    expect(screen.getByRole('link', { name: copy.common.back })).toHaveAttribute('href', pathOf({ name: 'kit' }))
   })
 
   it('goes back in place when the back link is tapped', () => {

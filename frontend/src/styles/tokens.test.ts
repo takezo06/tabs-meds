@@ -143,11 +143,12 @@ describe('tokens.css', () => {
     }
   })
 
-  it('defines every var() that index.css, the UI kit and its page use', () => {
-    // Set from script, not CSS: App publishes the tab bar's height; React Aria's modal the visible viewport.
+  it('defines every var() that a stylesheet in src uses', () => {
+    // Set from script, not CSS: the tab bar publishes its height; React Aria's modal the visible viewport.
     const runtime = new Set(['--tabbar-height', '--visual-viewport-height'])
-    // The glob only lists the files (it loads nothing); each is read from disk.
-    const files = Object.keys(import.meta.glob(['../index.css', '../ui/*.css', '../screens/kit.css']))
+    // Every stylesheet but tokens.css, the ones screens and features keep beside them
+    // included. The glob only lists the files (it loads nothing); each is read from disk.
+    const files = Object.keys(import.meta.glob(['../**/*.css', '!./tokens.css']))
     const defined = (css: string) => new Set([...css.matchAll(/(--[\w-]+)\s*:/g)].map(([, name]) => name))
     const tokens = defined(tokensCss)
 
@@ -159,7 +160,8 @@ describe('tokens.css', () => {
         .filter((name) => !tokens.has(name) && !local.has(name) && !runtime.has(name))
         .map((name) => `${file}: ${name}`)
     })
-    expect(files).toContain('../index.css')
+    expect(files).toEqual(expect.arrayContaining(['../index.css', '../ui/ui.css', '../screens/kit.css']))
+    expect(files.filter((file) => file.endsWith('/tokens.css'))).toEqual([])
     expect(missing).toEqual([])
   })
 })

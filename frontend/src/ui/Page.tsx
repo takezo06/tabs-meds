@@ -4,7 +4,10 @@ import { Link, type Route } from '../router'
 import { IconChevronLeft } from './icons'
 import './ui.css'
 
-/** A back link names where it goes: a tab screen by its tab's name; any other screen is a step in a flow, so "Back". */
+/**
+ * A back link names the screen it goes to: a tab screen by its tab's name, any other
+ * by its own. No default case: a new route fails to compile until it has a label.
+ */
 function backLabel(route: Route): string {
   switch (route.name) {
     case 'today':
@@ -15,8 +18,18 @@ function backLabel(route: Route): string {
       return copy.nav.history
     case 'settings':
       return copy.nav.settings
-    default:
-      return copy.common.back
+    case 'medNew':
+      return copy.common.medNew
+    case 'medEdit':
+      return copy.common.medEdit
+    case 'report':
+      return copy.common.report
+    case 'missed':
+      return copy.common.missed
+    case 'reminders':
+      return copy.common.reminders
+    case 'kit':
+      return copy.common.back // development only, and no screen links back to it
   }
 }
 

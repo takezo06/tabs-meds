@@ -10,7 +10,13 @@ export const copy = {
   common: {
     undo: 'Undo',
     close: 'Close',
-    back: 'Back', // a back link to a screen without a tab; tab screens go by their tab's name (nav)
+    back: 'Back', // only for the UI kit page, which no screen links back to
+    // A back link names the screen it goes to: a tab screen by its tab (nav), these by name.
+    medNew: 'Add a med',
+    medEdit: 'Edit med',
+    report: 'Report',
+    missed: 'Missed dose',
+    reminders: 'Reminders',
   },
 
   // owner: lead
