@@ -30,7 +30,66 @@ export const copy = {
   },
 
   // owner: Track A
-  format: {},
+  format: {
+    today: 'Today',
+    yesterday: 'Yesterday',
+    everyDay: 'Every day',
+    asNeeded: 'As needed',
+    everyHoursFrom: (hours: number, time: string) =>
+      hours === 1 ? `Every hour from ${time}` : `Every ${hours} hours from ${time}`,
+    until: (date: string) => `until ${date}`, // "until 7 Dec"
+    // Weekdays start at Sunday (0), as schedules store them. Months start at January.
+    weekdays: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+    weekdaysShort: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+    months: [
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ],
+    monthsShort: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+    // The unit after an amount: "1 tablet", "2 tablets". Millilitres have no plural.
+    units: {
+      tablet: { one: 'tablet', other: 'tablets' },
+      capsule: { one: 'capsule', other: 'capsules' },
+      ml: { one: 'ml', other: 'ml' },
+      drop: { one: 'drop', other: 'drops' },
+      puff: { one: 'puff', other: 'puffs' },
+      injection: { one: 'injection', other: 'injections' },
+      sachet: { one: 'sachet', other: 'sachets' },
+      patch: { one: 'patch', other: 'patches' },
+    },
+    colors: {
+      white: 'White',
+      yellow: 'Yellow',
+      orange: 'Orange',
+      pink: 'Pink',
+      red: 'Red',
+      blue: 'Blue',
+      green: 'Green',
+      brown: 'Brown',
+    },
+    // What a med looks like, color first, with the unit in the singular: "White oval tablet".
+    // Round, oval and other name the unit. The rest are the medicine itself,
+    // so "Yellow capsule", never "Yellow capsule capsule".
+    look: {
+      round: (color: string, unit: string) => `${color} round ${unit}`,
+      oval: (color: string, unit: string) => `${color} oval ${unit}`,
+      capsule: (color: string) => `${color} capsule`,
+      liquid: (color: string) => `${color} liquid`,
+      injection: (color: string) => `${color} injection`,
+      inhaler: (color: string) => `${color} inhaler`,
+      other: (color: string, unit: string) => `${color} ${unit}`,
+    },
+  },
 
   // owner: Track E
   today: {
