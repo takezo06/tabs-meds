@@ -4,7 +4,7 @@ import { getSetting, setSetting } from '../data/settings'
 import { snoozeDose } from '../data/snoozes'
 import { db } from '../db/db'
 import type { FetchFn } from '../sync/api'
-import { flushOutbox } from '../sync/outbox'
+import { flushOutbox, startOutboxTriggers } from '../sync/outbox'
 import { makeMed, makeSnooze, resetDb } from '../test/db'
 import { checkTimeZone, isIosBrowserTab, startReminderSync, webPushNotifier } from './webPush'
 
@@ -28,6 +28,9 @@ const ANDROID_CHROME =
 interface FakeSubscription {
   toJSON: () => typeof subscriptionJson
   unsubscribe: Mock<() => Promise<boolean>>
+  options: { applicationServerKey: ArrayBuffer | null }
+  /** The key it was made with, whatever options shows. */
+  key: Uint8Array
 }
 
 interface FakeBrowser {
@@ -37,14 +40,34 @@ interface FakeBrowser {
   answer: NotificationPermission
   subscription: FakeSubscription | null
   subscribeError: Error | null
+  /** Whether subscriptions show their key in options.applicationServerKey (some browsers give null). */
+  showsKey: boolean
   requestPermission: Mock<() => Promise<NotificationPermission>>
   subscribe: Mock<(options: PushSubscriptionOptionsInit) => Promise<FakeSubscription>>
   unsubscribe: Mock<() => Promise<boolean>>
 }
 
+const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((byte, i) => byte === b[i])
+
+/** Gives the fake browser a live subscription made with `key` (the server's current one by default). */
+function subscribed(browser: FakeBrowser, key: Uint8Array = VAPID_BYTES): FakeSubscription {
+  const subscription: FakeSubscription = {
+    toJSON: () => subscriptionJson,
+    unsubscribe: browser.unsubscribe,
+    get options() {
+      return { applicationServerKey: browser.showsKey ? Uint8Array.from(key).buffer : null }
+    },
+    key,
+  }
+  browser.subscription = subscription
+  return subscription
+}
+
 /**
  * A browser with Notification, PushManager and a service worker container. `worker: false`: no
- * worker is registered, so `ready` never settles and getRegistration finds none.
+ * worker is registered, so `ready` never settles and getRegistration finds none. Like a real
+ * one, subscribe returns the live subscription for the same key and throws InvalidStateError
+ * while one made with another key is live.
  */
 function fakeBrowser({ worker = true }: { worker?: boolean } = {}): FakeBrowser {
   const browser: FakeBrowser = {
@@ -52,14 +75,19 @@ function fakeBrowser({ worker = true }: { worker?: boolean } = {}): FakeBrowser 
     answer: 'granted',
     subscription: null,
     subscribeError: null,
+    showsKey: true,
     requestPermission: vi.fn(async () => {
       browser.permission = browser.answer
       return browser.answer
     }),
-    subscribe: vi.fn(async () => {
+    subscribe: vi.fn(async (options: PushSubscriptionOptionsInit) => {
       if (browser.subscribeError !== null) throw browser.subscribeError
-      browser.subscription = { toJSON: () => subscriptionJson, unsubscribe: browser.unsubscribe }
-      return browser.subscription
+      const key = new Uint8Array(options.applicationServerKey as Uint8Array<ArrayBuffer>)
+      if (browser.subscription !== null) {
+        if (sameBytes(browser.subscription.key, key)) return browser.subscription
+        throw new DOMException('A subscription with a different applicationServerKey already exists.', 'InvalidStateError')
+      }
+      return subscribed(browser, key)
     }),
     unsubscribe: vi.fn(async () => {
       browser.subscription = null
@@ -212,7 +240,7 @@ describe('state (R97)', () => {
   it('a blocked permission is denied, even with a device and a subscription', async () => {
     const browser = fakeBrowser()
     await setSetting('device', dev)
-    browser.subscription = { toJSON: () => subscriptionJson, unsubscribe: browser.unsubscribe }
+    subscribed(browser)
     browser.permission = 'denied'
     expect(await webPushNotifier.state()).toBe('denied')
   })
@@ -221,7 +249,7 @@ describe('state (R97)', () => {
     const browser = fakeBrowser()
     browser.permission = 'granted'
     await setSetting('device', dev)
-    browser.subscription = { toJSON: () => subscriptionJson, unsubscribe: browser.unsubscribe }
+    subscribed(browser)
     expect(await webPushNotifier.state()).toBe('on')
   })
 
@@ -232,7 +260,7 @@ describe('state (R97)', () => {
     expect(await webPushNotifier.state()).toBe('off')
 
     await setSetting('device', null)
-    browser.subscription = { toJSON: () => subscriptionJson, unsubscribe: browser.unsubscribe }
+    subscribed(browser)
     expect(await webPushNotifier.state()).toBe('off')
   })
 
@@ -384,7 +412,115 @@ describe('enable (R98)', () => {
       authorization: `Bearer ${dev.token}`,
       body: { subscription: { endpoint: subscriptionJson.endpoint, keys: subscriptionJson.keys } },
     })
-    expect(await getSetting('device')).toEqual(dev)
+    // The key the subscription was made with is the server's current one (fix C).
+    expect(await getSetting('device')).toEqual({ ...dev, vapidKey: VAPID_KEY })
+  })
+
+  it('fix A: registered, but queueing the rules fails: nothing stored, the subscription dropped, off', async () => {
+    const browser = fakeBrowser()
+    server()
+    vi.spyOn(db.outbox, 'add').mockRejectedValueOnce(Object.assign(new Error('disk full'), { name: 'QuotaExceededError' }))
+    expect(await webPushNotifier.enable()).toBe('off')
+    expect(await getSetting('device')).toBeNull() // never 'on' with no rules queued (Review Focus 5)
+    expect(await outbox()).toEqual([])
+    expect(browser.unsubscribe).toHaveBeenCalledTimes(1)
+    expect(await webPushNotifier.state()).toBe('off')
+    expect(logged()).toContain('QuotaExceededError')
+  })
+
+  it('fix E: registered, but storing the device fails: off, nothing stored, the subscription dropped', async () => {
+    const browser = fakeBrowser()
+    const calls = server()
+    vi.spyOn(db.settings, 'put').mockRejectedValueOnce(Object.assign(new Error('disk full'), { name: 'QuotaExceededError' }))
+    expect(await webPushNotifier.enable()).toBe('off')
+    expect(calls.map((call) => call.path)).toEqual(['/v1/vapid-public-key', '/v1/devices'])
+    expect(await getSetting('device')).toBeNull()
+    expect(await outbox()).toEqual([])
+    expect(browser.unsubscribe).toHaveBeenCalledTimes(1)
+  })
+
+  it('fix A: with the outbox triggers running (as in the app), enable stores, queues and sends without errors', async () => {
+    fakeBrowser()
+    const calls = server()
+    const stop = startOutboxTriggers()
+    try {
+      expect(await webPushNotifier.enable()).toBe('on')
+      await vi.waitFor(async () => expect(await outbox()).toEqual([]))
+      await settle()
+      expect(calls.filter((call) => call.path.endsWith('/rules'))).toHaveLength(1)
+      expect(console.error).not.toHaveBeenCalled()
+      expect(console.warn).not.toHaveBeenCalled()
+    } finally {
+      stop()
+    }
+  })
+
+  it('fix C: a live subscription made with an old key is dropped and made again with the server key', async () => {
+    const browser = fakeBrowser()
+    const old = subscribed(browser, Uint8Array.from([4, 9, 9, 9]))
+    await setSetting('device', dev)
+    const calls = server()
+    expect(await webPushNotifier.enable()).toBe('on')
+    expect(old.unsubscribe).toHaveBeenCalledTimes(1)
+    expect(browser.subscribe).toHaveBeenCalledTimes(1)
+    expect(browser.subscription?.key).toEqual(VAPID_BYTES)
+    expect(calls.map((call) => call.path)).toContain(`/v1/devices/${dev.deviceId}/subscription`)
+    expect(await getSetting('device')).toEqual({ ...dev, vapidKey: VAPID_KEY })
+  })
+
+  it('fix C: a browser that hides the key: subscribe throws InvalidStateError, so unsubscribe and subscribe once more', async () => {
+    const browser = fakeBrowser()
+    browser.showsKey = false
+    subscribed(browser, Uint8Array.from([4, 9, 9, 9]))
+    server()
+    expect(await webPushNotifier.enable()).toBe('on')
+    expect(browser.unsubscribe).toHaveBeenCalledTimes(1)
+    expect(browser.subscribe).toHaveBeenCalledTimes(2)
+    expect(browser.subscription?.key).toEqual(VAPID_BYTES)
+    expect(await getSetting('device')).toEqual({ ...REGISTERED, vapidKey: VAPID_KEY })
+  })
+
+  it('fix C: a live subscription with the same key is kept', async () => {
+    const browser = fakeBrowser()
+    const live = subscribed(browser)
+    server()
+    expect(await webPushNotifier.enable()).toBe('on')
+    expect(browser.unsubscribe).not.toHaveBeenCalled()
+    expect(browser.subscription).toBe(live)
+  })
+
+  it('fix C: only one more try: InvalidStateError again is off', async () => {
+    const browser = fakeBrowser()
+    browser.subscribeError = new DOMException('still there', 'InvalidStateError')
+    server()
+    expect(await webPushNotifier.enable()).toBe('off')
+    expect(browser.subscribe).toHaveBeenCalledTimes(2)
+    expect(await getSetting('device')).toBeNull()
+  })
+
+  it('fix D: a first registration also sends the snoozes still at least a minute ahead', async () => {
+    fakeBrowser()
+    const calls = server()
+    const now = Date.now()
+    const ahead = makeSnooze({ fireAt: now + 9 * 60_000 })
+    await db.snoozes.bulkAdd([ahead, makeSnooze({ fireAt: now + 30_000 }), makeSnooze({ fireAt: now - 60_000 })])
+    expect(await webPushNotifier.enable()).toBe('on')
+    expect(calls.map((call) => [call.method, call.path])).toEqual([
+      ['GET', '/v1/vapid-public-key'],
+      ['POST', '/v1/devices'],
+      ['PUT', `/v1/devices/${REGISTERED.deviceId}/rules`],
+      ['POST', `/v1/devices/${REGISTERED.deviceId}/snoozes`],
+    ])
+    expect(calls[3].body).toEqual({ snoozeId: ahead.id, fireAt: ahead.fireAt })
+  })
+
+  it('fix D: re-enabling with a stored device does not send the snoozes again', async () => {
+    fakeBrowser()
+    await setSetting('device', dev)
+    await db.snoozes.add(makeSnooze({ fireAt: Date.now() + 9 * 60_000 }))
+    const calls = server()
+    expect(await webPushNotifier.enable()).toBe('on')
+    expect(calls.some((call) => call.path.endsWith('/snoozes'))).toBe(false)
   })
 })
 
@@ -461,6 +597,17 @@ describe('time zone changes', () => {
     await setSetting('lastTimeZone', 'Asia/Manila')
     await checkTimeZone()
     expect(await outbox()).toEqual([])
+  })
+
+  it('fix B: when queueing the rules fails, the zone is not stored, so the next check tries again', async () => {
+    await setSetting('device', dev)
+    await setSetting('lastTimeZone', 'Asia/Tokyo')
+    vi.spyOn(db.outbox, 'add').mockRejectedValueOnce(Object.assign(new Error('disk full'), { name: 'QuotaExceededError' }))
+    await expect(checkTimeZone()).rejects.toThrow() // Dexie hands it on wrapped, from inside its transaction
+    expect(await getSetting('lastTimeZone')).toBe('Asia/Tokyo')
+    await checkTimeZone()
+    expect(await getSetting('lastTimeZone')).toBe('Asia/Manila')
+    expect(await kinds()).toEqual(['putRules'])
   })
 
   it('without a device, the zone is stored and nothing is queued', async () => {

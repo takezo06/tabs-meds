@@ -541,6 +541,30 @@ describe('startOutboxTriggers', () => {
   })
 })
 
+describe('startOutboxTriggers inside a caller transaction', () => {
+  it('an enqueue nested in a caller transaction still flushes, outside that transaction', async () => {
+    const { calls, f } = recorder(200)
+    vi.stubGlobal('fetch', f)
+    await db.meds.add(makeMed())
+    const stop = startOutboxTriggers()
+    try {
+      await settle() // the start flush is over: the enqueue's flush starts at once, not as a rerun
+      // A caller that stores and queues all or nothing, and goes on working in its transaction
+      // after the enqueue (webPush enable()): the flush must not run inside it.
+      await db.transaction('rw', db.settings, db.outbox, async () => {
+        await enqueue({ kind: 'putRules' }, Date.now())
+        await setSetting('lastTimeZone', 'Asia/Manila')
+        await db.outbox.count()
+      })
+      await vi.waitFor(() => expect(calls).toHaveLength(1))
+      await vi.waitFor(async () => expect(await outbox()).toEqual([]))
+      expect(console.error).not.toHaveBeenCalled()
+    } finally {
+      stop()
+    }
+  })
+})
+
 const subscriptionJson = { endpoint: 'https://push.example/abc', expirationTime: null, keys: { p256dh: 'p256', auth: 'auth' } }
 
 /** A navigator.serviceWorker whose registration has `json` as its push subscription (or none). */

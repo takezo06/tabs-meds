@@ -1,6 +1,7 @@
-import type { PushSubscriptionJSON } from '@tabs-meds/shared'
+import { LIMITS, type PushSubscriptionJSON } from '@tabs-meds/shared'
 import { deviceTimeZone, nowForEvent } from '../clock'
 import { getSetting, setSetting } from '../data/settings'
+import { db } from '../db/db'
 import { getVapidKey, registerDevice } from '../sync/api'
 import { enqueue, flushOutbox, startOutboxTriggers } from '../sync/outbox'
 import type { Notifier, ReminderState } from './notifier'
@@ -74,20 +75,26 @@ async function enable(): Promise<ReminderState> {
       return 'off'
     }
 
+    const vapidKey = vapid.data.key
     let subscription: PushSubscription
     try {
-      subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: base64UrlToBytes(vapid.data.key),
-      })
+      subscription = await subscribeWith(registration.pushManager, base64UrlToBytes(vapidKey))
     } catch (error) {
       logFailure('subscribe', errorName(error))
       return 'off'
     }
 
     if ((await getSetting('device')) !== null) {
-      await enqueue({ kind: 'putSubscription' }, nowForEvent())
-      await enqueue({ kind: 'putRules' }, nowForEvent())
+      // Registered already: the server gets the (maybe new) subscription and the rules, and the
+      // device keeps the key its subscription was made with.
+      await db.transaction('rw', db.settings, db.outbox, async () => {
+        const device = await getSetting('device')
+        if (device === null) return // forgotten meanwhile (a 401/404): reminders stay off
+        await setSetting('device', { ...device, vapidKey })
+        const now = nowForEvent()
+        await enqueue({ kind: 'putSubscription' }, now)
+        await enqueue({ kind: 'putRules' }, now)
+      })
     } else {
       const json = subscriptionJson(subscription)
       const registered = json === null ? null : await registerDevice({ subscription: json, timeZone: deviceTimeZone() })
@@ -97,8 +104,21 @@ async function enable(): Promise<ReminderState> {
         return 'off'
       }
       const { deviceId, token } = registered.data
-      await setSetting('device', { deviceId, token, vapidKey: vapid.data.key })
-      await enqueue({ kind: 'putRules' }, nowForEvent())
+      try {
+        // All or nothing: a stored device always has its rules queued (Review Focus 5), and the
+        // snoozes made before reminders were on still reach the server.
+        await db.transaction('rw', db.settings, db.outbox, db.snoozes, async () => {
+          await setSetting('device', { deviceId, token, vapidKey })
+          const now = nowForEvent()
+          await enqueue({ kind: 'putRules' }, now)
+          const ahead = (await db.snoozes.toArray()).filter((snooze) => snooze.fireAt - now >= LIMITS.snoozeMinAheadMs)
+          for (const snooze of ahead) await enqueue({ kind: 'createSnooze', snoozeId: snooze.id, fireAt: snooze.fireAt }, now)
+        })
+      } catch (error) {
+        logFailure('store', errorName(error))
+        await unsubscribe(subscription)
+        return 'off'
+      }
     }
 
     // Send what was queued now; whatever is left goes later and does not change the answer.
@@ -130,8 +150,9 @@ export const webPushNotifier: Notifier = {
 export async function checkTimeZone(): Promise<void> {
   const timeZone = deviceTimeZone()
   if ((await getSetting('lastTimeZone')) === timeZone) return
-  await setSetting('lastTimeZone', timeZone)
+  // Queue first: if storing the zone then fails, the next check only queues the rules once more.
   await webPushNotifier.syncSchedule()
+  await setSetting('lastTimeZone', timeZone)
 }
 
 /**
@@ -169,6 +190,31 @@ async function workerReady(): Promise<ServiceWorkerRegistration | null> {
     clearTimeout(timer)
   }
 }
+
+/**
+ * Subscribes with the server's key. A live subscription made with another key (the server's key
+ * changed) makes subscribe throw InvalidStateError, so it is dropped first and made again: when
+ * the browser shows its key and it differs, or else when subscribe throws that error. One more
+ * try only.
+ */
+async function subscribeWith(pushManager: PushManager, key: Uint8Array<ArrayBuffer>): Promise<PushSubscription> {
+  const options: PushSubscriptionOptionsInit = { userVisibleOnly: true, applicationServerKey: key }
+  const live = await pushManager.getSubscription()
+  const liveKey = live?.options.applicationServerKey
+  if (live && liveKey && !sameBytes(new Uint8Array(liveKey), key)) {
+    await live.unsubscribe()
+    return pushManager.subscribe(options)
+  }
+  try {
+    return await pushManager.subscribe(options)
+  } catch (error) {
+    if (errorName(error) !== 'InvalidStateError') throw error
+    await (await pushManager.getSubscription())?.unsubscribe()
+    return pushManager.subscribe(options)
+  }
+}
+
+const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((byte, i) => byte === b[i])
 
 /** A base64url string (the server's VAPID key) as the bytes applicationServerKey takes. */
 function base64UrlToBytes(text: string): Uint8Array<ArrayBuffer> {

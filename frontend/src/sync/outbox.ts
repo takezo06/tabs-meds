@@ -1,3 +1,4 @@
+import Dexie from 'dexie'
 import { LIMITS, rulesFor, type MedSchedule, type PushSubscriptionJSON, type TimeRule } from '@tabs-meds/shared'
 import { deviceTimeZone, nowForEvent } from '../clock'
 import { currentPeriod } from '../data/meds'
@@ -59,7 +60,11 @@ export async function enqueue(item: NewOutboxItem, now: number): Promise<void> {
     await db.outbox.add(row)
     return true
   })
-  if (changed) for (const listener of [...enqueueListeners]) listener()
+  // Outside any transaction of the caller's (one that nests enqueue, as enable() does): the flush
+  // it starts must not run inside it, where the tables it reads are missing.
+  if (changed) Dexie.ignoreTransaction(() => {
+    for (const listener of [...enqueueListeners]) listener()
+  })
 }
 
 export interface FlushResult {
