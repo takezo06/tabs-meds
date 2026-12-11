@@ -565,14 +565,70 @@ describe('startOutboxTriggers retries', () => {
   it('an item left waiting out its backoff is sent when the backoff ends, with no other trigger', async () => {
     const { calls, f } = recorder()
     vi.stubGlobal('fetch', f)
-    await seed({ kind: 'deleteSnooze', snoozeId: S1 }, { attempts: 1, nextAttemptAt: Date.now() + 300 })
+    await seed({ kind: 'deleteSnooze', snoozeId: S1 }, { attempts: 1, nextAttemptAt: Date.now() + 1_000 })
     const stop = startOutboxTriggers()
     try {
       await settle()
       expect(calls).toHaveLength(0)
 
-      await vi.waitFor(() => expect(calls).toHaveLength(1), { timeout: 2_000 })
+      await vi.waitFor(() => expect(calls).toHaveLength(1), { timeout: 4_000 })
       await vi.waitFor(async () => expect(await outbox()).toEqual([]))
+    } finally {
+      stop()
+    }
+  })
+
+  it('a deleteSnooze held behind its tried createSnooze goes out right after it, when the create is due', async () => {
+    const { calls, f } = recorder()
+    vi.stubGlobal('fetch', f)
+    await seed({ kind: 'createSnooze', snoozeId: S1, fireAt: Date.now() + 600_000 }, { attempts: 1, nextAttemptAt: Date.now() + 1_000 })
+    await seed({ kind: 'deleteSnooze', snoozeId: S1 })
+    const stop = startOutboxTriggers()
+    try {
+      await settle()
+      expect(calls).toHaveLength(0) // the delete waits for its create
+
+      await vi.waitFor(() => expect(calls).toHaveLength(2), { timeout: 4_000 })
+      expect(calls.map((call) => call.method)).toEqual(['POST', 'DELETE'])
+    } finally {
+      stop()
+    }
+  })
+
+  it('after a flush that fails on a Dexie error, it tries again later', async () => {
+    const quota = Object.assign(new Error('disk full'), { name: 'QuotaExceededError' })
+    vi.spyOn(db.outbox, 'update').mockRejectedValueOnce(quota)
+    const timers = vi.spyOn(globalThis, 'setTimeout')
+    vi.stubGlobal('fetch', recorder().f)
+    await seed({ kind: 'deleteSnooze', snoozeId: S1 })
+    const stop = startOutboxTriggers()
+    try {
+      await vi.waitFor(() => expect(console.error).toHaveBeenCalledWith('Outbox flush failed:', 'QuotaExceededError'))
+      expect(timers).toHaveBeenCalledWith(expect.any(Function), 30_000)
+    } finally {
+      stop()
+    }
+  })
+
+  it('back online leaves the backoff of the item being sent: a failed send is not repeated at once', async () => {
+    let release: (response: Response) => void = () => {}
+    const calls: string[] = []
+    vi.stubGlobal('fetch', (url: string) => {
+      calls.push(url)
+      return new Promise<Response>((resolve) => (release = resolve))
+    })
+    await seed({ kind: 'deleteSnooze', snoozeId: S1 })
+    const stop = startOutboxTriggers()
+    try {
+      await vi.waitFor(() => expect(calls).toHaveLength(1)) // on its way, its backoff written
+      window.dispatchEvent(new Event('online'))
+      await settle()
+      release(new Response(null, { status: 503 }))
+      await settle()
+      await settle()
+      expect(calls).toHaveLength(1)
+      const [item] = await outbox()
+      expect(item.nextAttemptAt).toBeGreaterThan(Date.now() + 30_000)
     } finally {
       stop()
     }
@@ -586,7 +642,7 @@ describe('startOutboxTriggers retries', () => {
     await settle()
     stop()
 
-    await new Promise((resolve) => setTimeout(resolve, 600))
+    await new Promise((resolve) => setTimeout(resolve, 700))
     expect(calls).toHaveLength(0)
     expect(await outbox()).toHaveLength(1)
   })

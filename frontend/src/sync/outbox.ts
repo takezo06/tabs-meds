@@ -23,6 +23,8 @@ type Device = NonNullable<Settings['device']>
 
 const BACKOFF_BASE_MS = 30_000
 const BACKOFF_MAX_MS = 60 * 60_000
+/** How soon the triggers try again when an item is due but was not sent in the last flush. */
+const RETRY_SOON_MS = 1_000
 
 /** Called after every enqueue that queued or cancelled something: startOutboxTriggers' flush. */
 const enqueueListeners = new Set<() => void>()
@@ -110,8 +112,9 @@ export async function flushOutbox(now: number, f?: FetchFn): Promise<FlushResult
 /**
  * Flushes on start, when the browser comes online, when the page becomes visible and after each
  * enqueue. Coming online makes every queued item due at once (what failed offline need not wait
- * out its backoff), and while items are left a timer flushes again when the earliest backoff ends.
- * Returns a function that removes every listener it added and the timer.
+ * out its backoff), and while items are left a timer flushes again: soon for an item already due,
+ * else when the earliest backoff ends. Returns a function that removes every listener it added
+ * and the timer.
  */
 export function startOutboxTriggers(): () => void {
   let stopped = false
@@ -119,25 +122,47 @@ export function startOutboxTriggers(): () => void {
   const failed = (error: unknown) => {
     console.error('Outbox flush failed:', error instanceof Error ? error.name : typeof error)
   }
-  /** One timer at most, for the earliest backoff to end (or a base backoff for an item held back). */
-  const scheduleRetry = async () => {
-    const earliest = await db.outbox.orderBy('nextAttemptAt').first()
+  const arm = (delay: number) => {
     clearTimeout(retry)
-    retry = undefined
-    if (stopped || earliest === undefined) return
-    const wait = earliest.nextAttemptAt - nowForEvent()
-    retry = setTimeout(flush, wait > 0 ? Math.min(wait, BACKOFF_MAX_MS) : BACKOFF_BASE_MS)
+    retry = stopped ? undefined : setTimeout(flush, delay)
+  }
+  /** One timer at most, at the next moment an item can go out; none when nothing can. */
+  const scheduleRetry = async () => {
+    if (stopped) return
+    const items = await db.outbox.toArray()
+    if (stopped) return
+    if (items.length === 0 || (await getSetting('device')) === null) {
+      clearTimeout(retry)
+      retry = undefined
+      return
+    }
+    const now = nowForEvent()
+    // A deleteSnooze waits behind its createSnooze: the create's time is the one that counts.
+    const heldBack = (item: OutboxItem) =>
+      item.kind === 'deleteSnooze' &&
+      items.some((other) => other.kind === 'createSnooze' && other.snoozeId === item.snoozeId && (other.id ?? 0) < (item.id ?? 0))
+    const ready = items.filter((item) => !heldBack(item)).map((item) => item.nextAttemptAt)
+    const next = Math.min(...ready)
+    // Due already (its backoff ended while the flush ran, or a network failure stopped it early).
+    if (next <= now) arm(RETRY_SOON_MS)
+    else arm(Math.min(next - now, BACKOFF_MAX_MS))
   }
   function flush() {
-    flushOutbox(nowForEvent())
-      .then(() => scheduleRetry())
-      .catch(failed)
+    flushOutbox(nowForEvent()).then(
+      () => scheduleRetry().catch(failed),
+      (error: unknown) => {
+        failed(error)
+        arm(BACKOFF_BASE_MS) // a storage error: try again later, not in a loop
+      },
+    )
   }
   const onOnline = () => {
     const now = nowForEvent()
     db.outbox
       .where('nextAttemptAt')
       .above(now)
+      // Not the item on its way now: its backoff stands if this request fails.
+      .and((item) => item.id !== sending)
       .modify({ nextAttemptAt: now })
       .then(flush, failed)
   }
