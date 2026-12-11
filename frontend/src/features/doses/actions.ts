@@ -71,6 +71,12 @@ export function resetTakeGuard(): void {
   guardChanged()
 }
 
+/** An error's kind for the log: its name ("QuotaExceededError"), never its message, which could name a med. */
+export function errorKind(error: unknown): string {
+  if (typeof error === 'object' && error !== null && 'name' in error && typeof error.name === 'string') return error.name
+  return typeof error
+}
+
 /** One call to the notifier, named by its kind for the log (never with a med name). */
 export type NotifierCall = { kind: keyof Notifier; run: () => Promise<void> }
 
@@ -84,7 +90,7 @@ export function notifyInOrder(calls: NotifierCall[], after: Promise<void> = Prom
     (chain, call) =>
       chain.then(() =>
         call.run().catch((error: unknown) => {
-          console.warn('Notifier call failed:', call.kind, error instanceof Error ? error.name : typeof error)
+          console.warn('Notifier call failed:', call.kind, errorKind(error))
         }),
       ),
     after,
@@ -130,20 +136,47 @@ export function useDoseActions(day: TodayData) {
 
   const time = (ms: number) => formatTime(ms, day.tz, day.timeFormat)
 
+  /** R85: a data write failed. Never silent: logged by kind only, and a toast says it didn't save. */
+  function failed(action: string, error: unknown): void {
+    console.error('Dose write failed:', action, errorKind(error))
+    toast({ message: copy.today.writeFailed })
+  }
+
   /**
    * Shows the toast, then runs the action's notifier calls. Its Undo awaits the data undo only, and
-   * its own notifier calls follow the action's, so the notifier hears of both in order.
+   * its own notifier calls follow the action's, so the notifier hears of both in order. An Undo whose
+   * write fails says so (R85), and the notifier hears nothing of it.
    */
   function toastThenNotify(message: string, calls: NotifierCall[], undo: () => Promise<NotifierCall[]>): void {
     let chain = Promise.resolve()
     toast({
       message,
       undo: async () => {
-        const after = await undo()
+        let after: NotifierCall[]
+        try {
+          after = await undo()
+        } catch (error) {
+          failed('undo', error)
+          return
+        }
         chain = notifyInOrder(after, chain)
       },
     })
     chain = notifyInOrder(calls)
+  }
+
+  /**
+   * When an action of several writes fails part way, takes back the writes that did happen (best
+   * effort: a failure there is logged by kind), so a failed action leaves nothing half done.
+   */
+  async function rollBack(undos: Undo[]): Promise<void> {
+    for (const undo of undos.toReversed()) {
+      try {
+        await undo()
+      } catch (error) {
+        console.error('Dose write roll-back failed:', errorKind(error))
+      }
+    }
   }
 
   /** Logs each dose, finishes a course whose last dose of the day this was, and toasts once with one Undo. */
@@ -152,18 +185,26 @@ export function useDoseActions(day: TodayData) {
     const finished: { name: string; undo: Undo }[] = []
     const calls: NotifierCall[] = []
     const shows = new Map<string, Shows>()
-    for (const dose of doses) {
-      const { undo, cancelled } = await logDose(dose.med.id, dose.slotAt, action, at)
-      undos.push(undo)
-      calls.push(...cancelCalls(cancelled))
-      shows.set(logKey(dose), ({ logs }) =>
-        logs.some((log) => log.medId === dose.med.id && log.slotAt === dose.slotAt && log.action === action && log.at === at),
-      )
-      const finish = await finishIfLast(dose)
-      if (finish) {
-        finished.push(finish)
-        calls.push(...cancelCalls(finish.cancelled), syncCall)
+    const done: Undo[] = [] // every write so far, in order, for a roll-back
+    try {
+      for (const dose of doses) {
+        const { undo, cancelled } = await logDose(dose.med.id, dose.slotAt, action, at)
+        undos.push(undo)
+        done.push(undo)
+        calls.push(...cancelCalls(cancelled))
+        shows.set(logKey(dose), ({ logs }) =>
+          logs.some((log) => log.medId === dose.med.id && log.slotAt === dose.slotAt && log.action === action && log.at === at),
+        )
+        const finish = await finishIfLast(dose)
+        if (finish) {
+          finished.push(finish)
+          done.push(finish.undo)
+          calls.push(...cancelCalls(finish.cancelled), syncCall)
+        }
       }
+    } catch (error) {
+      await rollBack(done)
+      throw error
     }
     const names = listOfNames.format(finished.map((finish) => finish.name))
     const courseLine = action === 'taken' ? copy.today.courseDone : copy.today.courseEnded
@@ -193,13 +234,23 @@ export function useDoseActions(day: TodayData) {
     return { name: med.name, undo, cancelled }
   }
 
-  /** Runs `write` for the items no other tap is writing (R74), then releases them. */
-  async function guarded<T>(items: T[], keyOf: (item: T) => string, write: (fresh: T[]) => Promise<Map<string, Shows>>): Promise<void> {
+  /**
+   * Runs `write` for the items no other tap is writing (R74), then releases them. A write that fails
+   * releases them at once and says so (R85); it never rejects.
+   */
+  async function guarded<T>(
+    action: string,
+    items: T[],
+    keyOf: (item: T) => string,
+    write: (fresh: T[]) => Promise<Map<string, Shows>>,
+  ): Promise<void> {
     const fresh = claim(items, keyOf)
     if (fresh.length === 0) return
     let shows: Map<string, Shows> | null = null
     try {
       shows = await write(fresh)
+    } catch (error) {
+      failed(action, error)
     } finally {
       release(fresh.map(keyOf), shows)
     }
@@ -213,19 +264,24 @@ export function useDoseActions(day: TodayData) {
   /** Take on the card or the reminder: logs the doses at now. A dose already being written is left out. */
   async function take(doses: Dose[]): Promise<void> {
     const now = latest.current.now
-    await guarded(doses, logKey, (fresh) => logAll(fresh, 'taken', now, copy.today.logged(time(now))))
+    await guarded('take', doses, logKey, (fresh) => logAll(fresh, 'taken', now, copy.today.logged(time(now))))
   }
 
   /** Snooze 10 min for every dose given, with one Undo that removes them all. A dose being snoozed is left out (D). */
   async function snooze(doses: Dose[]): Promise<void> {
     const now = latest.current.now
-    await guarded(doses, snoozeKey, async (fresh) => {
+    await guarded('snooze', doses, snoozeKey, async (fresh) => {
       const snoozes: Snooze[] = []
       const shows = new Map<string, Shows>()
-      for (const dose of fresh) {
-        const snoozed = await snoozeDose(dose.med.id, dose.slotAt, now)
-        snoozes.push(snoozed)
-        shows.set(snoozeKey(dose), (data) => data.snoozes.some((each) => each.id === snoozed.id))
+      try {
+        for (const dose of fresh) {
+          const snoozed = await snoozeDose(dose.med.id, dose.slotAt, now)
+          snoozes.push(snoozed)
+          shows.set(snoozeKey(dose), (data) => data.snoozes.some((each) => each.id === snoozed.id))
+        }
+      } catch (error) {
+        await rollBack(snoozes.map((snoozed) => () => deleteSnooze(snoozed.id).then(() => [])))
+        throw error
       }
       toastThenNotify(
         copy.today.snoozed(time(snoozes[0].fireAt)),
@@ -243,19 +299,24 @@ export function useDoseActions(day: TodayData) {
   /** The log sheet's Taken (at the time it resolved) and Skipped (at now). */
   async function log(dose: Dose, action: 'taken' | 'skipped', at: number): Promise<void> {
     const message = action === 'taken' ? copy.today.logged(time(at)) : copy.today.skipped
-    await guarded([dose], logKey, (fresh) => logAll(fresh, action, at, message))
+    await guarded(action === 'taken' ? 'logTaken' : 'logSkipped', [dose], logKey, (fresh) => logAll(fresh, action, at, message))
   }
 
   /** The log sheet's Clear. */
   async function clear(dose: Dose): Promise<void> {
-    const undo = await clearLog(dose.med.id, dose.slotAt)
+    let undo: Undo
+    try {
+      undo = await clearLog(dose.med.id, dose.slotAt)
+    } catch (error) {
+      return failed('clear', error)
+    }
     toastThenNotify(copy.today.cleared, [], async () => rearmCalls(await undo()))
   }
 
   /** Log a dose of an as-needed med, at now. A second tap while the first is being written is left out (C). */
   async function asNeeded(med: Med): Promise<void> {
     const now = latest.current.now
-    await guarded([med], asNeededKey, async () => {
+    await guarded('asNeeded', [med], asNeededKey, async () => {
       const undo = await logAsNeeded(med.id, now)
       const key = asNeededKey(med)
       toastThenNotify(copy.today.logged(time(now)), [], async () => {

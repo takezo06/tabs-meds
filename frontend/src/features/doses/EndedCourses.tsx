@@ -3,7 +3,7 @@ import { deviceTimeZone, useNow } from '../../clock'
 import { finishEndedCourses } from '../../data/meds'
 import { todayDate } from '../../domain/doses'
 import { useNotifier } from '../../notify/notifier'
-import { notifyInOrder, type NotifierCall } from './actions'
+import { errorKind, notifyInOrder, type NotifierCall } from './actions'
 
 /**
  * Finishes every course that ended before today (DESIGN.md §4 "Course ending"): on app start,
@@ -29,7 +29,16 @@ export function EndedCourses({ onChecked }: { onChecked?: () => void }): null {
   }, [])
 
   const check = useEffectEvent(async () => {
-    const { names, cancelled } = await finishEndedCourses(now, tz)
+    let ended: Awaited<ReturnType<typeof finishEndedCourses>>
+    try {
+      ended = await finishEndedCourses(now, tz)
+    } catch (error) {
+      // R85: it runs in the background, so no toast; logged by kind only. The next check tries again.
+      console.error('Finishing ended courses failed:', errorKind(error))
+      onChecked?.()
+      return
+    }
+    const { names, cancelled } = ended
     onChecked?.()
     // R81: the notifier hears of it after, and never holds up the app.
     void notifyInOrder([

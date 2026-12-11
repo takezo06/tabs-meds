@@ -9,6 +9,12 @@ import { makeMed, resetDb } from '../../test/db'
 import { ToastProvider } from '../../ui/Toast'
 import { resetTakeGuard } from './actions'
 import { LogSheet } from './LogSheet'
+import { logDose } from '../../data/logs'
+
+vi.mock('../../data/logs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../data/logs')>()
+  return { ...actual, logDose: vi.fn(actual.logDose) }
+})
 
 const TZ = 'Asia/Manila'
 const at = (time: string, date = '2026-12-05'): number => Date.parse(`${date}T${time}:00+08:00`)
@@ -149,6 +155,21 @@ describe('LogSheet: the time a dose was taken (R17)', () => {
     renderSheet(taken, at('09:00'))
 
     expect(screen.getAllByRole('spinbutton').map((p) => p.textContent)).toEqual(['11', '42', 'PM'])
+  })
+
+  it('a failed Taken says so, logs the kind only, and can be tried again (R85)', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(logDose).mockRejectedValueOnce(new DOMException('full', 'QuotaExceededError'))
+    renderSheet(lateDose, at('09:00'))
+
+    fireEvent.click(screen.getByRole('button', { name: copy.today.markTaken }))
+    await waitFor(() => expect(document.querySelector('.toast[data-open]')).toHaveTextContent(copy.today.writeFailed))
+    expect(error.mock.calls.flat().map(String).join(' ')).not.toContain('Losartan')
+    expect(await db.doseLogs.toArray()).toEqual([])
+
+    fireEvent.click(screen.getByRole('button', { name: copy.today.markTaken })) // the guard let go
+    await waitFor(async () => expect(await db.doseLogs.toArray()).toHaveLength(1))
+    error.mockRestore()
   })
 
   it('offers Clear only for a logged dose', () => {

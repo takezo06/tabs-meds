@@ -5,7 +5,13 @@ import { db } from '../../db/db'
 import type { Med } from '../../domain/types'
 import { inAppNotifier } from '../../notify/notifier'
 import { makeMed, makeSnooze, resetDb } from '../../test/db'
+import { finishEndedCourses } from '../../data/meds'
 import { EndedCourses } from './EndedCourses'
+
+vi.mock('../../data/meds', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../data/meds')>()
+  return { ...actual, finishEndedCourses: vi.fn(actual.finishEndedCourses) }
+})
 
 const NOW = Date.parse('2026-12-05T09:00:00+08:00')
 
@@ -42,6 +48,26 @@ describe('EndedCourses', () => {
     expect((await db.meds.get(lastDay.id))?.status).toBe('active')
     expect(cancelSnooze).toHaveBeenCalledWith(snooze.id)
     expect(syncSchedule).toHaveBeenCalledTimes(1)
+    expect(document.querySelector('.toast[data-open]')).toBeNull()
+  })
+
+  it('a failed check is logged by kind only, shows nothing, and still reports it checked (R85)', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const syncSchedule = vi.spyOn(inAppNotifier, 'syncSchedule')
+    vi.mocked(finishEndedCourses).mockRejectedValueOnce(new DOMException('full', 'QuotaExceededError'))
+    await db.meds.add(course('Amoxicillin', '2026-12-04'))
+    const onChecked = vi.fn()
+
+    render(
+      <NowProvider value={NOW}>
+        <EndedCourses onChecked={onChecked} />
+      </NowProvider>,
+    )
+
+    await waitFor(() => expect(onChecked).toHaveBeenCalledTimes(1))
+    expect(error.mock.calls.flat().map(String).join(' ')).toContain('QuotaExceededError')
+    expect(error.mock.calls.flat().map(String).join(' ')).not.toContain('Amoxicillin')
+    expect(syncSchedule).not.toHaveBeenCalled()
     expect(document.querySelector('.toast[data-open]')).toBeNull()
   })
 

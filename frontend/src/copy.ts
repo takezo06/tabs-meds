@@ -136,6 +136,8 @@ export const copy = {
     pickPast: 'Pick a time that has passed.', // DRAFT
     // R72: the last dose of a course was skipped. No praise for that.
     courseEnded: (name: string) => `That was the last ${name}.`, // DRAFT
+    // R85: a dose write (or its Undo) failed; nothing changed.
+    writeFailed: "That didn't save. Please try again.", // DRAFT
   },
 
   // owner: Track E

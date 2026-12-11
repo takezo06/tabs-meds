@@ -247,6 +247,41 @@ describe('Today: the Next card', () => {
 })
 
 describe('Today: taps, Undo and the notifier', () => {
+  it('a failed Take says so, logs the kind only, and leaves Take ready to try again (R85)', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(logDose).mockRejectedValueOnce(new DOMException('full', 'QuotaExceededError'))
+    await db.meds.bulkAdd([amlodipine])
+    renderToday(at('13:05'))
+
+    const take = within(await findNextCard()).getByRole('button', { name: /^Take/ })
+    fireEvent.click(take)
+    await waitFor(() => expect(toast()).toHaveTextContent(copy.today.writeFailed))
+    expectLoggedByKind(error, 'Amlodipine')
+    expect(await logsOf(amlodipine.id)).toEqual([])
+
+    await waitFor(() => expect(take).toBeEnabled())
+    fireEvent.click(take)
+    await waitFor(async () => expect(await logsOf(amlodipine.id)).toHaveLength(1))
+  })
+
+  it('a failed Undo says so and logs the kind only (R85)', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(logDose).mockImplementationOnce(async (...args) => {
+      const written = await (await vi.importActual<typeof import('../../data/logs')>('../../data/logs')).logDose(...args)
+      return { ...written, undo: () => Promise.reject(new DOMException('gone', 'AbortError')) }
+    })
+    await db.meds.bulkAdd([amlodipine])
+    renderToday(at('13:05'))
+
+    fireEvent.click(within(await findNextCard()).getByRole('button', { name: /^Take/ }))
+    await waitFor(() => expect(toast()).toHaveTextContent(text(copy.today.logged(time(at('13:05'))))))
+    pressUndo()
+
+    await waitFor(() => expect(toast()).toHaveTextContent(copy.today.writeFailed))
+    expectLoggedByKind(error, 'Amlodipine')
+    expect(await logsOf(amlodipine.id)).toHaveLength(1)
+  })
+
   it('a double tap on Snooze snoozes once, and Undo leaves no snooze (D)', async () => {
     await db.meds.bulkAdd([amlodipine])
     renderToday(at('13:05'))
@@ -455,6 +490,22 @@ describe('Today: as needed', () => {
     expect(screen.queryByText(/^Last taken/)).toBeNull()
   })
 
+  it('a failed Log a dose says so, logs the kind only, and can be tried again (R85)', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(logAsNeeded).mockRejectedValueOnce(new DOMException('full', 'QuotaExceededError'))
+    await db.meds.add(paracetamol)
+    renderToday(at('15:00'))
+
+    const log = await screen.findByRole('button', { name: `${copy.today.logDose} Paracetamol` })
+    fireEvent.click(log)
+    await waitFor(() => expect(toast()).toHaveTextContent(copy.today.writeFailed))
+    expectLoggedByKind(error, 'Paracetamol')
+
+    expect(log).toBeEnabled()
+    fireEvent.click(log)
+    await waitFor(async () => expect(await logsOf(paracetamol.id)).toHaveLength(1))
+  })
+
   it('a double tap on Log a dose logs once, and Undo leaves no as-needed log (C)', async () => {
     await db.meds.add(paracetamol)
     renderToday(at('15:00'))
@@ -577,4 +628,12 @@ async function settle() {
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 30))
   })
+}
+
+/** R85: a failed write is logged by the kind of action and error only, never with a med name. */
+function expectLoggedByKind(error: { mock: { calls: unknown[][] } }, name: string) {
+  expect(error).toHaveBeenCalled()
+  const logged = error.mock.calls.flat().map(String).join(' ')
+  expect(logged).toMatch(/Error/)
+  expect(logged).not.toContain(name)
 }
