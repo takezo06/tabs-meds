@@ -136,7 +136,7 @@ export const copy = {
     title: 'Meds',
     addTitle: 'Add a med',
     editTitle: 'Edit med', // DRAFT
-    // Add a med, in three steps. It is also the first run, so most of it is open copy.
+    // Add a med, in three steps. It is also the first run (onboarding), so all of it is open copy.
     step: (step: number, of: number) => `Step ${step} of ${of}`, // DRAFT
     whatTitle: 'What do you take?', // DRAFT
     whenTitle: 'When?', // DRAFT
@@ -144,26 +144,29 @@ export const copy = {
     name: 'Name of the med', // DRAFT
     nameHint: 'As it says on the box, like Metformin.', // DRAFT
     amount: 'How much each time?', // DRAFT
-    less: 'Less', // the amount, by ½
-    more: 'More',
+    less: 'Less', // DRAFT: the amount, by ½
+    more: 'More', // DRAFT
+    // The signs on the stepper buttons, hidden from screen readers (the words above name them).
+    minusSign: '\u2212', // DRAFT: the minus sign, wider than a hyphen
+    plusSign: '+', // DRAFT
     unit: 'What kind?', // DRAFT
     // The unit choices. The amount itself reads through copy.format.units ("1 tablet").
     units: {
-      tablet: 'Tablets',
-      capsule: 'Capsules',
-      ml: 'Liquid (ml)',
-      drop: 'Drops',
-      puff: 'Puffs',
-      injection: 'Injections',
-      sachet: 'Sachets',
-      patch: 'Patches',
+      tablet: 'Tablets', // DRAFT
+      capsule: 'Capsules', // DRAFT
+      ml: 'Liquid (ml)', // DRAFT
+      drop: 'Drops', // DRAFT
+      puff: 'Puffs', // DRAFT
+      injection: 'Injections', // DRAFT
+      sachet: 'Sachets', // DRAFT
+      patch: 'Patches', // DRAFT
     },
     howOften: 'How often?', // DRAFT
     kinds: {
-      daily: 'Every day',
-      weekdays: 'Some days',
-      interval: 'Every few hours',
-      asNeeded: 'As needed',
+      daily: 'Every day', // DRAFT
+      weekdays: 'Some days', // DRAFT
+      interval: 'Every few hours', // DRAFT
+      asNeeded: 'As needed', // DRAFT
     },
     kindHints: {
       weekdays: 'Like Monday, Wednesday and Friday', // DRAFT
@@ -172,59 +175,61 @@ export const copy = {
     },
     days: 'Which days?', // DRAFT
     times: 'What time?', // DRAFT
-    time: (n: number | null) => (n === null ? 'Time' : `Time ${n}`), // one time field, or the nth of several
-    addTime: 'Add a time',
-    remove: 'Remove', // the word on the button beside a time
-    removeTime: (time: string) => `Remove ${time}`, // its name for screen readers: "Remove 8:00 AM"
-    emptyTime: 'empty time', // the time removeTime names when it is not filled in
+    time: (n: number | null) => (n === null ? 'Time' : `Time ${n}`), // DRAFT: one time field, or the nth of several
+    addTime: 'Add a time', // DRAFT
+    remove: 'Remove', // DRAFT: the word on the button beside a time
+    removeTime: (time: string) => `Remove ${time}`, // DRAFT: its name for screen readers, "Remove 8:00 AM"
+    emptyTime: 'empty time', // DRAFT: the time removeTime names when it is not filled in
     everyHours: 'Every how many hours?', // DRAFT
-    hours: (n: number) => (n === 1 ? 'Every hour' : `Every ${n} hours`),
-    fewerHours: 'Fewer hours',
-    moreHours: 'More hours',
+    hours: (n: number) => (n === 1 ? 'Every hour' : `Every ${n} hours`), // DRAFT
+    fewerHours: 'Fewer hours', // DRAFT
+    moreHours: 'More hours', // DRAFT
     firstDose: 'First dose of the day', // DRAFT
     note: 'When do you take it?', // DRAFT
     noteHint: 'You can leave this empty. For example, after breakfast.', // DRAFT
-    startsToday: 'Starts today',
-    change: 'Change',
-    changeStart: 'Change start date', // Change's name for screen readers
-    startDate: 'Start date',
+    startsToday: 'Starts today', // DRAFT
+    separator: '\u00b7', // DRAFT: the dot between "Starts today" and Change, hidden from screen readers
+    change: 'Change', // DRAFT
+    changeStart: 'Change start date', // DRAFT: Change's name for screen readers
+    startDate: 'Start date', // DRAFT
     stopOnDate: 'Stop on a date', // DRAFT
     endDate: 'Last day', // DRAFT
     endDateHint: 'The last day you take it.', // DRAFT
-    shape: 'Shape',
-    color: 'Color',
+    shape: 'Shape', // DRAFT
+    color: 'Color', // DRAFT
     shapes: {
-      round: 'Round',
-      oval: 'Oval',
-      capsule: 'Capsule',
-      liquid: 'Liquid',
-      injection: 'Injection',
-      inhaler: 'Inhaler',
-      other: 'Other',
+      round: 'Round', // DRAFT
+      oval: 'Oval', // DRAFT
+      capsule: 'Capsule', // DRAFT
+      liquid: 'Liquid', // DRAFT
+      injection: 'Injection', // DRAFT
+      inhaler: 'Inhaler', // DRAFT
+      other: 'Other', // DRAFT
     },
-    noLook: 'Pick a shape and a color, or skip this.', // DRAFT
-    next: 'Next',
-    back: 'Back',
-    skip: 'Skip',
-    save: 'Save',
-    added: (name: string) => `${name} added.`,
+    noLook: 'No look yet. Pick a shape or a color, or skip this.', // DRAFT: the preview before either is picked
+    next: 'Next', // DRAFT
+    back: 'Back', // DRAFT
+    skip: 'Skip', // DRAFT
+    save: 'Save', // DRAFT
+    added: (name: string) => `${name} added.`, // DRAFT
     saveFailed: "Couldn't save it. Try again.", // DRAFT
     // Shown next to the field, in words, when Next or Save is pressed.
     errors: {
-      name: 'Type the name of the med.',
-      amount: 'Pick an amount of ½ or more.',
-      unit: 'Pick what kind it is.',
-      schedule: 'Pick how often you take it.',
-      days: 'Pick at least one day.',
-      everyHours: 'Pick a number of hours from 1 to 24.',
-      noTimes: 'Add a time you take it.',
-      badTime: 'Fill in this time, or remove it.',
-      tooManyTimes: (max: number) => `You can add up to ${max} times. Remove some.`,
-      startTime: 'Fill in the time of the first dose.',
-      startDate: 'Fill in the whole start date.',
-      endDate: 'Fill in the whole last day, or turn off Stop on a date.',
-      endBeforeStart: 'Pick a last day on or after the start date.',
-      look: 'Pick a shape and a color again.',
+      name: 'Type the name of the med.', // DRAFT
+      amount: 'Pick an amount from \u00bd to 100.', // DRAFT
+      unit: 'Pick what kind it is.', // DRAFT
+      schedule: 'Pick how often you take it.', // DRAFT
+      days: 'Pick at least one day.', // DRAFT
+      everyHours: 'Pick a number of hours from 1 to 24.', // DRAFT
+      noTimes: 'Add a time you take it.', // DRAFT
+      badTime: 'Fill in this time, or remove it.', // DRAFT
+      tooManyTimes: (max: number) => `You can add up to ${max} times. Remove some.`, // DRAFT
+      startTime: 'Fill in the time of the first dose.', // DRAFT
+      startDate: 'Fill in the whole start date.', // DRAFT
+      endDate: 'Fill in the whole last day, or turn off Stop on a date.', // DRAFT
+      endBeforeStart: 'Pick a last day on or after the start date.', // DRAFT
+      year: 'Check the year.', // DRAFT: a date's year is before 2000 or more than 5 years ahead
+      look: 'Pick the shape and the color again, or press Skip.', // DRAFT: a look the app does not know
     },
   },
 

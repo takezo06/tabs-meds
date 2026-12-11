@@ -1,10 +1,10 @@
 import type { JSX } from 'react'
 import { copy } from '../../copy'
 import { lookLabel } from '../../domain/format'
-import { COLORS, SHAPES, type MedColor, type Shape } from '../../domain/types'
+import { COLORS, SHAPES, type Med, type MedColor, type Shape } from '../../domain/types'
 import { ChoiceGroup } from '../../ui/ChoiceGroup'
 import { MedIcon } from '../../ui/MedIcon'
-import { lookOf, type MedDraft } from './draft'
+import { DEFAULT_COLOR, DEFAULT_SHAPE, lookOf, type MedDraft } from './draft'
 import './medform.css'
 
 /**
@@ -16,11 +16,15 @@ import './medform.css'
 export function LookStep({
   draft,
   onChange,
+  errorMessage,
 }: {
   draft: MedDraft
   onChange: (change: Partial<MedDraft>) => void
+  /** A look the app doesn't know (bad stored data), shown next to the shapes. */
+  errorMessage?: string
 }): JSX.Element {
-  const look = lookOf(draft)
+  // The preview draws only a look the app knows.
+  const look = known(lookOf(draft))
   const label = lookLabel(look, draft.unit)
   return (
     <div className="medform-fields">
@@ -36,11 +40,12 @@ export function LookStep({
         layout="grid"
         value={draft.shape}
         onChange={(shape) => onChange({ shape })}
+        errorMessage={errorMessage}
         options={SHAPES.map((shape) => ({
           value: shape,
           label: (
             <>
-              <MedIcon look={{ shape, color: draft.color ?? 'white' }} label={null} size={40} />
+              <MedIcon look={{ shape, color: look?.color ?? DEFAULT_COLOR }} label={null} size={40} />
               {copy.meds.shapes[shape]}
             </>
           ),
@@ -55,7 +60,7 @@ export function LookStep({
           value: color,
           label: (
             <>
-              <MedIcon look={{ shape: draft.shape ?? 'round', color }} label={null} size={40} />
+              <MedIcon look={{ shape: look?.shape ?? DEFAULT_SHAPE, color }} label={null} size={40} />
               {copy.format.colors[color]}
             </>
           ),
@@ -63,4 +68,9 @@ export function LookStep({
       />
     </div>
   )
+}
+
+/** The look when its shape and color are both ones the app knows; otherwise none. */
+function known(look: Med['look']): Med['look'] {
+  return look !== undefined && SHAPES.includes(look.shape) && COLORS.includes(look.color) ? look : undefined
 }

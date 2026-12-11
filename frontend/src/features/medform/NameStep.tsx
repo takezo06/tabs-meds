@@ -5,7 +5,7 @@ import { formatAmount } from '../../domain/format'
 import { UNITS, type Unit } from '../../domain/types'
 import { ChoiceGroup, type Choice } from '../../ui/ChoiceGroup'
 import { IconAlert } from '../../ui/icons'
-import { AMOUNT_STEP, MIN_AMOUNT, type MedDraft } from './draft'
+import { AMOUNT_STEP, MAX_AMOUNT, MIN_AMOUNT, type MedDraft } from './draft'
 import { Stepper } from './Stepper'
 import type { MedErrors } from './validate'
 import './medform.css'
@@ -42,7 +42,7 @@ export function NameStep({
         lessLabel={copy.meds.less}
         moreLabel={copy.meds.more}
         onLess={() => onChange({ amount: Math.max(MIN_AMOUNT, draft.amount - AMOUNT_STEP) })}
-        onMore={() => onChange({ amount: draft.amount + AMOUNT_STEP })}
+        onMore={() => onChange({ amount: Math.min(MAX_AMOUNT, draft.amount + AMOUNT_STEP) })}
         errorMessage={errors.amount}
       />
       <ChoiceGroup

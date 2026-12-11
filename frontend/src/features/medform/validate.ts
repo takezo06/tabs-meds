@@ -9,6 +9,12 @@ export type MedErrors = Partial<Record<keyof MedInput | 'times', string>>
 const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/
 const DAYS_IN_WEEK = 7
+/** The most of a med taken at once, in its unit: the stepper stops there too. */
+export const MAX_AMOUNT = 100
+/** Dates run from this year ... */
+const FIRST_YEAR = 2000
+/** ... to this many years after the current one: a half-typed year ("0202") is caught. */
+const YEARS_AHEAD = 5
 
 /**
  * Checks a med as the form has it and gives it back ready for addMed or updateMed:
@@ -20,9 +26,13 @@ const DAYS_IN_WEEK = 7
  * LIMITS.maxTimesPerRule of them; the days are weekday numbers (0 = Sunday), at least
  * one; every few hours is a whole number from 1 to 24; and the dates are real dates,
  * the end (when there is one: '' means "Stop on a date" is on with no date) not before the start.
+ * Both dates have a year from 2000 to `thisYear` + 5, and the amount is ½ to 100.
+ *
+ * `thisYear` is the current year on the phone (the caller reads the clock: this stays pure).
  */
 export function validateMedInput(
   i: Partial<MedInput>,
+  thisYear: number,
 ): { ok: true; input: MedInput } | { ok: false; errors: MedErrors } {
   const errors: MedErrors = {}
   const e = copy.meds.errors
@@ -31,7 +41,7 @@ export function validateMedInput(
   if (name === '') errors.name = e.name
 
   const amount = i.amount
-  const amountOk = typeof amount === 'number' && amount >= 0.5 && Number.isInteger(amount * 2)
+  const amountOk = typeof amount === 'number' && amount >= 0.5 && amount <= MAX_AMOUNT && Number.isInteger(amount * 2)
   if (!amountOk) errors.amount = e.amount
 
   const unit = i.unit
@@ -44,14 +54,16 @@ export function validateMedInput(
 
   const schedule = checkSchedule(i.schedule, errors)
 
+  const years = { first: FIRST_YEAR, last: thisYear + YEARS_AHEAD }
   const startDate = i.startDate
-  const startOk = startDate !== undefined && isCalendarDate(startDate)
-  if (!startOk) errors.startDate = e.startDate
+  const startError = startDate === undefined ? e.startDate : dateError(startDate, e.startDate, years)
+  if (startError !== null) errors.startDate = startError
 
   const endDate = i.endDate
   if (endDate !== undefined) {
-    if (!isCalendarDate(endDate)) errors.endDate = e.endDate
-    else if (startOk && endDate < startDate) errors.endDate = e.endBeforeStart // YYYY-MM-DD compares as text
+    const endError = dateError(endDate, e.endDate, years)
+    if (endError !== null) errors.endDate = endError
+    else if (startError === null && endDate < (startDate as LocalDate)) errors.endDate = e.endBeforeStart // YYYY-MM-DD compares as text
   }
 
   if (Object.keys(errors).length > 0 || schedule === null || unit === undefined || amount === undefined) {
@@ -127,11 +139,21 @@ function checkDays(days: readonly number[] | undefined): number[] | null {
   return Array.from(new Set(days)).sort((a, b) => a - b)
 }
 
-/** "YYYY-MM-DD" that names a day on the calendar (no 30 February). */
-function isCalendarDate(value: string): boolean {
+/**
+ * The error for a date, or null: `notADate` unless it is "YYYY-MM-DD" naming a day on
+ * the calendar, then "Check the year." unless its year is in `years`.
+ */
+function dateError(value: string, notADate: string, years: { first: number; last: number }): string | null {
   const match = DATE.exec(value)
-  if (match === null) return false
-  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])]
-  const date = new Date(Date.UTC(year, month - 1, day))
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+  if (match === null || !isCalendarDate(Number(match[1]), Number(match[2]), Number(match[3]))) return notADate
+  const year = Number(match[1])
+  return year >= years.first && year <= years.last ? null : copy.meds.errors.year
+}
+
+/** Whether the day exists, with the same leap-year arithmetic as the server (shared/src/validate.ts). */
+function isCalendarDate(year: number, month: number, day: number): boolean {
+  if (month < 1 || month > 12 || day < 1) return false
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
+  const daysInMonth = month === 2 ? (leap ? 29 : 28) : month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31
+  return day <= daysInMonth
 }

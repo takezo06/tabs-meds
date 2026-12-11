@@ -40,6 +40,7 @@ export const STEP_FIELDS: readonly (readonly (keyof MedErrors)[])[] = [
 ]
 
 export const MIN_AMOUNT = 0.5
+export { MAX_AMOUNT } from './validate'
 export const AMOUNT_STEP = 0.5
 export const DEFAULT_EVERY_HOURS = 8
 
@@ -135,14 +136,17 @@ function scheduleOf(draft: MedDraft): Schedule {
   }
 }
 
+/** The half of a look that is not picked yet: the first of each list (round, white). */
+export const DEFAULT_SHAPE: Shape = SHAPES[0]
+export const DEFAULT_COLOR: MedColor = COLORS[0]
+
 /**
  * The look the draft stands for: with only a shape or only a color picked, the other
- * half is the first of its list (white, round), as the step 3 preview shows it. None
- * when neither is picked.
+ * half is its default, as the step 3 preview shows it. None when neither is picked.
  */
 export function lookOf(draft: MedDraft): MedInput['look'] {
   if (draft.shape === null && draft.color === null) return undefined
-  return { shape: draft.shape ?? SHAPES[0], color: draft.color ?? COLORS[0] }
+  return { shape: draft.shape ?? DEFAULT_SHAPE, color: draft.color ?? DEFAULT_COLOR }
 }
 
 /** The Time format setting as a time field's hour cycle: the phone's own for 'device'. */

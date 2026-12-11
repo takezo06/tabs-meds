@@ -5,6 +5,8 @@ import type { MedInput } from '../../data/meds'
 import { validateMedInput } from './validate'
 
 const errors = copy.meds.errors
+/** The year on the phone when the form is checked: dates may run from 2000 to 5 years ahead. */
+const THIS_YEAR = 2026
 
 /** A daily Metformin from 2026-12-11 at 08:00: valid as it is. */
 function input(overrides: Partial<MedInput> = {}): Partial<MedInput> {
@@ -19,8 +21,8 @@ function input(overrides: Partial<MedInput> = {}): Partial<MedInput> {
 }
 
 /** The errors of an input that must fail. */
-function errorsOf(i: Partial<MedInput>) {
-  const result = validateMedInput(i)
+function errorsOf(i: Partial<MedInput>, thisYear = THIS_YEAR) {
+  const result = validateMedInput(i, thisYear)
   if (result.ok) throw new Error(`expected errors, got ${JSON.stringify(result.input)}`)
   return result.errors
 }
@@ -45,7 +47,7 @@ const validInputs: Partial<MedInput>[] = [
 
 describe('validateMedInput', () => {
   it('accepts a valid input and gives it back tidy: trimmed words, sorted times and days without repeats', () => {
-    expect(validateMedInput(input({ name: '  Metformin ', note: ' after breakfast  ' }))).toEqual({
+    expect(validateMedInput(input({ name: '  Metformin ', note: ' after breakfast  ' }), THIS_YEAR)).toEqual({
       ok: true,
       input: {
         name: 'Metformin',
@@ -56,12 +58,12 @@ describe('validateMedInput', () => {
         startDate: '2026-12-11',
       },
     })
-    const tidy = validateMedInput(input({ schedule: { kind: 'weekdays', days: [5, 1, 3, 1], times: ['20:00', '08:00', '20:00'] } }))
+    const tidy = validateMedInput(input({ schedule: { kind: 'weekdays', days: [5, 1, 3, 1], times: ['20:00', '08:00', '20:00'] } }), THIS_YEAR)
     expect(tidy.ok && tidy.input.schedule).toEqual({ kind: 'weekdays', days: [1, 3, 5], times: ['08:00', '20:00'] })
   })
 
   it('leaves out an empty note, and keeps a look and an end date', () => {
-    const result = validateMedInput(input({ note: '   ', look: { shape: 'capsule', color: 'yellow' }, endDate: '2026-12-20' }))
+    const result = validateMedInput(input({ note: '   ', look: { shape: 'capsule', color: 'yellow' }, endDate: '2026-12-20' }), THIS_YEAR)
     expect(result).toEqual({
       ok: true,
       input: {
@@ -83,8 +85,14 @@ describe('validateMedInput', () => {
     expect(errorsOf(input({ name: undefined }))).toEqual({ name: errors.name })
   })
 
-  it('needs an amount of ½ or more, in halves', () => {
-    for (const amount of [0, 0.25, -1, 1.3, Number.NaN, undefined]) {
+  it('accepts amounts from ½ to 100 in halves', () => {
+    for (const amount of [0.5, 1, 1.5, 99.5, 100]) {
+      expect(validateMedInput(input({ amount }), THIS_YEAR).ok, String(amount)).toBe(true)
+    }
+  })
+
+  it('needs an amount from ½ to 100, in halves', () => {
+    for (const amount of [0, 0.25, -1, 1.3, 100.5, 101, Number.NaN, undefined]) {
       expect(errorsOf(input({ amount }))).toEqual({ amount: errors.amount })
     }
   })
@@ -138,6 +146,26 @@ describe('validateMedInput', () => {
     }
   })
 
+  it('knows leap years as the server does: 29 February in 2000 and 2028, never in 2100 or 2027', () => {
+    expect(validateMedInput(input({ startDate: '2000-02-29' }), THIS_YEAR).ok).toBe(true)
+    expect(validateMedInput(input({ startDate: '2028-02-29' }), THIS_YEAR).ok).toBe(true)
+    expect(errorsOf(input({ startDate: '2027-02-29' }))).toEqual({ startDate: errors.startDate })
+    expect(errorsOf(input({ startDate: '2026-04-31' }))).toEqual({ startDate: errors.startDate })
+    expect(validateMedInput(input({ startDate: '2026-12-31' }), 2100).ok).toBe(true)
+    expect(errorsOf(input({ startDate: '2100-02-29', endDate: undefined }), 2100)).toEqual({ startDate: errors.startDate })
+  })
+
+  it('needs the years of the dates to be from 2000 to 5 years from now, so a half-typed year is caught', () => {
+    for (const startDate of ['0202-12-11', '0026-12-11', '1999-12-31', '2032-01-01']) {
+      expect(errorsOf(input({ startDate })), startDate).toEqual({ startDate: errors.year })
+    }
+    expect(validateMedInput(input({ startDate: '2000-01-01' }), THIS_YEAR).ok).toBe(true)
+    expect(validateMedInput(input({ startDate: '2031-12-31' }), THIS_YEAR).ok).toBe(true)
+    expect(errorsOf(input({ endDate: '2032-01-01' }))).toEqual({ endDate: errors.year })
+    expect(errorsOf(input({ endDate: '0202-12-31' }))).toEqual({ endDate: errors.year })
+    expect(validateMedInput(input({ endDate: '2031-12-31' }), THIS_YEAR).ok).toBe(true)
+  })
+
   it('needs an end date, when there is one, to be real and not before the start', () => {
     expect(errorsOf(input({ endDate: '2026-12-10' }))).toEqual({ endDate: errors.endBeforeStart })
     // "Stop on a date" is on but the date is not filled in: never saved as ''.
@@ -164,7 +192,7 @@ describe('validateMedInput', () => {
 
   it('only lets through what the server accepts: every valid input makes a rule validateRules takes', () => {
     for (const candidate of validInputs) {
-      const result = validateMedInput(candidate)
+      const result = validateMedInput(candidate, THIS_YEAR)
       expect(result.ok, JSON.stringify(candidate)).toBe(true)
       if (!result.ok) continue
       const rule = scheduleToRule(result.input)

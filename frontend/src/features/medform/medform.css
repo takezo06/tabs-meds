@@ -43,7 +43,7 @@
 }
 
 /* Stepper: − and + around the amount in words, in one row while it fits. When the
-   text is large for the width (16em follows the text size), the words go on their own
+   text is large for the width (16rem follows the text size), the words go on their own
    line on top and the two buttons share the row under them. */
 .medform-stepper-field {
   container: stepper / inline-size;
@@ -71,7 +71,7 @@
   overflow-wrap: break-word;
   font-variant-numeric: tabular-nums;
 }
-@container stepper (width < 16em) {
+@container stepper (width < 16rem) {
   .medform-stepper-value {
     flex-basis: 100%;
     order: -1;

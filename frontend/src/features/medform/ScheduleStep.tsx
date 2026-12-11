@@ -106,7 +106,7 @@ export function ScheduleStep({
       ) : (
         <p className="medform-start">
           <span>{copy.meds.startsToday}</span>
-          <span aria-hidden="true">·</span>
+          <span aria-hidden="true">{copy.meds.separator}</span>
           <Button
             variant="quiet"
             onPress={() => {

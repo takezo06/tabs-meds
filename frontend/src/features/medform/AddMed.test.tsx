@@ -87,6 +87,12 @@ describe('Add a med', () => {
     expect(screen.getByRole('link', { name: copy.nav.today })).toHaveAttribute('href', '/today')
   })
 
+  it('stops the amount at 100', async () => {
+    renderAddMed()
+    for (let i = 0; i < 200; i++) pressKey(button(t.more))
+    expect(amountText()).toHaveTextContent('100 tablets')
+  })
+
   it('steps the amount in halves, never below ½, and the preview follows the unit', async () => {
     renderAddMed()
     const preview = amountText()
@@ -157,6 +163,20 @@ describe('Add a med', () => {
     )
     expect(syncSchedule).toHaveBeenCalledTimes(1)
     expect(screen.getByText(t.added('Metformin'))).toBeInTheDocument()
+    expect(await db.meds.count()).toBe(1)
+  })
+
+  it('never waits on the reminders: a sync that does not finish still gives the toast and Today', async () => {
+    syncSchedule.mockReturnValue(new Promise<void>(() => {}))
+    renderAddMed()
+    await typeName('Metformin')
+    await next()
+    await next()
+    pressKey(button(t.save))
+
+    await waitFor(() => expect(location.pathname).toBe('/today'))
+    expect(screen.getByText(t.added('Metformin'))).toBeInTheDocument()
+    expect(syncSchedule).toHaveBeenCalledTimes(1)
     expect(await db.meds.count()).toBe(1)
   })
 

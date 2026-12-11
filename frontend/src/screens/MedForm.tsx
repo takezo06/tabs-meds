@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type JSX 
 import { deviceTimeZone, useNow } from '../clock'
 import { copy } from '../copy'
 import { addMed } from '../data/meds'
+import { todayDate } from '../domain/doses'
 import { draftToInput, newDraft, STEP_FIELDS, tidyTimes, type MedDraft } from '../features/medform/draft'
 import { LookStep } from '../features/medform/LookStep'
 import { NameStep } from '../features/medform/NameStep'
@@ -42,8 +43,8 @@ function stepErrors(errors: MedErrors, step: Step): MedErrors {
  * when (schedule, note, dates) and how it looks. One route; the step lives here, and
  * Back keeps every entry. Next checks only the step's own fields: an error shows next
  * to its field in words and takes focus, and from then on the step's errors follow
- * the fields as they change. Save (or Skip, with no look) adds the med, updates the
- * reminders and goes to Today with a toast.
+ * the fields as they change. Save (or Skip, with no look) adds the med, goes to Today
+ * with a toast, then updates the reminders without waiting for them.
  */
 function AddMed(): JSX.Element {
   const now = useNow()
@@ -61,7 +62,9 @@ function AddMed(): JSX.Element {
   const [errorPress, setErrorPress] = useState(0)
   const shownStep = useRef(step)
 
-  const errors: MedErrors = checked === step ? stepErrors(allErrors(draft), step) : {}
+  // validateMedInput takes the year on the phone: dates may run 5 years ahead of it.
+  const thisYear = Number(todayDate(now, deviceTimeZone()).slice(0, 4))
+  const errors: MedErrors = checked === step ? stepErrors(allErrors(draft, thisYear), step) : {}
 
   const change = (update: Partial<MedDraft>) => setDraft((current) => ({ ...current, ...update }))
 
@@ -93,7 +96,7 @@ function AddMed(): JSX.Element {
     const tidied = step === 2 ? { ...draft, times: tidyTimes(draft.times) } : draft
     if (tidied !== draft) setDraft(tidied)
     setChecked(step)
-    if (Object.keys(stepErrors(allErrors(tidied), step)).length > 0) {
+    if (Object.keys(stepErrors(allErrors(tidied, thisYear), step)).length > 0) {
       setErrorPress((n) => n + 1)
       return
     }
@@ -108,7 +111,7 @@ function AddMed(): JSX.Element {
 
   async function save(withLook: boolean) {
     if (savingRef.current) return
-    const result = validateMedInput(draftToInput(draft, withLook))
+    const result = validateMedInput(draftToInput(draft, withLook), thisYear)
     if (!result.ok) {
       // Each step was checked on Next, so this is rare: go to the first step with an error.
       const first = ([1, 2, 3] as const).find((s) => Object.keys(stepErrors(result.errors, s)).length > 0) ?? 1
@@ -127,11 +130,12 @@ function AddMed(): JSX.Element {
       toast({ message: copy.meds.saveFailed })
       return
     }
-    // The med is saved whatever happens to the reminders: the notifier shows its own state.
-    await notifier.syncSchedule().catch(() => {})
     toast({ message: copy.meds.added(result.input.name) })
     // Phase 2 (Task I) shows the reminder screen here after the first med.
     navigate({ name: 'today' })
+    // R81: the reminders never hold up the screen. The med is saved; the notifier
+    // shows its own state, and a failure is logged by its kind only, never a name.
+    void notifier.syncSchedule().catch(logReminderFailure)
   }
 
   function onSubmit(event: FormEvent) {
@@ -145,7 +149,7 @@ function AddMed(): JSX.Element {
         <form className="medform" noValidate onSubmit={onSubmit}>
           {step === 1 ? <NameStep draft={draft} onChange={change} errors={errors} nameRef={nameRef} /> : null}
           {step === 2 ? <ScheduleStep draft={draft} onChange={change} errors={errors} /> : null}
-          {step === 3 ? <LookStep draft={draft} onChange={change} /> : null}
+          {step === 3 ? <LookStep draft={draft} onChange={change} errorMessage={errors.look} /> : null}
           <div className="medform-actions">
             {step > 1 ? (
               <Button variant="secondary" onPress={back} isDisabled={saving}>
@@ -173,8 +177,13 @@ function AddMed(): JSX.Element {
   )
 }
 
-/** Every error of the draft as it stands, from validateMedInput. */
-function allErrors(draft: MedDraft): MedErrors {
-  const result = validateMedInput(draftToInput(draft, false))
+/** Every error of the draft as it stands, its look included, from validateMedInput. */
+function allErrors(draft: MedDraft, thisYear: number): MedErrors {
+  const result = validateMedInput(draftToInput(draft), thisYear)
   return result.ok ? {} : result.errors
+}
+
+/** Logs that the reminders could not be updated, by the kind of error only (R81). */
+function logReminderFailure(error: unknown): void {
+  console.warn('Reminders could not be updated:', error instanceof Error ? error.name : typeof error)
 }

@@ -1,4 +1,5 @@
 import { useId, type JSX } from 'react'
+import { copy } from '../../copy'
 import { Button } from '../../ui/Button'
 import { IconAlert } from '../../ui/icons'
 import './medform.css'
@@ -42,7 +43,7 @@ export function Stepper({
       <div className="medform-stepper">
         <Button variant="secondary" onPress={onLess}>
           <span className="medform-stepper-sign" aria-hidden="true">
-            −
+            {copy.meds.minusSign}
           </span>
           <span className="visually-hidden">{lessLabel}</span>
         </Button>
@@ -51,7 +52,7 @@ export function Stepper({
         </output>
         <Button variant="secondary" onPress={onMore}>
           <span className="medform-stepper-sign" aria-hidden="true">
-            +
+            {copy.meds.plusSign}
           </span>
           <span className="visually-hidden">{moreLabel}</span>
         </Button>

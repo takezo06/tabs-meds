@@ -108,3 +108,73 @@ test('shows an error next to the name on Next, never a dialog, and passes the ch
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expectScreenDoD(page)
 })
+
+/**
+ * Presses Tab (or Shift+Tab) until `target` has focus, as a keyboard user would, and
+ * fails if it never does.
+ */
+async function tabTo(page: Page, target: ReturnType<Page['getByRole']>, key: 'Tab' | 'Shift+Tab' = 'Tab') {
+  for (let presses = 0; presses < 40; presses++) {
+    if (await target.evaluate((element) => element === document.activeElement)) return
+    await page.keyboard.press(key)
+  }
+  await expect(target).toBeFocused()
+}
+
+test('adds a med with the keyboard only, and every few hours and as needed meet the checks', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-11T09:20:00+08:00'))
+  await page.goto('/meds/new')
+  await expect(heading(page)).toBeVisible() // the app renders a moment after load (ruling R75)
+
+  // Step 1: the name has focus; type it, + once, then the next unit with the arrow keys.
+  await expect(page.getByRole('textbox', { name: t.name })).toBeFocused()
+  await page.keyboard.type('Ibuprofen')
+  await tabTo(page, page.getByRole('button', { name: t.more }))
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('group', { name: t.amount }).getByRole('status')).toHaveText('1½ tablets')
+  await tabTo(page, page.getByRole('radio', { name: t.units.tablet }))
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('radio', { name: t.units.capsule })).toBeChecked()
+  await tabTo(page, page.getByRole('button', { name: t.next }))
+  await page.keyboard.press('Enter')
+
+  // Step 2: every few hours, then as needed, each with the checks.
+  await expect(heading(page)).toHaveText(t.whenTitle)
+  await expect(heading(page)).toBeFocused()
+  await tabTo(page, page.getByRole('radio', { name: t.kinds.daily }))
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByRole('radio', { name: t.kinds.interval })).toBeChecked()
+  await expect(page.getByRole('group', { name: t.everyHours }).getByRole('status')).toHaveText(t.hours(8))
+  await expectScreenDoD(page)
+  await tabTo(page, page.getByRole('radio', { name: t.kinds.interval }), 'Shift+Tab')
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByRole('radio', { name: t.kinds.asNeeded })).toBeChecked()
+  await expectScreenDoD(page)
+  await tabTo(page, page.getByRole('textbox', { name: t.note }))
+  await page.keyboard.type('for pain')
+  await page.keyboard.press('Enter') // the form's Next
+  await expect(heading(page)).toHaveText(t.lookTitle)
+
+  // Step 3: the arrow keys move to and pick a shape; Space picks the focused color.
+  await tabTo(page, page.getByRole('radio', { name: t.shapes.round }))
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('radio', { name: t.shapes.oval })).toBeChecked()
+  await tabTo(page, page.getByRole('radio', { name: copy.format.colors.white }))
+  await page.keyboard.press('Space')
+  await expect(page.getByRole('radio', { name: copy.format.colors.white })).toBeChecked()
+  await tabTo(page, page.getByRole('button', { name: t.save }))
+  await page.keyboard.press('Enter')
+
+  await expect(page.getByText(t.added('Ibuprofen'))).toBeVisible()
+  await expect(page).toHaveURL(/\/today$/)
+  const [med] = await storedMeds(page)
+  expect(med).toMatchObject({
+    name: 'Ibuprofen',
+    amount: 1.5,
+    unit: 'capsule',
+    note: 'for pain',
+    look: { shape: 'oval', color: 'white' },
+    periods: [{ schedule: { kind: 'asNeeded' }, startDate: '2026-12-11' }],
+  })
+})
