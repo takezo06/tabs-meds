@@ -144,7 +144,10 @@ describe('tokens.css', () => {
     ['--color-toast-on-action', '--color-toast-action', TEXT],
     ['--color-toast-on-action', '--color-toast-action-hover', TEXT],
     ['--color-toast-on-action', '--color-toast-action-pressed', TEXT],
-    ['--color-toast-action', '--color-toast-bg', NON_TEXT],
+    // toast-action on the toast: Undo's fill and the focus ring need 3:1, and a persistent
+    // toast's quiet Close sets its words in it, on the toast and on toast-soft (hovered, pressed).
+    ['--color-toast-action', '--color-toast-bg', TEXT],
+    ['--color-toast-action', '--color-toast-soft', TEXT],
   ] as const)('%s on %s reaches %s:1 in light and dark', (fg, bg, min) => {
     const ratios = [light, dark].map((theme) => Math.floor(contrast(color(theme, fg), color(theme, bg)) * 100) / 100)
 
@@ -162,8 +165,9 @@ describe('tokens.css', () => {
   })
 
   it('defines every var() that a stylesheet in src uses', () => {
-    // Set from script, not CSS: the tab bar publishes its height; React Aria's modal the visible viewport.
-    const runtime = new Set(['--tabbar-height', '--visual-viewport-height'])
+    // Set from script, not CSS: the tab bar and a showing toast publish the room they take;
+    // React Aria's modal the visible viewport.
+    const runtime = new Set(['--tabbar-height', '--toast-height', '--visual-viewport-height'])
     // Every stylesheet but tokens.css, the ones screens and features keep beside them
     // included. The glob only lists the files (it loads nothing); each is read from disk.
     const files = Object.keys(import.meta.glob(['../**/*.css', '!./tokens.css']))

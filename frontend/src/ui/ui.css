@@ -309,17 +309,21 @@
 /* Toast: one line of feedback, often with Undo, above the tab bar (or the home
    indicator) and as wide as main at most. Its top never rises past the middle of the
    screen, so the top half (Today's Next card and its Take) stays clear; longer words
-   scroll inside it, under an Undo that stays in view. It wears the other theme's
-   colors (kit board 8), and its Undo is the app's primary button in them. */
+   scroll inside it, under buttons that stay in view. It wears the other theme's colors
+   (kit board 8): Undo is the app's primary button in them, Close (persistent toasts)
+   the quiet one. */
 .toast-host {
   --toast-bottom: calc(max(var(--tabbar-height, 0px), env(safe-area-inset-bottom)) + var(--space-3));
   position: fixed;
   z-index: 5; /* over the page, under a sheet */
   inset-inline: 0;
-  bottom: var(--toast-bottom);
+  bottom: max(var(--tabbar-height, 0px), env(safe-area-inset-bottom));
   max-width: 34rem; /* main's */
   margin-inline: auto;
   padding-inline: calc(var(--space-4) + env(safe-area-inset-left)) calc(var(--space-4) + env(safe-area-inset-right));
+  /* The gap above the tab bar is the host's own: its height is all the room a toast
+     takes, which Toast.tsx publishes as --toast-height. */
+  padding-block-end: var(--space-3);
   pointer-events: none; /* an empty host never takes a tap */
 }
 .toast-message {
@@ -336,6 +340,7 @@
   --color-primary-hover: var(--color-toast-action-hover);
   --color-primary-pressed: var(--color-toast-action-pressed);
   --color-on-primary: var(--color-toast-on-action);
+  --color-primary-soft: var(--color-toast-soft); /* Close, hovered or pressed */
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -355,11 +360,17 @@
 .toast[data-open] .toast-message {
   padding-block: var(--space-2);
 }
-/* When the words outgrow the toast, Undo keeps to its bottom edge, on a band of the
-   toast's own color that hides the words scrolling under it. */
-.toast[data-open] > .button {
+/* Undo, then Close: they wrap together, under the words when they no longer fit
+   beside them. When the words outgrow the toast, the buttons keep to its bottom edge,
+   on a band of the toast's own color that hides the words scrolling under them. */
+.toast-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
   position: sticky;
   bottom: 0;
+  background: var(--color-toast-bg);
   box-shadow: 0 0 0 var(--space-2) var(--color-toast-bg);
 }
 @media (prefers-reduced-motion: no-preference) {

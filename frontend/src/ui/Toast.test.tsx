@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { useEffect, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { copy } from '../copy'
@@ -40,6 +40,8 @@ function deferred() {
 const region = () => screen.getByRole('status')
 const undoButton = () => screen.getByRole('button', { name: copy.common.undo })
 const queryUndo = () => screen.queryByRole('button', { name: copy.common.undo })
+const closeButton = () => screen.getByRole('button', { name: copy.common.close })
+const queryClose = () => screen.queryByRole('button', { name: copy.common.close })
 const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms))
 
 function pressWithKeyboard(button: HTMLElement) {
@@ -176,6 +178,61 @@ describe('ToastProvider and useToast', () => {
     expect(elsewhere).toHaveFocus()
   })
 
+  it('offers Close only on a persistent toast, after its Undo', () => {
+    renderToasts()
+
+    act(() => show({ message: 'Got it.', undo: () => {} }))
+    expect(queryClose()).toBeNull()
+
+    act(() => show({ message: 'Deleted Metformin.', undo: () => {}, persistent: true }))
+    const card = region().parentElement!
+    expect(within(card).getAllByRole('button').map((button) => button.textContent)).toEqual([copy.common.undo, copy.common.close])
+  })
+
+  it('Close takes a persistent toast away, calls onClose once and gives focus back', async () => {
+    renderToasts()
+    const elsewhere = screen.getByRole('button', { name: 'Elsewhere' })
+    const undo = vi.fn()
+    const onClose = vi.fn()
+    act(() => elsewhere.focus())
+    act(() => show({ message: 'Deleted Metformin.', undo, persistent: true, onClose }))
+
+    act(() => closeButton().focus())
+    await act(async () => pressWithKeyboard(closeButton()))
+
+    expect(region()).toBeEmptyDOMElement()
+    expect(queryClose()).toBeNull()
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(undo).not.toHaveBeenCalled()
+    expect(elsewhere).toHaveFocus()
+  })
+
+  it("a persistent toast's Undo still works: once, then the toast closes (onClose once)", async () => {
+    renderToasts()
+    const undo = vi.fn()
+    const onClose = vi.fn()
+    act(() => show({ message: 'Deleted Metformin.', undo, persistent: true, onClose }))
+
+    await act(async () => fireEvent.click(undoButton()))
+
+    expect(undo).toHaveBeenCalledTimes(1)
+    expect(region()).toBeEmptyDOMElement()
+    expect(queryClose()).toBeNull()
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('a newer toast replaces a persistent one, which closes (onClose) once', () => {
+    renderToasts()
+    const onClose = vi.fn()
+    act(() => show({ message: 'Deleted Metformin.', undo: () => {}, persistent: true, onClose }))
+
+    act(() => show({ message: 'Saved.' }))
+
+    expect(region()).toHaveTextContent(/^Saved\.$/)
+    expect(queryClose()).toBeNull()
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
   it('needs a ToastProvider, and says so', () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
 
@@ -230,6 +287,19 @@ describe('ToastProvider and useToast', () => {
 
       advance(1)
       expect(region()).toBeEmptyDOMElement()
+    })
+
+    it('keeps a persistent toast (Delete, Delete all data, Restore) until it is closed: still there after 60 s', () => {
+      renderToasts()
+      const onClose = vi.fn()
+      act(() => show({ message: 'All data deleted.', undo: () => {}, persistent: true, onClose }))
+
+      advance(60_000)
+
+      expect(region()).toHaveTextContent('All data deleted.')
+      expect(undoButton()).toBeInTheDocument()
+      expect(closeButton()).toBeInTheDocument()
+      expect(onClose).not.toHaveBeenCalled()
     })
 
     it('stops the clock while the pointer is on the toast, and runs out the rest after', () => {
@@ -312,5 +382,84 @@ describe('ToastProvider and useToast', () => {
       advance(6_000)
       expect(region()).toBeEmptyDOMElement()
     })
+  })
+})
+
+describe('--toast-height', () => {
+  /** Stands in for the browser's ResizeObserver; `resize()` delivers a size change. */
+  class FakeResizeObserver {
+    static all: FakeResizeObserver[] = []
+    observed: Element[] = []
+    disconnected = false
+    private readonly callback: ResizeObserverCallback
+    constructor(callback: ResizeObserverCallback) {
+      this.callback = callback
+      FakeResizeObserver.all.push(this)
+    }
+    observe(target: Element) {
+      this.observed.push(target)
+    }
+    unobserve() {}
+    disconnect() {
+      this.disconnected = true
+    }
+    resize() {
+      this.callback([], this as unknown as ResizeObserver)
+    }
+  }
+
+  let room = 76
+  const published = () => document.documentElement.style.getPropertyValue('--toast-height')
+
+  beforeEach(() => {
+    FakeResizeObserver.all = []
+    room = 76
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+    // jsdom has no layout: the toast's host (the toast and its gap above the tab bar) is room px tall, everything else 0.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const height = this.matches('.toast-host') ? room : 0
+      return { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: height, width: 0, height, toJSON: () => ({}) }
+    })
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('is published on <html> while a toast shows, follows its size, and is removed after', async () => {
+    renderToasts()
+    expect(published()).toBe('')
+
+    act(() => show({ message: 'Got it.', undo: () => {} }))
+    expect(published()).toBe('76px')
+
+    const observer = FakeResizeObserver.all.at(-1)!
+    room = 140 // a longer message, or larger text
+    act(() => observer.resize())
+    expect(published()).toBe('140px')
+
+    await act(async () => fireEvent.click(undoButton()))
+    expect(published()).toBe('')
+    expect(observer.disconnected).toBe(true)
+  })
+
+  it('stays while one toast replaces another, and goes with the provider', () => {
+    const { unmount } = renderToasts()
+    act(() => show({ message: 'Saved.' }))
+    act(() => show({ message: 'Got it.' }))
+    expect(published()).toBe('76px')
+
+    unmount()
+    expect(published()).toBe('')
+  })
+
+  it('is still measured once where ResizeObserver is missing', () => {
+    vi.stubGlobal('ResizeObserver', undefined)
+    renderToasts()
+
+    act(() => show({ message: 'Saved.' }))
+
+    expect(published()).toBe('76px')
   })
 })

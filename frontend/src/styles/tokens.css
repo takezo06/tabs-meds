@@ -83,10 +83,11 @@
      its mirror: dark slate, with the dark theme's primary as Undo. */
   --color-toast-bg: #1f2937; /* picked: the text color */
   --color-toast-text: #fafaf7; /* picked: the page color; 14.03 on toast-bg */
-  --color-toast-action: #5bb8d4; /* picked: Undo, and the focus ring in the toast; 6.46 on toast-bg */
+  --color-toast-action: #5bb8d4; /* picked: Undo, the focus ring and Close's words in the toast; 6.46 on toast-bg */
   --color-toast-on-action: #0b1620; /* picked: on toast-action 8.04 */
   --color-toast-action-hover: #7cc8df; /* picked: on-action on it 9.72 */
   --color-toast-action-pressed: #9ad5e7; /* picked: on-action on it 11.34 */
+  --color-toast-soft: #17303b; /* picked, the dark theme's primary-soft: Close hovered or pressed; toast-action on it 6.08 */
 }
 
 /* Dark, by the system: only while no Light setting overrides it. */
@@ -132,6 +133,7 @@
     --color-toast-on-action: #ffffff; /* on toast-action 5.78 */
     --color-toast-action-hover: #0b5c75; /* picked, the light primary's: on-action on it 7.49 */
     --color-toast-action-pressed: #094b60; /* picked, the light primary's: on-action on it 9.60 */
+    --color-toast-soft: #e6f2f6; /* picked, the light theme's primary-soft: Close hovered or pressed; toast-action on it 5.07 */
   }
 }
 
@@ -178,4 +180,5 @@
   --color-toast-on-action: #ffffff; /* on toast-action 5.78 */
   --color-toast-action-hover: #0b5c75; /* picked, the light primary's: on-action on it 7.49 */
   --color-toast-action-pressed: #094b60; /* picked, the light primary's: on-action on it 9.60 */
+  --color-toast-soft: #e6f2f6; /* picked, the light theme's primary-soft: Close hovered or pressed; toast-action on it 5.07 */
 }

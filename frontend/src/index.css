@@ -6,7 +6,7 @@
 *, *::before, *::after { box-sizing: border-box; }
 /* Room under the page content: the tab bar's measured height (App sets --tabbar-height,
    0px on screens without it) or the phone's home indicator, plus a little air. */
-:root { --page-bottom: calc(max(var(--tabbar-height, 0px), env(safe-area-inset-bottom)) + var(--space-5)); }
+:root { --page-bottom: calc(max(var(--tabbar-height, 0px), env(safe-area-inset-bottom)) + var(--toast-height, 0px) + var(--space-5)); } /* and a showing toast's room (ui/Toast.tsx) */
 /* Focus and in-page scrolling stop short of the tab bar too. */
 html { -webkit-text-size-adjust: 100%; scroll-padding-bottom: var(--page-bottom); }
 body {

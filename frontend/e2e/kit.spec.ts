@@ -109,7 +109,7 @@ test('a reminder banner is a named region, said politely when it appears, never 
   await expect(page.locator('[aria-live="assertive"]').filter({ hasText: BANNER_TITLE })).toHaveCount(0)
 })
 
-test('a toast rises at the bottom with its Undo, and the screen meets the UI DoD while it shows', async ({ page }) => {
+test('a toast rises at the bottom with its buttons, and the screen meets the UI DoD while it shows', async ({ page }) => {
   await page.goto('/__kit')
   const status = page.getByRole('status')
   await expect(status).toHaveText('') // on the page, empty, before any toast
@@ -121,6 +121,69 @@ test('a toast rises at the bottom with its Undo, and the screen meets the UI DoD
 
   await expect(status).toHaveText(TOAST)
   await expect(toastUndo(page)).toBeFocused()
+
+  // One that stays: Close after Undo.
+  await page.getByRole('button', { name: 'Show one that stays' }).click()
+  await expect(page.locator('.toast').getByRole('button')).toHaveText([copy.common.undo, copy.common.close])
+  await expectScreenDoD(page)
+})
+
+test('a toast that stays waits as long as it takes, and Close takes it away and gives focus back', async ({ page }) => {
+  await page.clock.install()
+  await page.goto('/__kit')
+  const status = page.getByRole('status')
+  const opener = page.getByRole('button', { name: 'Show one that stays' })
+  await opener.focus()
+  await page.keyboard.press('Enter')
+
+  await page.clock.runFor(60_000)
+  await expect(status).toHaveText('Deleted Metformin.')
+
+  await page.locator('.toast').getByRole('button', { name: copy.common.close }).focus()
+  await page.keyboard.press('Enter')
+  await expect(status).toHaveText('')
+  await expect(opener).toBeFocused()
+})
+
+test('a toast never hides the end of the page or the control in focus, at 100% and 200% text', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' }) // measured where it rests, not as it rises
+  await page.goto('/__kit')
+  const toast = page.locator('.toast')
+  const height = page.viewportSize()!.height
+  const lastControls = ['Show a toast', 'Show a long toast', 'Show one that stays', 'Show one without Undo', 'Show an Undo that fails']
+  const lastContent = page.locator('main').getByRole('button').last()
+  await page.getByRole('button', { name: 'Show one that stays' }).click()
+  await expect(toast).toBeVisible()
+
+  // The room it takes, from its top to the bottom of the window (the kit has no tab bar),
+  // is published for the page, and kept up to date as the toast grows.
+  const published = async () => {
+    const room = await page.evaluate(() =>
+      parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--toast-height')),
+    )
+    return Math.abs(room - (height - (await toast.boundingBox())!.y)) < 0.5
+  }
+
+  for (const size of ['100%', '200%']) {
+    if (size === '200%') await page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+    await expect.poll(published, { message: `--toast-height at ${size} text` }).toBe(true)
+
+    // Keyboard focus lands clear of it: from the top of the page, Tab down to the last controls.
+    await page.getByRole('button', { name: 'Open a sample sheet' }).focus()
+    await page.evaluate(() => window.scrollTo(0, 0))
+    for (const name of lastControls) {
+      await page.keyboard.press('Tab')
+      await expect(page.getByRole('button', { name, exact: true })).toBeFocused()
+      const [focused, over] = [(await page.locator(':focus').boundingBox())!, (await toast.boundingBox())!]
+      const clear = focused.y + focused.height <= over.y || focused.y >= over.y + over.height
+      expect(clear, `${name} under the toast at ${size} text`).toBe(true)
+    }
+
+    // Scrolled to the bottom, the page's last content sits above it.
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    const [last, over] = [(await lastContent.boundingBox())!, (await toast.boundingBox())!]
+    expect(last.y + last.height, `the end of the page at ${size} text`).toBeLessThanOrEqual(over.y)
+  }
 })
 
 test('a toast keeps above the tab bar, as wide as main at most, and out of the top half of the screen', async ({ page }) => {

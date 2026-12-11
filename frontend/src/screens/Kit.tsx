@@ -261,8 +261,8 @@ export function KitScreen(): JSX.Element {
       <section className="kit-section" aria-labelledby={toastTitleId}>
         <h2 id={toastTitleId}>Toast</h2>
         <p>
-          Rises above the tab bar for a few seconds, often with Undo, in the other theme&rsquo;s colors. A new one
-          takes the place of the last.
+          Rises above the tab bar for a few seconds, often with Undo, in the other theme&rsquo;s colors. One that
+          undoes a deletion stays, with Close, until it is closed. A new one takes the place of the last.
         </p>
         <div className="kit-row">
           <Button variant="secondary" onPress={() => toast({ message: `Got it. Logged at 9:01${NBSP}PM.`, undo: nothing })}>
@@ -279,6 +279,9 @@ export function KitScreen(): JSX.Element {
             }
           >
             Show a long toast
+          </Button>
+          <Button variant="secondary" onPress={() => toast({ message: 'Deleted Metformin.', undo: nothing, persistent: true })}>
+            Show one that stays
           </Button>
           <Button variant="secondary" onPress={() => toast({ message: 'Saved.' })}>
             Show one without Undo

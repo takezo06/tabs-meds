@@ -44,6 +44,11 @@ export function TimeInput({
 }: {
   label: string
   value: LocalTime | null
+  /**
+   * Gets "HH:MM" once every part is filled, and null while any part is empty: a
+   * half-typed time never keeps a stale value for a form to save. The med form and
+   * LogSheet read null as "no time yet".
+   */
   onChange: (time: LocalTime | null) => void
   hourCycle?: 12 | 24
   errorMessage?: string
