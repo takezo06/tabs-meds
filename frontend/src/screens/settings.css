@@ -1,0 +1,75 @@
+/* Settings (Task F1): four sections, each a heading over its lines and controls. */
+
+.settings-section {
+  margin-top: var(--space-6);
+}
+.settings-section:first-of-type {
+  margin-top: var(--space-4);
+}
+.settings-section h2 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-heading);
+  font-weight: 700;
+  line-height: 1.3;
+  text-wrap: pretty;
+}
+.settings-line {
+  margin: 0 0 var(--space-3);
+}
+.settings-line:empty {
+  margin: 0;
+}
+
+/* Theme, then Time format with its sample time. */
+.settings-fields {
+  display: grid;
+  gap: var(--space-5);
+}
+.settings-example {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+/* Save and Restore fill the width, one under the other. */
+.settings-actions {
+  display: grid;
+  gap: var(--space-3);
+}
+/* A restore problem, right under the button; nothing while there is none. */
+.settings-status .field-error {
+  margin: var(--space-3) 0 0;
+}
+/* Delete all data stands apart, a quiet red action on its own line. */
+.settings-danger {
+  margin-top: var(--space-4);
+}
+.settings-danger .button {
+  margin-inline-start: calc(-1 * var(--space-4));
+}
+
+/* About: links at least 48 px tall, in the primary color and underlined. */
+.settings-links {
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+.settings-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target-min);
+  color: var(--color-primary);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  overflow-wrap: anywhere;
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) {
+  .settings-link:hover {
+    text-decoration-thickness: 0.15em;
+  }
+}
+.settings-link:active {
+  background: var(--color-primary-soft);
+}
