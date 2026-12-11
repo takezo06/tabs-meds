@@ -25,9 +25,9 @@ A medication reminder whose core promise is **certainty**: every screen answers 
 
 | | Scope | Status |
 |---|---|---|
-| **M1** Core loop, local only | Add a med in 3 steps; Today, Meds, History (with export), Settings; Taken / Skip / Snooze with Undo; missed-dose handling; offline; installable PWA; brand applied; in-app reminders while open. | **In progress: see PLAN-frontend.md** |
+| **M1** Core loop, local only | Add a med in 3 steps; Today, Meds, History (with export), Settings; Taken / Skip / Snooze with Undo; missed-dose handling; offline; installable PWA; brand applied; in-app reminders while open. | **Done, pending owner deploy** (frontend/README.md "Deploy") |
 | **M2a** Push backend | Cloudflare Worker + Cron + D1 sending content-free pings (section 6). | **Done** |
-| **M2b** Push client | Service worker that turns pings into notifications, outbox, subscription flow. | **In progress: see PLAN-frontend.md** |
+| **M2b** Push client | Service worker that turns pings into notifications, outbox, subscription flow. | **Done, pending owner deploy** (frontend/README.md "Deploy") |
 | **M2c** Android native | Capacitor build with true offline local alarms. How it's distributed (APK, F-Droid, Play Store) is decided at launch. | Later |
 | **M3** Account and sync | Optional E2EE backup and multi-device sync. | **Separate session** |
 
@@ -192,7 +192,7 @@ CREATE INDEX snoozes_fire ON snoozes(fire_at);
 - Config in `backend/wrangler.toml`: `APP_ORIGIN`, `VAPID_PUBLIC_KEY`, `PUSH_BATCH_SIZE`, the Cron triggers, and the D1 and rate-limit bindings.
 - Free plan limits to respect: 100,000 requests per day, 10 ms CPU per run, about 50 subrequests per run, D1 at 5 GB and 100,000 writes per day. One write per sent ping and one per API call stays well within this.
 
-### 6.9 Client contract (for M2b, not built now)
+### 6.9 Client contract (M2b, built in frontend/src/sync and notify)
 
 1. After "Turn on reminders": `GET /v1/vapid-public-key` → `pushManager.subscribe({userVisibleOnly:true, applicationServerKey})` → `POST /v1/devices`. Store `deviceId` and `token` in IndexedDB.
 2. Any med or schedule change: compute `TimeRule[]` from local meds (`shared/`), increment `revision`, and queue a `PUT rules` in the outbox.

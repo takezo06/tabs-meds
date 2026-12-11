@@ -7,8 +7,48 @@ The Tabs Meds PWA: React + Vite + TypeScript, mobile first, works offline.
 | `src/App.tsx` | App shell and the four bottom tabs |
 | `src/domain/` | Med and dose types, schedule and status logic (no UI) |
 | `src/db/` | Local storage (IndexedDB via Dexie) |
-| `src/notify/` | Reminder interface (in-app, web push, native) |
+| `src/notify/` | Reminder interface: in-app while open, web push when closed |
+| `src/sync/` | API client and the outbox that sends rules and snoozes when online |
+| `src/sw.ts`, `src/push/` | Service worker: turns a content-free ping into a notification; Taken and Snooze work without opening the app |
+| `src/data/` | Reads and writes of meds, doses, snoozes and settings |
+| `src/screens/`, `src/features/` | Screens and their parts |
 | `src/styles/tokens.css` | Colors, type sizes and spacing. Change brand values here only. |
 | `src/test/` | Unit test setup |
 | `e2e/` | Phone-sized browser tests + accessibility checks |
 | `public/` | Icons and static files |
+
+## Run it
+
+```bash
+npm install                 # once, at the repo root
+npm run dev                 # http://localhost:5173, in-app reminders only
+npm test                    # unit tests (all workspaces)
+npm run test:e2e            # phone-sized browser tests (builds first)
+```
+
+Without `VITE_API_BASE` the app is fully usable and reminds while it is open. To try closed-app reminders locally, run the Worker too:
+
+```bash
+cp backend/.dev.vars.example backend/.dev.vars      # once; see backend/README.md for the VAPID keys
+npm run db:migrate:local -w backend
+(cd backend && npx wrangler dev --test-scheduled)   # http://localhost:8787
+# in .dev.vars (it overrides wrangler.toml locally): APP_ORIGIN=http://localhost:4173, the page
+# origin below, and VAPID_PUBLIC_KEY, the public half of your local key pair
+VITE_API_BASE=http://localhost:8787 npm run build -w frontend
+npm run preview -w frontend                          # http://localhost:4173
+curl "http://localhost:8787/__scheduled?cron=*+*+*+*+*"   # run the minute sweep by hand
+```
+
+Push delivery goes through the browser's push service (Google's for Chrome), so the machine needs internet even when everything else is local.
+
+## Deploy (free: Cloudflare Pages + the Worker)
+
+Run from the repo root, logged in with `npx wrangler login`.
+
+1. **Worker first** (backend/README.md has the details): set the `VAPID_PRIVATE_KEY` secret and `VAPID_PUBLIC_KEY`, apply the D1 migrations, and set `APP_ORIGIN = "https://tabs-meds.pages.dev"` in `backend/wrangler.toml`. Then `npm run deploy -w backend` and note its URL, `https://tabs-meds-api.<account>.workers.dev`.
+2. **Pages project**, once: `npx wrangler pages project create tabs-meds`
+3. **Build** against the Worker: `VITE_API_BASE=https://tabs-meds-api.<account>.workers.dev npm run build -w frontend`
+4. **Upload**: `npx wrangler pages deploy frontend/dist --project-name tabs-meds`
+5. **Check on a phone**: open https://tabs-meds.pages.dev, install it (Add to Home Screen), add a med a few minutes ahead, turn on reminders, lock the phone and wait for the ping. Press **Taken** on the notification and see it on Today.
+
+iPhone needs iOS 16.4 or later, and the app opened from the home screen: Safari tabs can't get web push. Every later deploy is steps 3 and 4. If the site moves to another address, change `APP_ORIGIN` and redeploy the Worker, or the browser blocks its requests.
