@@ -9,6 +9,8 @@ export const copy = {
   // owner: Track B
   common: {
     undo: 'Undo',
+    close: 'Close',
+    back: 'Back', // a back link to a screen without a tab; tab screens go by their tab's name (nav)
   },
 
   // owner: lead

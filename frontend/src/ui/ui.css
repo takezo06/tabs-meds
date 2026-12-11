@@ -1,0 +1,282 @@
+/* The shared UI kit (Track B) on top of styles/tokens.css: icons, Button, StatusChip,
+   MedIcon, Page and Sheet. Each is styled once, here; screens and features keep their
+   own styles next to them. */
+
+/* Icons grow with the text beside them. */
+.icon {
+  flex: none;
+  width: 1.25em;
+  height: 1.25em;
+}
+
+/* Button: Label 18 / 700, at least 48 px; large fills the width (the kit's Take). */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: var(--target-min);
+  min-height: var(--target-min);
+  padding: var(--space-2) var(--space-4);
+  /* Transparent until a variant colors it; in forced colors it still draws the edge. */
+  border: 2px solid transparent;
+  border-radius: var(--radius-control);
+  font-size: var(--text-label);
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  /* Each variant's [data-pressed] style is the tap feedback; it shows at once. */
+  -webkit-tap-highlight-color: transparent;
+}
+.button-large {
+  width: 100%;
+  min-height: var(--target-large);
+  padding-block: var(--space-3);
+}
+
+.button-primary {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+.button-primary[data-hovered] {
+  background: var(--color-primary-hover);
+}
+.button-primary[data-pressed] {
+  background: var(--color-primary-pressed);
+}
+
+.button-secondary {
+  border-color: var(--color-control-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+.button-secondary[data-hovered] {
+  border-color: var(--color-text);
+}
+.button-secondary[data-pressed] {
+  border-color: var(--color-text);
+  background: var(--color-surface-muted);
+}
+
+.button-quiet {
+  background: transparent;
+  color: var(--color-primary);
+}
+.button-quiet[data-hovered],
+.button-quiet[data-pressed] {
+  background: var(--color-primary-soft);
+}
+
+/* Disabled: plainly grey, still readable. */
+.button[data-disabled] {
+  border-color: transparent;
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+.button-quiet[data-disabled] {
+  background: transparent;
+}
+
+/* StatusChip: a tinted pill, 15 / 700, its icon in the word's text-safe color. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375em;
+  max-width: 100%;
+  padding: 0.25em 0.75em 0.25em 0.625em;
+  /* Unseen normally; in forced colors, where the tint drops out, it outlines the chip. */
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-chip);
+  font-weight: 700;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+.chip-label {
+  min-width: 0;
+}
+/* "Due now" and "8:02 AM" each stay whole (domain/format.ts puts a plain space before
+   AM): under large text the chip wraps only between the word and the time. */
+.chip-word,
+.chip-time {
+  white-space: nowrap;
+}
+.chip .icon {
+  width: 1.125em;
+  height: 1.125em;
+  stroke-width: 2.5;
+}
+.chip[data-status='taken'] {
+  background: var(--color-taken-bg);
+  color: var(--color-taken-text);
+}
+.chip[data-status='later'],
+.chip[data-status='due'] {
+  background: var(--color-due-bg);
+  color: var(--color-due-text);
+}
+.chip[data-status='missed'] {
+  background: var(--color-missed-bg);
+  color: var(--color-missed-text);
+}
+.chip[data-status='skipped'] {
+  background: var(--color-skipped-bg);
+  color: var(--color-skipped-text);
+}
+
+/* MedIcon: the pill in its own color on a soft badge, every line in the outline color. */
+.med-icon {
+  display: block;
+  flex: none;
+}
+.med-icon-badge {
+  fill: var(--color-surface-muted);
+}
+.med-icon-shape {
+  stroke: var(--color-med-outline);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.med-icon-line {
+  fill: none;
+}
+.med-icon-neutral {
+  fill: var(--color-med-neutral);
+}
+
+/* Page: clear of a notch or rounded corner (index.html asks for the full screen). App's
+   <main> adds the margins and the room under the content. */
+.page {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+.page-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: var(--target-min);
+  min-height: var(--target-min);
+  /* Even padding, pulled back by as much: the chevron stays on the text's edge, and the
+     pressed background sits evenly around "< Today". */
+  margin: 0 0 var(--space-3) calc(-1 * var(--space-2));
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-control);
+  color: var(--color-primary);
+  font-weight: 700;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.page-back .icon {
+  /* The chevron's drawing sits inside its box: line it up with the text's edge. */
+  margin-inline-start: -0.3em;
+  stroke-width: 2.5;
+}
+@media (hover: hover) {
+  .page-back:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+}
+.page-back:active {
+  background: var(--color-primary-soft);
+}
+.page-title {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+.page-title h1 {
+  overflow-wrap: break-word; /* a long med name in a title */
+}
+/* After the title in reading order (Page.tsx), above it on screen. */
+.page-eyebrow {
+  order: -1;
+  margin: 0 0 var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+/* Sheet: a bottom sheet over a dimmed page, above the tab bar, clear of the home indicator. */
+.sheet-overlay {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 10;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  /* React Aria sets the visible viewport's height, so an on-screen keyboard never hides the sheet. */
+  height: var(--visual-viewport-height, 100dvh);
+  background: var(--color-scrim);
+}
+.sheet {
+  width: 100%;
+  max-width: 34rem;
+  max-height: calc(100% - var(--space-6));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-4) calc(var(--space-4) + env(safe-area-inset-right)) calc(var(--space-5) + env(safe-area-inset-bottom))
+    calc(var(--space-4) + env(safe-area-inset-left));
+  border: 1px solid var(--color-border);
+  border-bottom: 0;
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+/* React Aria focuses the dialog itself on opening, so a screen reader reads its title.
+   It is not a control, so it draws no focus ring; everything inside it does. */
+.sheet-dialog {
+  outline: none;
+}
+.sheet-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-4);
+}
+.sheet-title {
+  flex: 1 1 12rem;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-heading);
+  font-weight: 700;
+  line-height: 1.25;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+/* Close stays at the right, on its own line too when large text wraps the title; its
+   word lines up with the sheet's edge and its target reaches into the padding. */
+.sheet-header .button-quiet {
+  margin-inline: auto calc(-1 * var(--space-3));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sheet-overlay[data-entering] {
+    animation: sheet-fade 200ms ease-out;
+  }
+  .sheet-overlay[data-exiting] {
+    animation: sheet-fade 160ms ease-in reverse forwards;
+  }
+  .sheet[data-entering] {
+    animation: sheet-rise 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .sheet[data-exiting] {
+    animation: sheet-rise 160ms ease-in reverse forwards;
+  }
+}
+@keyframes sheet-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sheet-rise {
+  from {
+    transform: translateY(100%);
+  }
+}
+

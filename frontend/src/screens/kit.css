@@ -1,0 +1,144 @@
+/* The UI kit page (/__kit, development and e2e builds only). Loaded with the page, so
+   production builds carry none of it. */
+
+/* Room for the two theme panels side by side on a wide screen; a phone stacks them. */
+.app main:has(.kit-themes) {
+  max-width: 72rem;
+}
+
+.kit-intro {
+  margin: 0 0 var(--space-5);
+}
+
+.kit-themes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--space-4);
+}
+
+/* Each panel paints its own theme: data-theme on the panel sets the tokens inside it. */
+.kit-panel {
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.kit-panel h2,
+.kit-sheet h2 {
+  margin: 0;
+  font-size: var(--text-heading);
+  font-weight: 700;
+  line-height: 1.25;
+  text-wrap: pretty;
+}
+
+/* Like the kit's "All doses today": small, bold, quiet. */
+.kit-panel h3 {
+  margin: var(--space-5) 0 var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  font-weight: 700;
+  text-wrap: pretty;
+}
+
+.kit-stack {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.kit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kit-stack + .kit-row,
+.kit-row + .kit-row {
+  margin-top: var(--space-3);
+}
+
+.kit-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kit-doses {
+  display: grid;
+  gap: var(--space-2);
+  container: kit-doses / inline-size;
+}
+
+/* A dose row as the Today list draws it: the chip on the right. When the list is too
+   narrow for that (a phone's panel), every row puts its chip under the name, so the
+   rows stay alike; narrower still (large text), the icon goes on top as well. */
+.kit-dose {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+.kit-dose-body {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+@container kit-doses (width < 24em) {
+  .kit-dose-body {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+@container kit-doses (width < 10em) {
+  .kit-dose {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .kit-dose-body {
+    align-self: stretch;
+  }
+}
+.kit-dose-text {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.kit-dose-name {
+  margin: 0;
+  font-weight: 700;
+}
+.kit-dose-detail {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+/* A time never splits: "8:00" and "AM" stay on one line. */
+.kit-time {
+  white-space: nowrap;
+}
+
+.kit-sheet {
+  margin-top: var(--space-6);
+}
+.kit-sheet p {
+  margin: var(--space-2) 0 var(--space-4);
+}
+
+/* Inside the sample sheet (React Aria draws it at the end of <body>). */
+.kit-sheet-detail {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+.kit-sheet-question {
+  margin: var(--space-2) 0 var(--space-4);
+  font-weight: 700;
+}

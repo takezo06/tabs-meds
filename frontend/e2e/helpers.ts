@@ -104,7 +104,9 @@ export async function expectA11yBothThemes(page: Page): Promise<void> {
 /**
  * Every visible interactive element is at least 48 x 48 px. A visually hidden input
  * (React Aria's radios, checkboxes and switches) is measured by its label, which is
- * what a finger presses. Lists every failure at once.
+ * what a finger presses. A control inside a clipped box of 1 px or less is there for
+ * screen readers only (React Aria's Dismiss buttons at the edges of a modal sheet) and
+ * nothing to tap, so it is skipped. Lists every failure at once.
  */
 export async function expectTargets48(page: Page): Promise<void> {
   const tooSmall = await page.evaluate(() => {
@@ -130,6 +132,17 @@ export async function expectTargets48(page: Page): Promise<void> {
       return name.replace(/\s+/g, ' ').trim()
     }
 
+    /** Inside a box of 1 px or less that clips its content: a visually hidden helper. */
+    const screenReaderOnly = (element: HTMLElement) => {
+      for (let box: HTMLElement | null = element; box && box !== document.body; box = box.parentElement) {
+        const { overflowX, overflowY } = getComputedStyle(box)
+        const clips = [overflowX, overflowY].some((overflow) => overflow === 'hidden' || overflow === 'clip')
+        const { width, height } = box.getBoundingClientRect()
+        if (clips && (width <= 1 || height <= 1)) return true
+      }
+      return false
+    }
+
     const failures: string[] = []
     for (const element of document.querySelectorAll<HTMLElement>(selector)) {
       if (element.closest('[aria-hidden="true"], [inert]')) continue
@@ -138,7 +151,7 @@ export async function expectTargets48(page: Page): Promise<void> {
       if (element instanceof HTMLInputElement && (box.width <= 2 || box.height <= 2)) {
         const label = element.closest('label') ?? element.labels?.[0]
         if (label) box = label.getBoundingClientRect()
-      }
+      } else if (screenReaderOnly(element)) continue
       if (box.width < MIN || box.height < MIN) {
         const role = element.getAttribute('role')
         failures.push(
