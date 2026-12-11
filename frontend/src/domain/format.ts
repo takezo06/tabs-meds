@@ -5,7 +5,8 @@ import type { LocalDate, LocalTime, Med, MedSchedule, Schedule, Settings, Unit }
 /**
  * How amounts, times, days, schedules and pill looks read on screen. Pure: no clock, no DOM.
  * Every word comes from `copy.format`, except AM and PM, which Intl writes. What is left here
- * is digits, signs and punctuation.
+ * is digits, signs and punctuation. The spaces between words are plain spaces; the space inside
+ * a time is a no-break space, so a time never splits across lines (see NBSP).
  *
  * Dates ("YYYY-MM-DD") and times ("HH:MM") must be well formed, as in the shared package.
  */
@@ -39,10 +40,19 @@ function quantity(amount: number): string {
 }
 
 /**
- * The spaces some engines put before AM or PM: U+202F (narrow no-break) and U+00A0 (no-break).
- * A plain space reads the same and compares equal.
+ * The no-break space, U+00A0. It joins the digits of a time to AM or PM ("8:00" + NBSP + "AM"), so a time
+ * never splits across two lines. A screen cannot always stop that with `white-space: nowrap`: a time inside
+ * a plain string (a sheet title, a toast, a banner) has no element of its own to style. Built from its code
+ * point, never typed as an escape or pasted: file tools can turn those into an invisible raw character.
  */
-const SPECIAL_SPACES = new RegExp(`[${String.fromCharCode(0x202f, 0xa0)}]`, 'g')
+const NBSP = String.fromCharCode(0xa0)
+
+/**
+ * Every space Intl may put inside a formatted time: a plain space, U+202F (the narrow no-break space that
+ * some engines put before AM or PM) and U+00A0. Each one becomes one NBSP, so a time reads the same on
+ * every engine and a line can only break at the plain spaces between words. The 24-hour style has none.
+ */
+const TIME_SPACES = new RegExp(`[ ${String.fromCharCode(0x202f)}${NBSP}]`, 'g')
 
 /** One formatter for each zone and style: building one is slow, and a list of doses formats many times. */
 const formatters = new Map<string, Intl.DateTimeFormat>()
@@ -70,29 +80,48 @@ function createTimeFormatter(timeZone: string, pref: TimeFormat): Intl.DateTimeF
 }
 
 /**
- * The time of day at the instant `ms` in zone `tz` (an IANA name): "9:00 PM" or "21:00".
+ * The time of day at the instant `ms` in zone `tz` (an IANA name): "9:00 PM" or "21:00". The space
+ * before AM or PM, and any other space inside a time, is a no-break space (see NBSP).
  * A zone name Intl does not know throws a RangeError, as Intl does.
  */
 export function formatTime(ms: number, tz: string, pref: TimeFormat): string {
-  return timeFormatter(tz, pref).format(ms).replace(SPECIAL_SPACES, ' ')
+  return timeFormatter(tz, pref).format(ms).replace(TIME_SPACES, NBSP)
 }
 
 /**
- * A wall time such as "21:00" for form fields and summaries: "9:00 PM" or "21:00". It is no
- * instant, so no zone may move it. It is formatted as a time of day in UTC.
+ * A wall time such as "21:00" for form fields and summaries: "9:00 PM" or "21:00", with the same
+ * no-break space as `formatTime`. It is no instant, so no zone may move it. It is formatted as a
+ * time of day in UTC.
  */
 export function formatLocalTime(t: LocalTime, pref: TimeFormat): string {
   return formatTime(Date.UTC(1970, 0, 1, Number(t.slice(0, 2)), Number(t.slice(3, 5))), 'UTC', pref)
 }
 
 /**
- * Today, Yesterday, or the date in full: "Friday, 4 December". The year follows ("Friday, 5 December 2025")
- * when it is not the year of `todayDate`. Built from parts: engines disagree on the commas of a full date.
+ * Today, Yesterday, or the date in full: "Friday, 4 December", or "Friday, 5 December 2025" in another year.
+ * The full form is `formatFullDate`: use it to show the date of today or yesterday itself.
  */
 export function formatDay(date: LocalDate, todayDate: LocalDate): string {
   if (date === todayDate) return copy.format.today
   if (date === addDays(todayDate, -1)) return copy.format.yesterday
+  return formatFullDate(date, todayDate)
+}
+
+/**
+ * A date in full, always: "Saturday, 5 December", for today as for any other day. The year follows
+ * ("Friday, 5 December 2025") when the date is not in the year of `todayDate`. Built from parts: engines
+ * disagree on the commas of a full date. Where `formatDay` would say "Today", this says the date.
+ */
+export function formatFullDate(date: LocalDate, todayDate: LocalDate): string {
   return `${copy.format.weekdays[weekdayOf(date)]}, ${dayAndMonth(date, copy.format.months, todayDate)}`
+}
+
+/**
+ * A date in short form, always, with no weekday: "9 Dec". The year follows ("9 Dec 2025") when the date
+ * is not in the year of `todayDate`. For text such as "from 9 Dec", where `formatDay` would say "from Today".
+ */
+export function formatShortDate(date: LocalDate, todayDate: LocalDate): string {
+  return dayAndMonth(date, copy.format.monthsShort, todayDate)
 }
 
 /** "4 December", with the year after it ("4 December 2025") when it is not the year of `sameYearAs`. */
@@ -104,8 +133,10 @@ function dayAndMonth(date: LocalDate, months: readonly string[], sameYearAs: Loc
 /**
  * How a med is taken, in one line: "Every day · 8:00 AM, 9:00 PM", "Mon, Wed, Fri · 9:00 AM",
  * "Every 8 hours from 6:00 AM" or "As needed", then " · until 7 Dec" when the course ends.
- * Times come sorted and once each. A weekdays schedule with all seven days is "Every day".
- * The end date shows its year ("until 5 Jan 2027") only when that is not the year the course starts in.
+ * Times come sorted and once each, and each is one unbreakable piece: the words around it are joined by
+ * plain spaces, the space inside a time is a no-break space. A weekdays schedule with all seven days is
+ * "Every day". The end date shows its year ("until 5 Jan 2027") only when that is not the year the
+ * course starts in.
  */
 export function scheduleSummary(s: MedSchedule, pref: TimeFormat): string {
   const parts = summaryHead(s.schedule, pref)
