@@ -70,7 +70,10 @@ function timeFormatter(tz: string, pref: TimeFormat): Intl.DateTimeFormat {
   return formatter
 }
 
-/** 12-hour and 24-hour always read the same, in en-US. The device setting follows the device's own locale. */
+/**
+ * 12-hour and 24-hour always read the same, in en-US. The device setting follows the device's own
+ * locale, and so does any other value (a damaged setting): this never returns undefined.
+ */
 function createTimeFormatter(timeZone: string, pref: TimeFormat): Intl.DateTimeFormat {
   switch (pref) {
     case '12h':
@@ -78,6 +81,7 @@ function createTimeFormatter(timeZone: string, pref: TimeFormat): Intl.DateTimeF
     case '24h':
       return new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone })
     case 'device':
+    default:
       return new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', timeZone })
   }
 }

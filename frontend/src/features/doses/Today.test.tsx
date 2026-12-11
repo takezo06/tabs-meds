@@ -174,6 +174,50 @@ describe('Today: the Next card', () => {
     await waitFor(() => expect(row(/^Amlodipine/)).toHaveTextContent(copy.status.due))
   })
 
+  it('a second tap on Take once the card shows the next dose, within 600 ms, logs nothing; one after that logs it (R120)', async () => {
+    const press = mockPressClock()
+    await db.meds.bulkAdd([vitaminD, amlodipine])
+    renderToday(at('08:05'))
+
+    const take = within(await findNextCard()).getByRole('button', { name: /^Take/ })
+    fireEvent.click(take)
+    // The first write shows: its toast, and the card offers 1 PM's Amlodipine under the same Take.
+    await waitFor(() => expect(toast()).toHaveTextContent(text(copy.today.logged(time(at('08:05'))))))
+    await waitFor(() => expect(nextCard()).toHaveAccessibleName(copy.today.next(time(at('13:00')))))
+    expect(within(nextCard()).getByRole('button', { name: /^Take/ })).toBe(take) // the same button, never remounted
+
+    press.advance(100) // a tap 100 ms after the change (plus the moments the test itself takes)
+    fireEvent.click(take)
+    await settle()
+    expect(vi.mocked(logDose)).toHaveBeenCalledTimes(1)
+    expect(await logsOf(amlodipine.id)).toEqual([])
+
+    press.advance(600) // past the 600 ms: a tap now is meant for the dose the card shows
+    fireEvent.click(take)
+    await waitFor(async () => expect(await logsOf(amlodipine.id)).toMatchObject([{ slotAt: at('13:00'), action: 'taken' }]))
+  })
+
+  it('Take all, then Snooze or Take on the next card within 600 ms, does nothing to that dose (R120)', async () => {
+    const press = mockPressClock()
+    const losartan = makeMed({ name: 'Losartan', periods: daily('08:01') })
+    await db.meds.bulkAdd([metformin, vitaminD, losartan])
+    renderToday(at('08:05'))
+
+    fireEvent.click(within(await findNextCard()).getByRole('button', { name: copy.today.takeAll }))
+    await waitFor(() => expect(nextCard()).toHaveAccessibleName(copy.today.next(time(at('08:01')))))
+
+    press.advance(100)
+    fireEvent.click(within(nextCard()).getByRole('button', { name: copy.today.snooze }))
+    fireEvent.click(within(nextCard()).getByRole('button', { name: /^Take/ }))
+    await settle()
+    expect(await db.snoozes.toArray()).toEqual([])
+    expect(await logsOf(losartan.id)).toEqual([])
+
+    press.advance(600)
+    fireEvent.click(within(nextCard()).getByRole('button', { name: copy.today.snooze }))
+    await waitFor(async () => expect(await db.snoozes.toArray()).toMatchObject([{ medId: losartan.id, slotAt: at('08:01') }]))
+  })
+
   it('Take on the card and on the reminder at the same moment logs once, and Undo leaves the dose untaken (R74)', async () => {
     await db.meds.bulkAdd([amlodipine])
     const both = (now: number) => (
@@ -532,6 +576,70 @@ describe('Today: as needed', () => {
     await waitFor(async () => expect(await logsOf(paracetamol.id)).toEqual([]))
   })
 
+  describe('on the real clock, a moment after its last tick (R121)', () => {
+    // The screen's time (useNow) moves every 30 s; a tap logs at the time of the tap (nowForEvent).
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(at('15:00'))
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+    const renderLive = () =>
+      render(
+        <ToastProvider>
+          <TodayScreen />
+        </ToastProvider>,
+      )
+    const lastTakenShows = async (when: number) =>
+      expect(await screen.findByText(text(copy.today.lastTaken(time(when))))).toBeInTheDocument()
+
+    it('logs a dose at the time of the tap, not at the last tick', async () => {
+      await db.meds.add(paracetamol)
+      renderLive()
+      const log = await screen.findByRole('button', { name: `${copy.today.logDose} Paracetamol` })
+
+      vi.setSystemTime(at('15:00') + 20_000)
+      fireEvent.click(log)
+
+      await waitFor(async () => expect(await logsOf(paracetamol.id)).toMatchObject([{ at: at('15:00') + 20_000 }]))
+    })
+
+    it('a second tap once the first log shows, then Undo, leaves no as-needed log', async () => {
+      await db.meds.add(paracetamol)
+      renderLive()
+      const log = await screen.findByRole('button', { name: `${copy.today.logDose} Paracetamol` })
+
+      fireEvent.click(log)
+      await waitFor(() => expect(toast()).toHaveTextContent(text(copy.today.logged(time(at('15:00'))))))
+      await lastTakenShows(at('15:00')) // the write shows: the first tap's guard has let go
+      await waitFor(() => expect(log).toBeEnabled())
+      vi.setSystemTime(at('15:00') + 1_000)
+      fireEvent.click(log)
+      await settle()
+      expect(await logsOf(paracetamol.id)).toHaveLength(1)
+
+      pressUndo()
+      await waitFor(async () => expect(await logsOf(paracetamol.id)).toEqual([]))
+    })
+
+    it('two logs 5 s apart are two logs', async () => {
+      await db.meds.add(paracetamol)
+      renderLive()
+      const log = await screen.findByRole('button', { name: `${copy.today.logDose} Paracetamol` })
+
+      fireEvent.click(log)
+      await lastTakenShows(at('15:00'))
+      await waitFor(() => expect(log).toBeEnabled())
+      vi.setSystemTime(at('15:00') + 5_000)
+      fireEvent.click(log)
+
+      await waitFor(async () =>
+        expect((await logsOf(paracetamol.id)).map((log) => log.at).sort()).toEqual([at('15:00'), at('15:00') + 5_000]),
+      )
+    })
+  })
+
   it('Log a dose logs it at now with a toast, and Undo takes it back', async () => {
     await db.meds.add(paracetamol)
     const now = at('15:00')
@@ -577,6 +685,28 @@ describe('Today: a course that ends', () => {
     await waitFor(async () => expect((await db.meds.get(amoxicillin.id))?.status).toBe('active'))
     await waitFor(async () => expect(await logsOf(amoxicillin.id)).toHaveLength(1)) // the 08:00 log stays
     expect(syncSchedule).toHaveBeenCalledTimes(2)
+  })
+
+  it("an Undo that brings the course back but fails on its log still resyncs the schedule, and says it couldn't undo (F, R86)", async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const syncSchedule = vi.spyOn(inAppNotifier, 'syncSchedule')
+    vi.mocked(logDose).mockImplementationOnce(async (...args) => {
+      const written = await (await vi.importActual<typeof import('../../data/logs')>('../../data/logs')).logDose(...args)
+      return { ...written, undo: () => Promise.reject(new DOMException('gone', 'AbortError')) }
+    })
+    await db.meds.add(amoxicillin)
+    await db.doseLogs.add(makeLog({ medId: amoxicillin.id, slotAt: at('08:00'), at: at('08:01') }))
+    renderToday(at('20:05'))
+
+    fireEvent.click(within(await findNextCard()).getByRole('button', { name: /^Take/ }))
+    await waitFor(() => expect(toast()).toHaveTextContent(copy.today.courseDone('Amoxicillin')))
+    await waitFor(() => expect(syncSchedule).toHaveBeenCalledTimes(1))
+
+    pressUndo()
+    await waitFor(() => expect(toast()).toHaveTextContent(copy.common.undoFailed))
+    expect((await db.meds.get(amoxicillin.id))?.status).toBe('active') // the finish was taken back
+    await waitFor(() => expect(syncSchedule).toHaveBeenCalledTimes(2)) // so the notifier hears of it
+    expectLoggedByKind(error, 'Amoxicillin')
   })
 
   it('skipping the last dose also finishes the med, with a toast that does not praise (R72)', async () => {
@@ -633,6 +763,17 @@ function type(text: string) {
       focused.dispatchEvent(new InputEvent('beforeinput', { data, inputType: 'insertText', bubbles: true, cancelable: true }))
     })
   }
+}
+
+/**
+ * R120: the time the card's press guard reads (performance.now), moved on by `advance` with no real
+ * waiting. It still runs on underneath: React's scheduler reads it too, and stalls if it stands still.
+ */
+function mockPressClock() {
+  const real = performance.now.bind(performance)
+  let ahead = 0
+  vi.spyOn(performance, 'now').mockImplementation(() => real() + ahead)
+  return { advance: (ms: number) => (ahead += ms) }
 }
 
 /** Lets the live queries, effects and queued notifier calls settle. */

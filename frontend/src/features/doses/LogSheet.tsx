@@ -1,5 +1,6 @@
 import { addDays, localToUtc, zonedParts } from '@tabs-meds/shared'
 import { useRef, useState, type JSX } from 'react'
+import { nowForEvent } from '../../clock'
 import { copy } from '../../copy'
 import { formatTime } from '../../domain/format'
 import type { Dose, LocalTime } from '../../domain/types'
@@ -58,7 +59,7 @@ function LogForm({ dose, day, onDone }: { dose: Dose; day: DoseData; onDone: () 
 
   function taken() {
     if (time === null) return fail(copy.today.enterTime)
-    const at = takenAt(dose.slotAt, time, day.tz, day.now)
+    const at = takenAt(dose.slotAt, time, day.tz, nowForEvent()) // the time of the tap: day.now may be a tick old (R88)
     if (at === null) return fail(copy.today.pickPast)
     onDone()
     void actions.log(dose, 'taken', at)

@@ -4,6 +4,7 @@ import { getSetting, setSetting } from '../data/settings'
 import { formatAmount, formatTime, lookLabel } from '../domain/format'
 import type { Dose } from '../domain/types'
 import { errorKind, useDoseActions } from '../features/doses/actions'
+import { usePressGuard } from '../features/doses/pressGuard'
 import { useMissedDoses } from '../features/doses/useMissed'
 import { navigate, parsePath } from '../router'
 import { Button } from '../ui/Button'
@@ -66,6 +67,8 @@ export function MissedScreen(): JSX.Element {
 
   const current: Dose | undefined = data.missed[0]
   const currentKey = current === undefined ? null : keyOf(current)
+  // R120: once an answer shows, the next dose takes this one's place: a tap just then is not for it.
+  const settled = usePressGuard(currentKey)
   const allAnswered = !data.loading && current === undefined && seen.size > 0
 
   // After the last one, back to Today; its toast stays (it lives in App).
@@ -159,15 +162,15 @@ export function MissedScreen(): JSX.Element {
         <div className="missed-foot">
           <p className="missed-help">{copy.missed.notSure}</p>
           <div className="missed-actions">
-            <Button variant="primary" size="large" onPress={() => void actions.log(current, 'taken', data.now)} isDisabled={busy}>
+            <Button variant="primary" size="large" onPress={settled(() => void actions.log(current, 'taken', data.now))} isDisabled={busy}>
               <IconCheck />
               {copy.missed.take}
             </Button>
-            <Button variant="secondary" size="large" onPress={() => void actions.log(current, 'skipped', data.now)} isDisabled={busy}>
+            <Button variant="secondary" size="large" onPress={settled(() => void actions.log(current, 'skipped', data.now))} isDisabled={busy}>
               <IconSkip />
               {copy.missed.skip}
             </Button>
-            <Button variant="quiet" onPress={backToToday}>
+            <Button variant="quiet" onPress={settled(backToToday)}>
               {copy.missed.reviewLater}
             </Button>
           </div>

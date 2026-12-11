@@ -62,11 +62,17 @@ export async function logDose(
   })
 }
 
-/** Logs an as-needed dose as taken at `at`, which is also its slot. */
+/**
+ * Logs an as-needed dose as taken at `at`, which is also its slot. It never replaces a log (R121):
+ * when the med already has one at that very moment (a second tap), it writes nothing and returns
+ * `nothingToUndo`, so the first log's own undo stays the one that takes the dose back.
+ */
 export async function logAsNeeded(medId: string, at: number): Promise<Undo> {
   return db.transaction('rw', db.doseLogs, async () => {
+    if (await logIn(medId, at)) return nothingToUndo
     const log: DoseLog = { id: crypto.randomUUID(), medId, slotAt: at, action: 'taken', at }
-    return undoWrite(log, await replaceLog(log), [])
+    await db.doseLogs.add(log)
+    return undoWrite(log, undefined, [])
   })
 }
 

@@ -7,6 +7,7 @@ import { IconCheck } from '../../ui/icons'
 import { MedIcon } from '../../ui/MedIcon'
 import { StatusChip } from '../../ui/StatusChip'
 import type { DoseActions } from './actions'
+import { usePressGuard } from './pressGuard'
 import type { TodayData } from './useToday'
 import './doses.css'
 
@@ -27,6 +28,8 @@ export function NextCard({
 }): JSX.Element {
   const titleId = useId()
   const { doses } = group
+  // R120: once a write shows, the next doses take this card's place: a tap just then is not for them.
+  const settled = usePressGuard(`${group.slotAt}|${doses.map((dose) => dose.med.id).join(',')}`)
   const several = doses.length > 1
   const due = doses.some((dose) => dose.status === 'due')
   const time = (ms: number) => formatTime(ms, day.tz, day.timeFormat)
@@ -53,7 +56,7 @@ export function NextCard({
               {dose.med.note ? <p className="next-med-note">{dose.med.note}</p> : null}
             </div>
             {several ? (
-              <Button variant="secondary" onPress={() => void actions.take([dose])} isDisabled={actions.isTaking(dose)}>
+              <Button variant="secondary" onPress={settled(() => void actions.take([dose]))} isDisabled={actions.isTaking(dose)}>
                 {copy.today.take}{' '}
                 <span className="visually-hidden">{dose.med.name}</span>
               </Button>
@@ -66,7 +69,7 @@ export function NextCard({
         <Button
           variant="primary"
           size="large"
-          onPress={() => void actions.take(doses)}
+          onPress={settled(() => void actions.take(doses))}
           isDisabled={doses.every((dose) => actions.isTaking(dose))}
         >
           <IconCheck />
@@ -82,7 +85,7 @@ export function NextCard({
         {due ? (
           <Button
             variant="secondary"
-            onPress={() => void actions.snooze(doses.filter((dose) => dose.log === undefined))}
+            onPress={settled(() => void actions.snooze(doses.filter((dose) => dose.log === undefined)))}
             isDisabled={doses.every((dose) => actions.isSnoozing(dose))}
           >
             {copy.today.snooze}

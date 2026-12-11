@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo } from 'react'
 import { deviceTimeZone, useNow } from '../../clock'
 import { useLogsBetween } from '../../data/logs'
-import { useMeds } from '../../data/meds'
+import { currentPeriod, useMeds } from '../../data/meds'
 import { getSetting, useSetting } from '../../data/settings'
 import { useSnoozes } from '../../data/snoozes'
 import { dosesOnDate, missedToReview, todayDate } from '../../domain/doses'
@@ -41,13 +41,9 @@ type Loaded = MissedInputs & { meds: Med[]; logs: DoseLog[]; snoozes: Snooze[]; 
 const NONE: never[] = []
 const DAY_MS = 24 * 60 * 60_000
 
-/**
- * Whether the med's course ended before `today`: finishEndedCourses's own rule (data/meds.ts: the
- * current period, the last one, has an endDate before today). That file keeps the rule private
- * (`currentPeriod`), and no exported helper gives it, so it is restated here word for word.
- */
+/** Whether the med's course ended before `today`: finishEndedCourses's own rule (its current period's endDate). */
 const endedBefore = (med: Med, today: LocalDate): boolean => {
-  const endDate = med.periods.at(-1)?.endDate
+  const { endDate } = currentPeriod(med)
   return endDate !== undefined && endDate < today
 }
 

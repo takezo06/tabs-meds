@@ -1,0 +1,26 @@
+import { useLayoutEffect, useRef } from 'react'
+
+/** R120: how long, in ms, the buttons ignore presses after the dose they act on changed under them. */
+export const SETTLE_MS = 600
+
+/**
+ * R120: the Next card's and the missed-dose screen's buttons act on the dose they show, and once a
+ * write shows, the next dose takes its place under the same buttons. The second tap of a double tap
+ * landing just then must not act on that next dose. So for SETTLE_MS after `key` (what the buttons act
+ * on) changes, a press wrapped by the returned function does nothing. The buttons are neither disabled
+ * nor remounted for it, so focus stays where it is. Only a change from one dose to another counts:
+ * the first one shown (on mount, or once loaded after a null key) can be acted on at once.
+ */
+export function usePressGuard(key: string | null): (press: () => void) => () => void {
+  const shown = useRef(key)
+  const changedAt = useRef(Number.NEGATIVE_INFINITY)
+  useLayoutEffect(() => {
+    const before = shown.current
+    shown.current = key
+    if (before !== null && key !== null && before !== key) changedAt.current = performance.now()
+  }, [key])
+  return (press) => () => {
+    if (performance.now() - changedAt.current < SETTLE_MS) return
+    press()
+  }
+}

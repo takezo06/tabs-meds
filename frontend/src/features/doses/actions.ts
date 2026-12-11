@@ -3,7 +3,7 @@ import { nowForEvent } from '../../clock'
 import { copy } from '../../copy'
 import { clearLog, logAsNeeded, logDose } from '../../data/logs'
 import { finishMed } from '../../data/meds'
-import { deleteSnooze, snoozeDose, type Undo } from '../../data/snoozes'
+import { deleteSnooze, nothingToUndo, snoozeDose, type Undo } from '../../data/snoozes'
 import { lastDayOfCourse, todayDate } from '../../domain/doses'
 import { formatTime } from '../../domain/format'
 import type { Dose, DoseLog, LocalDate, Med, Settings, Snooze } from '../../domain/types'
@@ -135,6 +135,9 @@ export function notifyInOrder(calls: NotifierCall[], after: Promise<void> = Prom
   )
 }
 
+/** R121: a second as-needed log of the same med from the same screen within this many ms is a double tap. */
+const AS_NEEDED_REPEAT_MS = 2_000
+
 /** The names of several meds in one phrase: "Amoxicillin and Cefalexin" (R73). */
 const listOfNames = new Intl.ListFormat('en', { type: 'conjunction' })
 
@@ -146,6 +149,8 @@ export function useDoseActions(day: DoseData) {
   const toast = useToast()
   const notifier = useNotifier()
   const latest = useRef(day)
+  /** R121: when this screen last logged each as-needed med, by med id. */
+  const lastAsNeeded = useRef(new Map<string, number>())
   useSyncExternalStore(subscribeGuard, () => guardVersion) // redraw as doses start and stop being written
 
   useEffect(() => {
@@ -187,24 +192,26 @@ export function useDoseActions(day: DoseData) {
   }
 
   /**
-   * Shows the toast, then runs the action's notifier calls. Its Undo awaits the data undo only, and
-   * its own notifier calls follow the action's, so the notifier hears of both in order. An Undo whose
-   * write fails is logged by kind and re-thrown (R86): the Toast, which awaits it, then shows the
-   * kit's "Couldn't undo that." (persistent when its toast was). The notifier hears nothing of it.
+   * Shows the toast, then runs the action's notifier calls. Its Undo awaits the data undo only, which
+   * adds to `after` the notifier calls of each of its steps once that step is done; they follow the
+   * action's, so the notifier hears of both in order. An Undo whose write fails is logged by kind and
+   * re-thrown (R86): the Toast, which awaits it, then shows the kit's "Couldn't undo that." (persistent
+   * when its toast was). The notifier still hears of the steps done before it failed (F), and of no other.
    */
-  function toastThenNotify(message: string, calls: NotifierCall[], undo: () => Promise<NotifierCall[]>): void {
+  function toastThenNotify(message: string, calls: NotifierCall[], undo: (after: NotifierCall[]) => Promise<void>): void {
     let chain = Promise.resolve()
     toast({
       message,
       undo: async () => {
-        let after: NotifierCall[]
+        const after: NotifierCall[] = []
         try {
-          after = await undo()
+          await undo(after)
         } catch (error) {
           console.error('Dose write failed:', 'undo', errorKind(error))
           throw error
+        } finally {
+          chain = notifyInOrder(after, chain)
         }
-        chain = notifyInOrder(after, chain)
       },
     })
     chain = notifyInOrder(calls)
@@ -255,13 +262,19 @@ export function useDoseActions(day: DoseData) {
     }
     const names = listOfNames.format(finished.map((finish) => finish.name))
     const courseLine = action === 'taken' ? copy.today.courseDone : copy.today.courseEnded
-    toastThenNotify(finished.length > 0 ? courseLine(names) : message, calls, async () => {
+    toastThenNotify(finished.length > 0 ? courseLine(names) : message, calls, async (after) => {
       forget([...shows.keys()])
-      const after: NotifierCall[] = []
-      for (const finish of finished.toReversed()) after.push(...rearmCalls(await finish.undo()))
-      for (const undo of undos.toReversed()) after.push(...rearmCalls(await undo()))
-      if (finished.length > 0) after.push(syncCall)
-      return after
+      let courseBack = false
+      try {
+        for (const finish of finished.toReversed()) {
+          after.push(...rearmCalls(await finish.undo()))
+          courseBack = true
+        }
+        for (const undo of undos.toReversed()) after.push(...rearmCalls(await undo()))
+      } finally {
+        // A course brought back has doses again: the schedule goes to the notifier, even when a later step failed (F).
+        if (courseBack) after.push(syncCall)
+      }
     })
     return shows
   }
@@ -335,10 +348,12 @@ export function useDoseActions(day: DoseData) {
       toastThenNotify(
         copy.today.snoozed(time(snoozes[0].fireAt)),
         snoozes.map((snoozed) => ({ kind: 'snooze', run: () => notifier.snooze(snoozed) })),
-        async () => {
+        async (after) => {
           forget([...shows.keys()])
-          for (const snoozed of snoozes.toReversed()) await deleteSnooze(snoozed.id)
-          return cancelCalls(snoozes.toReversed())
+          for (const snoozed of snoozes.toReversed()) {
+            await deleteSnooze(snoozed.id)
+            after.push(...cancelCalls([snoozed]))
+          }
         },
       )
       return shows
@@ -359,18 +374,30 @@ export function useDoseActions(day: DoseData) {
     } catch (error) {
       return failed('clear', error)
     }
-    toastThenNotify(copy.today.cleared, [], async () => rearmCalls(await undo()))
+    toastThenNotify(copy.today.cleared, [], async (after) => {
+      after.push(...rearmCalls(await undo()))
+    })
   }
 
-  /** Log a dose of an as-needed med, at now. A second tap while the first is being written is left out (C). */
+  /**
+   * Log a dose of an as-needed med, at the time of the tap (R88, R121). A second tap while the first
+   * is being written is left out (C), and so is one within 2 s of this screen's last log of that med
+   * (R121): by then the first may already show, and its guard have let go.
+   */
   async function asNeeded(med: Med): Promise<void> {
-    const now = latest.current.now
+    const now = nowForEvent()
+    const last = lastAsNeeded.current.get(med.id)
+    if (last !== undefined && Math.abs(now - last) < AS_NEEDED_REPEAT_MS) return
     await guarded('asNeeded', [med], asNeededKey, async () => {
       const undo = await logAsNeeded(med.id, now)
+      // Already logged at this very moment: nothing was written, and the first log's toast stays.
+      if (undo === nothingToUndo) return new Map()
+      lastAsNeeded.current.set(med.id, now)
       const key = asNeededKey(med)
-      toastThenNotify(copy.today.logged(time(now)), [], async () => {
+      toastThenNotify(copy.today.logged(time(now)), [], async (after) => {
         forget([key])
-        return rearmCalls(await undo())
+        if (lastAsNeeded.current.get(med.id) === now) lastAsNeeded.current.delete(med.id)
+        after.push(...rearmCalls(await undo()))
       })
       const shows: Shows = ({ logs }) => logs.some((log) => log.medId === med.id && log.at === now && log.action === 'taken')
       return new Map([[key, { shows, slotAt: now }]]) // an as-needed log's slot is the time taken
