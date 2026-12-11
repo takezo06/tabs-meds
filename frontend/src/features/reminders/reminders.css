@@ -1,0 +1,112 @@
+/* Reminders (Task I1): /reminders, the iPhone install guide, Today's "Reminders are off" line and
+   Settings' reminder action. Built on ui.css: the kit's buttons, one link style, no new surfaces. */
+
+/* /reminders: the question in the kit's heading size, then the answers, full width. */
+.reminders-view {
+  margin-top: var(--space-4);
+}
+.reminders-question,
+.reminders-lead {
+  margin: 0 0 var(--space-5);
+  font-size: var(--text-heading);
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+  text-wrap: pretty;
+}
+/* Focused from script when it takes the question's place, so it is read out: no ring, as the h1. */
+.reminders-lead:focus-visible {
+  outline: none;
+}
+.reminders-actions {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+.reminders-question + .reminders-actions {
+  margin-top: 0;
+}
+.reminders-turn-on {
+  display: grid;
+}
+.reminders-alert .field-error {
+  margin: var(--space-4) 0 0;
+}
+
+/* Numbered steps (the install guide, how to allow notifications): large numbers, room between. */
+.reminders-steps {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding-inline-start: 1.75em;
+  overflow-wrap: break-word;
+}
+.reminders-steps li::marker {
+  font-weight: 700;
+}
+.reminders-steps strong {
+  font-weight: 700;
+}
+/* Share, with Safari's Share icon before the word, in the primary color the button has there. */
+.reminders-share {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+.reminders-share .icon {
+  align-self: center;
+  color: var(--color-primary);
+}
+.reminders-allow-title {
+  margin: 0 0 var(--space-2);
+  font-weight: 700;
+}
+.settings-section .reminders-allow {
+  margin-top: var(--space-2);
+}
+
+/* One link style for Turn on, Show me how and Back to Today: at least 48 px tall, in the
+   primary color and underlined, as Settings' links. */
+.reminders-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target-min);
+  color: var(--color-primary);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  overflow-wrap: anywhere;
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) {
+  .reminders-link:hover {
+    text-decoration-thickness: 0.15em;
+  }
+}
+.reminders-link:active {
+  background: var(--color-primary-soft);
+}
+
+/* Today: "Reminders are off · Turn on", then Hide for a week. Calm: body text, no box, no warning
+   color. It wraps under large text. */
+.reminders-off {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
+  margin: 0 0 var(--space-3);
+}
+/* Right under the progress words it closes up a little, so the two read as the day's header. */
+.today-progress + .reminders-off {
+  margin-top: calc(-1 * var(--space-2));
+}
+.reminders-off-text {
+  margin: 0;
+}
+.reminders-off .button-quiet {
+  margin-inline-start: auto;
+  padding-inline: var(--space-3);
+  /* Its text edge in line with the page's right edge, as the line's text is with the left. */
+  margin-inline-end: calc(-1 * var(--space-3));
+}

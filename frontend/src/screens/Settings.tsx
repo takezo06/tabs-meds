@@ -10,7 +10,8 @@ import { useSnoozes } from '../data/snoozes'
 import { todayDate } from '../domain/doses'
 import { formatLocalTime, formatShortDate } from '../domain/format'
 import type { Settings, Snooze } from '../domain/types'
-import { useNotifier, type Notifier, type ReminderState } from '../notify/notifier'
+import { RemindersSetting } from '../features/reminders/RemindersSetting'
+import { useNotifier, type Notifier } from '../notify/notifier'
 import { Button } from '../ui/Button'
 import { ChoiceGroup, type Choice } from '../ui/ChoiceGroup'
 import { IconAlert } from '../ui/icons'
@@ -56,21 +57,6 @@ function subscribeReplacing(listener: () => void): () => void {
 }
 
 const useReplacing = (): boolean => useSyncExternalStore(subscribeReplacing, () => replacing)
-
-/** The notifier's state, once it has answered; null until then. */
-function useReminderState(notifier: Notifier): ReminderState | null {
-  const [state, setState] = useState<ReminderState | null>(null)
-  useEffect(() => {
-    let current = true
-    void notifier.state().then((next) => {
-      if (current) setState(next)
-    })
-    return () => {
-      current = false
-    }
-  }, [notifier])
-  return state
-}
 
 /**
  * Tells the reminder server that the local snoozes changed from `gone` to `kept`: each
@@ -150,7 +136,6 @@ export function SettingsScreen(): JSX.Element {
   const toast = useToast()
   const theme = useSetting('theme')
   const timeFormat = useSetting('timeFormat')
-  const reminderState = useReminderState(notifier)
   const replacingNow = useReplacing()
   const [problem, setProblem] = useState<string | null>(null)
 
@@ -261,7 +246,7 @@ export function SettingsScreen(): JSX.Element {
   return (
     <Page title={s.title}>
       <Section heading={s.remindersHeading}>
-        <p className="settings-line">{reminderState === null ? null : s.reminderState[reminderState]}</p>
+        <RemindersSetting />
       </Section>
 
       <Section heading={s.displayHeading}>

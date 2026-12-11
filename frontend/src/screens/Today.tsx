@@ -10,6 +10,7 @@ import { DoseRow } from '../features/doses/DoseRow'
 import { LogSheet } from '../features/doses/LogSheet'
 import { NextCard } from '../features/doses/NextCard'
 import { useTodayDoses, type TodayData } from '../features/doses/useToday'
+import { RemindersOff } from '../features/reminders/RemindersOff'
 import { navigate } from '../router'
 import { Button } from '../ui/Button'
 import { IconCheck } from '../ui/icons'
@@ -50,6 +51,7 @@ export function TodayScreen(): JSX.Element {
   return (
     <Page title={copy.today.title} eyebrow={eyebrow}>
       {progress.total > 0 ? <Progress taken={progress.taken} total={progress.total} /> : null}
+      <RemindersOff meds={day.meds} now={day.now} />
       {lastDays.map((med) => (
         <p key={med.id} className="today-quiet">
           {copy.today.lastDay(med.name)}

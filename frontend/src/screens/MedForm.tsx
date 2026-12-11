@@ -6,6 +6,7 @@ import { deleteSnooze, snoozesForMed, type Undo } from '../data/snoozes'
 import { sameSchedule, todayDate } from '../domain/doses'
 import type { Med, Snooze } from '../domain/types'
 import { afterWrite, logWriteFailure, queueReminders, undoWith } from '../features/medform/actions'
+import { offerRemindersAfterFirstSave } from '../features/reminders/firstSave'
 import {
   draftToInput,
   medDraft,
@@ -60,6 +61,9 @@ function AddMed(): JSX.Element {
   const now = useNow()
   const notifier = useNotifier()
   const toast = useToast()
+  const meds = useMeds()
+  // False once the person has left this screen (R113: a late redirect must not follow them).
+  const mounted = useRef(true)
   const [step, setStep] = useState<Step>(1)
   const [draft, setDraft] = useState<MedDraft>(() => newDraft(now, deviceTimeZone()))
   // The step whose errors show, once Next or Save was pressed on it.
@@ -77,6 +81,13 @@ function AddMed(): JSX.Element {
   const errors: MedErrors = checked === step ? stepErrors(allErrors(draft, thisYear), step) : {}
 
   const change = (update: Partial<MedDraft>) => setDraft((current) => ({ ...current, ...update }))
+
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   // The name field takes focus when the flow opens. In an effect, so after App has
   // focused the heading on arriving here: the field wins, and its label is read out.
@@ -132,8 +143,11 @@ function AddMed(): JSX.Element {
     }
     savingRef.current = true
     setSaving(true)
+    // No med at all before this one (finished ones count): the first run.
+    const firstMed = meds !== undefined && meds.length === 0
+    let added: Med
     try {
-      await addMed(result.input, now)
+      added = await addMed(result.input, now)
     } catch {
       savingRef.current = false
       setSaving(false)
@@ -141,8 +155,21 @@ function AddMed(): JSX.Element {
       return
     }
     toast({ message: copy.meds.added(result.input.name) })
-    // Phase 2 (Task I) shows the reminder screen here after the first med.
-    navigate({ name: 'today' })
+    // R113: after the first med with a time, offer reminders when they are off (the
+    // toast still shows). The notifier gets a second at most; then Today, as always.
+    // Someone who left during that second (a tab, Back) stays where they went.
+    if (firstMed && result.input.schedule.kind !== 'asNeeded') {
+      const offer = await offerRemindersAfterFirstSave(notifier)
+      if (!mounted.current) {
+        // Left already: no redirect.
+      } else if (offer) {
+        navigate({ name: 'reminders' }, { replace: true, search: `?med=${encodeURIComponent(added.id)}` })
+      } else {
+        navigate({ name: 'today' })
+      }
+    } else {
+      navigate({ name: 'today' })
+    }
     // R81: the reminders never hold up the screen. The med is saved; the notifier
     // shows its own state, and a failure is logged by its kind only, never a name.
     afterWrite(notifier)
