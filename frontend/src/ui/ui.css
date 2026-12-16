@@ -211,6 +211,7 @@
   margin: 0 0 var(--space-1);
   color: var(--color-text-muted);
   font-size: var(--text-small);
+  font-variant-numeric: tabular-nums; /* the date, "1 of 3", "Step 2 of 3" */
 }
 
 /* Sheet: a bottom sheet over a dimmed page, above the tab bar, clear of the home indicator. */
@@ -259,6 +260,7 @@
   font-size: var(--text-heading);
   font-weight: 700;
   line-height: 1.25;
+  font-variant-numeric: tabular-nums; /* "Metformin, 8:00 AM" */
   text-wrap: pretty;
   overflow-wrap: anywhere;
 }
@@ -332,6 +334,7 @@
   font-size: var(--text-body);
   font-weight: 700;
   line-height: 1.35;
+  font-variant-numeric: tabular-nums; /* "Logged at 8:02 AM", "Restored 3 meds ..." */
   text-wrap: pretty;
   overflow-wrap: break-word;
 }
@@ -413,6 +416,7 @@
   font-size: var(--text-heading);
   font-weight: 700;
   line-height: 1.25;
+  font-variant-numeric: tabular-nums; /* "Time for your 8:00 AM meds" */
   text-wrap: pretty;
   overflow-wrap: break-word;
 }

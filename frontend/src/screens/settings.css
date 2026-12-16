@@ -29,6 +29,7 @@
   margin: var(--space-2) 0 0;
   color: var(--color-text-muted);
   font-size: var(--text-small);
+  font-variant-numeric: tabular-nums; /* the sample time */
 }
 
 /* Save and Restore fill the width, one under the other. */

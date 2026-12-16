@@ -39,6 +39,7 @@
 .today-quiet {
   margin: 0 0 var(--space-4);
   overflow-wrap: break-word;
+  font-variant-numeric: tabular-nums; /* "...tomorrow at 8:00 AM." */
 }
 
 /* The Next card: edged in primary, as is the reminder banner. */
@@ -92,12 +93,16 @@
   font-weight: 700;
   line-height: 1.25;
 }
+.next-med-amount {
+  font-variant-numeric: tabular-nums;
+}
 .next-med-note {
   font-weight: 700;
 }
 .next-snoozed {
   margin: 0;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 .next-actions {
   display: grid;
@@ -261,6 +266,7 @@
 .as-needed-meta,
 .as-needed-last {
   font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
 }
 .as-needed .button {
   margin-inline-start: auto;
