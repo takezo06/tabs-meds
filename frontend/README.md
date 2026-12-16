@@ -52,6 +52,8 @@ Logged in with `npx wrangler login`. Run the commands from the repo root unless 
 4. **Upload** to production: `npx wrangler pages deploy frontend/dist --project-name tabs-meds --branch main`. Without `--branch main`, a deploy from any other git branch is a preview at another address, which `APP_ORIGIN` does not allow.
 5. **Check on a phone**: open https://tabs-meds.pages.dev, install it (Add to Home Screen), add a med a few minutes ahead, turn on reminders, lock the phone and wait for the ping. Press **Taken** on the notification and see it on Today.
 
+Then run `npm run check:live`.
+
 iPhone needs iOS 16.4 or later, and the app opened from the home screen: Safari tabs can't get web push. Every later deploy is steps 3 and 4. If the site moves to another address, change `APP_ORIGIN` and redeploy the Worker, or the browser blocks its requests.
 
 Keep the VAPID key pair. A new pair makes every phone's subscription stale: their pings fail and the Worker drops them, while the app still says reminders are on. After changing it, everyone has to turn reminders on again.

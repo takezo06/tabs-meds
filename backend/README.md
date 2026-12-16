@@ -47,4 +47,6 @@ npm run deploy -w backend
 curl https://tabs-meds-api.<account>.workers.dev/v1/health   # {"ok":true}
 ```
 
+Then run `npm run check:live`.
+
 `VAPID_PRIVATE_KEY` is a Wrangler secret. It never goes in the repo, `wrangler.toml` or a committed fixture. If `VAPID_PUBLIC_KEY` is empty or does not match the private key, the sweep sends nothing and logs `{"sweep":{"error":"VapidConfigError"}}`.
