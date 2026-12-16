@@ -321,7 +321,9 @@ test('toast rises by transition, not keyframes', async ({ page }) => {
   await expect(page.getByRole('status')).toHaveText(TOAST)
 
   expect(await style()).toEqual({ animationName: 'none', transitionProperty: 'all', transitionDuration: '0s' })
-  await page.waitForTimeout(400) // longer than the 200 ms a rise takes
+  // Two frames after the toast is up: the browser has had its chance to start a transition (it would run on the first), and none did.
+  await toast.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
+  expect(await toast.evaluate((element) => element.getAnimations().length)).toBe(0)
   expect(await stillRisen()).toEqual([])
 })
 

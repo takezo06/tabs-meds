@@ -381,12 +381,12 @@
   background: var(--color-toast-bg);
   box-shadow: 0 0 0 var(--space-2) var(--color-toast-bg);
 }
-/* The toast rises by transition, not by keyframes: one that comes while the last is
-   still on its way out rises from where that got to, not from a jump. The card is
-   always on the page (its live region must be there before the words come), so it is
-   never newly rendered and never goes from display: none, and @starting-style would
-   not apply. Its start state is the card at rest instead. A toast that replaces another
-   stays where it is. With no motion wanted, nothing is declared: it simply is there. */
+/* The toast rises by transition, not by keyframes. On close it disappears at once (its
+   content unmounts); only a toast reopened within 200 ms continues from the leftover
+   values. The card is always on the page (its live region must be there before the
+   words come), so it is never newly rendered and never goes from display: none, and
+   @starting-style would not apply. Its start state is the card at rest instead. A toast
+   that replaces another stays where it is. With no motion wanted, nothing is declared. */
 @media (prefers-reduced-motion: no-preference) {
   .toast {
     transition:
