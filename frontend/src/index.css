@@ -34,7 +34,11 @@ a, button, input, select, textarea, label { touch-action: manipulation; }
   margin: 0 auto;
   padding: var(--space-5) var(--space-4) var(--page-bottom);
 }
-.app h1 { font-size: var(--text-2xl); font-weight: 800; margin: 0 0 var(--space-3); text-wrap: pretty; }
+.app h1 { font-size: var(--text-2xl); font-weight: 800; margin: 0 0 var(--space-3); text-wrap: balance; }
+/* Body text breaks without a lone last word. Headings and short titles balance their lines
+   (set on each); :where() keeps this at the lowest specificity, so a title that is a <p>
+   (.banner-title, .all-done-title) is not pulled back to pretty. */
+:where(.app) p { text-wrap: pretty; }
 
 .tabbar {
   position: fixed; inset: auto 0 0 0;

@@ -261,7 +261,7 @@
   font-weight: 700;
   line-height: 1.25;
   font-variant-numeric: tabular-nums; /* "Metformin, 8:00 AM" */
-  text-wrap: pretty;
+  text-wrap: balance;
   overflow-wrap: anywhere;
 }
 /* Close stays at the right, on its own line too when large text wraps the title; its
@@ -417,7 +417,7 @@
   font-weight: 700;
   line-height: 1.25;
   font-variant-numeric: tabular-nums; /* "Time for your 8:00 AM meds" */
-  text-wrap: pretty;
+  text-wrap: balance;
   overflow-wrap: break-word;
 }
 /* As in the sheet: Close stays at the right, its word on the card's inner edge. */

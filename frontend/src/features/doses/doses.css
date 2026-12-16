@@ -65,7 +65,7 @@
   font-weight: 700;
   line-height: 1.25;
   font-variant-numeric: tabular-nums;
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 .next-meds {
   display: grid;
@@ -148,7 +148,7 @@
   font-size: var(--text-display);
   font-weight: 800;
   line-height: 1.1;
-  text-wrap: pretty;
+  text-wrap: balance;
   overflow-wrap: break-word;
 }
 .all-done-ingat {
@@ -179,6 +179,7 @@
   margin: 0 0 var(--space-3);
   font-size: var(--text-label);
   font-weight: 700;
+  text-wrap: balance;
 }
 .dose-list,
 .as-needed-list {
