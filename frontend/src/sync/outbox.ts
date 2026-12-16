@@ -37,7 +37,10 @@ let sending: number | null = null
 /**
  * How many times the browser has come back online (startOutboxTriggers counts them). The online
  * trigger leaves the item on its way alone; if its request then fails for want of a network, it
- * was sent before the network came back, so it is due at once instead of after its backoff.
+ * was sent before the network came back, so it is due at once instead of after its backoff. Read
+ * when the send starts, before the async work that precedes its fetch (building putRules, reading
+ * the subscription): an `online` during that also counts. Harmless: at most one extra immediate
+ * retry, then the normal backoff, as each retry reads the count afresh.
  */
 let timesBackOnline = 0
 
@@ -233,6 +236,7 @@ async function flushOnce(now: number, f?: FetchFn): Promise<FlushResult> {
       const backoff = Math.min(BACKOFF_BASE_MS * 2 ** attempts, BACKOFF_MAX_MS)
       if ((await db.outbox.update(id, { attempts, nextAttemptAt: now + backoff })) === 0) continue
 
+      // Read as the send starts, before send()'s own async work: see timesBackOnline.
       const onlineBefore = timesBackOnline
       const { outcome, revision } = await send(item, device, now, f)
       if (outcome.ok) {
