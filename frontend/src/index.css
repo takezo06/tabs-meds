@@ -43,6 +43,7 @@ a, button, input, select, textarea, label { touch-action: manipulation; }
 .tabbar {
   position: fixed; inset: auto 0 0 0;
   container: tabbar / inline-size;
+  view-transition-name: tabbar; /* held still while the screen cross-fades (below) */
   background: var(--color-surface);
   border-top: 1px solid var(--color-border);
   /* index.html sets viewport-fit=cover: keep the tabs clear of a notch or rounded corner. */
@@ -82,3 +83,19 @@ a, button, input, select, textarea, label { touch-action: manipulation; }
 @media (hover: hover) {
   .tabbar a:not([aria-current='page']):hover { color: var(--color-text); }
 }
+
+/* Screen changes cross-fade (router.tsx, ui/viewTransition.ts): the whole transition
+   takes 200 ms, every part of it (Chromium's own default is 250 ms); with reduced motion
+   no transition starts at all. A touch during one ends it (viewTransition.ts). */
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-group(*) { animation-duration: 200ms; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 200ms; }
+}
+/* The tab bar and a showing toast (.toast-host, ui.css) are captured on their own and,
+   when both screens have them, drawn as they are, never faded. One that only one screen
+   has (the med form has no tab bar) fades with the page: revert brings back the
+   browser's fade. (Chromium drops a :not(:only-child) rule here, hence two rules.) */
+::view-transition-old(tabbar), ::view-transition-new(tabbar),
+::view-transition-old(toast), ::view-transition-new(toast) { animation: none; }
+::view-transition-old(tabbar):only-child, ::view-transition-new(tabbar):only-child,
+::view-transition-old(toast):only-child, ::view-transition-new(toast):only-child { animation: revert; }

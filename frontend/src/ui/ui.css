@@ -362,6 +362,7 @@
      takes, which Toast.tsx publishes as --toast-height. */
   padding-block-end: var(--space-3);
   pointer-events: none; /* an empty host never takes a tap */
+  view-transition-name: toast; /* a showing toast stays put while the screen cross-fades (index.css) */
 }
 .toast-message {
   flex: 1 1 12rem;
