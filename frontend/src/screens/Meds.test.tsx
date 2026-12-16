@@ -8,13 +8,18 @@ import { formatAmount, scheduleSummary } from '../domain/format'
 import type { Med, Snooze } from '../domain/types'
 import { inAppNotifier } from '../notify/notifier'
 import { makeLog, makeMed, makeSnooze, resetDb } from '../test/db'
+import { navigate } from '../router'
 
 // The Meds list and the actions on a med (Task D2), through the real App: the toast and
 // its Undo live in App's ToastProvider, so they outlive the screen that showed them.
 
 // The data layer as written, unless a test makes a write fail (a full disk, a closed db).
-// Or makes Delete's Undo fail.
-const write = vi.hoisted(() => ({ fail: null as null | 'finishMed' | 'restartMed' | 'deleteMed', failUndo: false }))
+// Or makes Delete's Undo fail, or holds the writes until it lets them go.
+const write = vi.hoisted(() => ({
+  fail: null as null | 'finishMed' | 'restartMed' | 'deleteMed',
+  failUndo: false,
+  hold: null as Promise<void> | null,
+}))
 /** While on, the meds never arrive: every screen stays in its loading state until a test lets them go. */
 const hold = vi.hoisted(() => ({ loading: false }))
 vi.mock('../data/meds', async (importOriginal) => {
@@ -24,12 +29,15 @@ vi.mock('../data/meds', async (importOriginal) => {
     return hold.loading ? undefined : meds
   }
   const failing =
-    <A extends unknown[], R>(name: 'finishMed' | 'restartMed' | 'deleteMed', real: (...args: A) => Promise<R>) =>
-    (...args: A): Promise<R> =>
-      write.fail === name ? Promise.reject(new Error('QuotaExceededError')) : real(...args)
+    <A extends unknown[], R>(name: 'finishMed' | 'restartMed' | 'deleteMed' | 'updateMed', real: (...args: A) => Promise<R>) =>
+    (...args: A): Promise<R> => {
+      const run = () => (write.fail === name ? Promise.reject(new Error('QuotaExceededError')) : real(...args))
+      return write.hold ? write.hold.then(run) : run()
+    }
   return {
     ...actual,
     useMeds,
+    updateMed: vi.fn(failing('updateMed', actual.updateMed)),
     finishMed: vi.fn(failing('finishMed', actual.finishMed)),
     restartMed: vi.fn(failing('restartMed', actual.restartMed)),
     deleteMed: vi.fn(
@@ -85,6 +93,7 @@ beforeEach(async () => {
   await resetDb()
   write.fail = null
   write.failUndo = false
+  write.hold = null
   vi.clearAllMocks() // the data mocks count calls per test
   calls = []
   vi.spyOn(inAppNotifier, 'syncSchedule').mockImplementation(async () => {
@@ -508,5 +517,73 @@ describe('Finish, Restart and Delete', () => {
 
     await waitFor(() => expect(location.pathname).toBe('/meds'))
     expect(vi.mocked(finishMed)).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Save, Finish and Delete: someone who left while it saved stays where they went (R113)', () => {
+  /** A promise to hold the writes with, and the function that lets them go. */
+  function gate() {
+    let open = () => {}
+    write.hold = new Promise<void>((resolve) => (open = resolve))
+    return open
+  }
+
+  /** Lets the held write, its toast and any navigation after it settle. */
+  async function settle() {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30))
+    })
+  }
+
+  const actions: [string, () => Promise<void>][] = [
+    [
+      'Save',
+      async () => {
+        fireEvent.change(screen.getByRole('textbox', { name: t.name }), { target: { value: 'Metformin XR' } })
+        await press(t.save)
+      },
+    ],
+    ['Finish', () => press(t.finish('Metformin'))],
+    ['Delete', () => press(t.deleteMed('Metformin'))],
+  ]
+
+  it.each(actions)('%s: a tab tapped while it saves, the form still on screen in the cross-fade, wins', async (_, start) => {
+    const open = gate()
+    await renderAt(`/meds/${metformin.id}`, [metformin])
+    await screen.findByRole('button', { name: t.finish('Metformin') })
+
+    await start()
+    // The Today tab: the address changes at once, the screen a frame or two later, so the form is still here.
+    act(() => history.pushState(null, '', '/today'))
+    await act(async () => open())
+    await settle()
+
+    expect(location.pathname).toBe('/today')
+  })
+
+  it.each(actions)('%s: someone who left and came back to the edit page while it saved is not sent to Meds', async (_, start) => {
+    const open = gate()
+    await renderAt(`/meds/${metformin.id}`, [metformin])
+    await screen.findByRole('button', { name: t.finish('Metformin') })
+
+    await start()
+    act(() => navigate({ name: 'today' }))
+    await screen.findByRole('heading', { level: 1, name: copy.today.title })
+    act(() => navigate({ name: 'medEdit', id: metformin.id }))
+    await act(async () => open())
+    await settle()
+
+    expect(location.pathname).toBe(`/meds/${metformin.id}`)
+  })
+
+  it.each(actions)('%s: someone who stayed still goes to Meds', async (_, start) => {
+    const open = gate()
+    await renderAt(`/meds/${metformin.id}`, [metformin])
+    await screen.findByRole('button', { name: t.finish('Metformin') })
+
+    await start()
+    await act(async () => open())
+
+    await waitFor(() => expect(location.pathname).toBe('/meds'))
   })
 })

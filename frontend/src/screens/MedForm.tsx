@@ -160,16 +160,18 @@ function AddMed(): JSX.Element {
     // toast still shows). The notifier gets a second at most; then Today, as always.
     // Someone who left during that second (a tab, Back) stays where they went: the address
     // tells, as the form may still be on screen while the cross-fade to their choice starts.
+    // The same holds for the writes above: a tab tapped while they ran wins.
+    const stayed = () => mounted.current && isAt({ name: 'medNew' })
     if (firstMed && result.input.schedule.kind !== 'asNeeded') {
       const offer = await offerRemindersAfterFirstSave(notifier)
-      if (!mounted.current || !isAt({ name: 'medNew' })) {
+      if (!stayed()) {
         // Left already: no redirect.
       } else if (offer) {
         navigate({ name: 'reminders' }, { replace: true, search: `?med=${encodeURIComponent(added.id)}` })
       } else {
         navigate({ name: 'today' })
       }
-    } else {
+    } else if (stayed()) {
       navigate({ name: 'today' })
     }
     // R81: the reminders never hold up the screen. The med is saved; the notifier
@@ -293,6 +295,17 @@ function EditMed({ med }: { med: Med }): JSX.Element {
   // Restart goes with the line it sits on: focus moves to the schedule's heading instead.
   const whenHeading = useRef<HTMLHeadingElement>(null)
   const restartedHere = useRef(false)
+  // False once the person has left this screen. With the address, it tells whether they are
+  // still here after a write: someone who left (a tab, Back) meanwhile stays where they went (R113).
+  const mounted = useRef(true)
+  const stayed = () => mounted.current && isAt({ name: 'medEdit', id: med.id })
+
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   // A Restart, here or by its Undo, gives the med another current period: the schedule
   // fields follow it, so a Save keeps the restarted schedule and its start today.
@@ -389,7 +402,7 @@ function EditMed({ med }: { med: Med }): JSX.Element {
       return
     }
     toast({ message: changed ? t.newTimes : t.saved })
-    navigate({ name: 'meds' })
+    if (stayed()) navigate({ name: 'meds' })
     afterWrite(notifier, dropped)
   }
 
@@ -415,7 +428,7 @@ function EditMed({ med }: { med: Med }): JSX.Element {
       return
     }
     toast({ message: t.finishedToast(med.name), undo: undoWith(notifier, result.undo) })
-    navigate({ name: 'meds' })
+    if (stayed()) navigate({ name: 'meds' })
     afterWrite(notifier, result.cancelled)
   }
 
@@ -443,7 +456,7 @@ function EditMed({ med }: { med: Med }): JSX.Element {
       failed(error)
       return
     }
-    navigate({ name: 'meds' })
+    if (stayed()) navigate({ name: 'meds' })
     // R64: Undo is the only way back, so the toast stays until Undo, Close or a newer one.
     toast({ message: t.deleted(med.name), undo: undoWith(notifier, result.undo), persistent: true })
     afterWrite(notifier, result.cancelled)
