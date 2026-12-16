@@ -50,6 +50,7 @@
   padding: var(--space-4);
   border: 2px solid var(--color-primary);
   border-radius: var(--radius-card);
+  corner-shape: squircle;
   background: var(--color-surface);
 }
 .next-head {
@@ -121,6 +122,7 @@
   padding: var(--space-5) var(--space-4);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
+  corner-shape: squircle;
   background: var(--color-surface);
 }
 .all-done-mark {
@@ -203,6 +205,7 @@
   border-width: 1px;
   border-color: var(--color-border);
   border-radius: var(--radius-card);
+  corner-shape: squircle;
   font-weight: 400;
   text-align: start;
   text-wrap: pretty;
@@ -245,6 +248,7 @@
   padding: var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
+  corner-shape: squircle;
   background: var(--color-surface);
 }
 .as-needed-med {

@@ -22,6 +22,7 @@
   padding: var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
+  corner-shape: squircle;
   background: var(--color-bg);
   color: var(--color-text);
 }
@@ -93,6 +94,7 @@
   padding: var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
+  corner-shape: squircle;
   background: var(--color-surface);
 }
 .kit-dose-body {

@@ -54,6 +54,7 @@
   padding: var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
+  corner-shape: squircle;
   background: var(--color-surface);
   overflow-wrap: break-word;
 }
@@ -164,6 +165,7 @@
       padding: var(--space-3);
       border: 1px solid var(--color-border);
       border-radius: var(--radius-card);
+      corner-shape: squircle;
       background: var(--color-surface);
     }
     .report-table td {
