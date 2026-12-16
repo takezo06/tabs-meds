@@ -61,11 +61,18 @@ test('each skeleton is as tall as the loaded layout it stands in for, to 1 px', 
   await expect(page.getByRole('link', { name: /Amlodipine/ })).toBeVisible()
   loaded.medsRow = await height(page.locator('.meds-item'))
 
+  // The loaded day's head, never the skeleton's (aria-hidden, with no heading in it): History may
+  // take over 300 ms to load, and then the skeleton is on screen first.
   await page.goto('/history')
-  await expect(page.locator('.history-day-head').first()).toBeVisible()
-  loaded.dayHead = await height(page.locator('.history-day-head'))
+  const dayHead = page.locator('.history-day-head').filter({ has: page.getByRole('heading', { level: 2 }) })
+  await expect(dayHead.first()).toBeVisible()
+  await expect(page.locator('.skeleton-group')).toHaveCount(0)
+  loaded.dayHead = await height(dayHead)
 
   for (const part of ['nextCard', 'doseRow', 'medsRow', 'dayHead'] as const) {
+    // A part with no height (not laid out, or measured off the wrong element) would match nothing it stands for.
+    expect(skeleton[part], `${part}: skeleton has a height`).toBeGreaterThan(0)
+    expect(loaded[part], `${part}: loaded has a height`).toBeGreaterThan(0)
     expect(Math.abs(skeleton[part] - loaded[part]), `${part}: skeleton ${skeleton[part]} px, loaded ${loaded[part]} px`).toBeLessThanOrEqual(
       TOLERANCE_PX,
     )
