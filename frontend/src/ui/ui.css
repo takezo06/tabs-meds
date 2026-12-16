@@ -216,6 +216,30 @@
   font-variant-numeric: tabular-nums; /* the date, "1 of 3", "Step 2 of 3" */
 }
 
+/* Skeleton: a still gray block where a screen's words or picture will be while its data loads
+   (Skeleton.tsx). No shimmer or pulse, so nothing to turn off for reduced motion. The size comes
+   from custom properties the component sets: with no height it is a line of the text around it. */
+.skeleton {
+  display: block;
+  flex: none;
+  width: var(--skeleton-width, 100%);
+  max-width: 100%;
+  height: var(--skeleton-height, 1lh);
+  border-radius: var(--radius-control);
+  corner-shape: squircle;
+  background: var(--color-skeleton);
+}
+/* A line of text keeps the whole line's height, so the layout stays as the words will have it,
+   and paints a little less of it, so two lines under one another stay two. */
+.skeleton[data-line] {
+  border-block: 0.2em solid transparent;
+  background-clip: padding-box;
+}
+/* A skeleton screen is a picture of the screen: nothing in it answers a press. */
+.skeleton-group {
+  pointer-events: none;
+}
+
 /* Sheet: a bottom sheet over a dimmed page, above the tab bar, clear of the home indicator. */
 .sheet-overlay {
   position: fixed;

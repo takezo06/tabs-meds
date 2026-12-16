@@ -5,6 +5,7 @@ import type { Dose } from '../../domain/types'
 import { Button } from '../../ui/Button'
 import { IconCheck } from '../../ui/icons'
 import { MedIcon } from '../../ui/MedIcon'
+import { SkeletonBlock } from '../../ui/Skeleton'
 import { StatusChip } from '../../ui/StatusChip'
 import type { DoseActions } from './actions'
 import { usePressGuard } from './pressGuard'
@@ -108,5 +109,37 @@ function TakeOne({ dose, actions }: { dose: Dose; actions: DoseActions }): JSX.E
       {copy.today.take}{' '}
       <span className="visually-hidden">{dose.med.name}</span>
     </Button>
+  )
+}
+
+/**
+ * The Next card while Today loads: the same card, head, med and actions containers, so it is as tall
+ * as the real one with one med and a big Take. Blocks stand for the words, the icon and the button.
+ */
+export function NextCardSkeleton(): JSX.Element {
+  return (
+    <div className="next-card">
+      <div className="next-head">
+        <div className="next-title">
+          <SkeletonBlock width="9rem" />
+        </div>
+      </div>
+      <div className="next-meds">
+        <div className="next-med">
+          <SkeletonBlock width="48px" height="48px" />
+          <div className="next-med-text">
+            <p className="next-med-name">
+              <SkeletonBlock width="8rem" />
+            </p>
+            <p className="next-med-amount">
+              <SkeletonBlock width="5rem" />
+            </p>
+          </div>
+        </div>
+      </div>
+      <div className="next-actions">
+        <SkeletonBlock height="var(--target-large)" />
+      </div>
+    </div>
   )
 }

@@ -14,10 +14,18 @@ import { resetTakeGuard } from './actions'
 import { pressClock } from './pressGuard'
 import { InAppReminder } from './InAppReminder'
 
-// Counts the calls while keeping the real write: the double-tap test needs both.
+/** While on, the logs never arrive: the screen stays in its loading state until a test lets them go. */
+const hold = vi.hoisted(() => ({ loading: false }))
+
+// Counts the calls while keeping the real write: the double-tap test needs both. The logs can be
+// held back (hold), which keeps Today loading as long as a test wants.
 vi.mock('../../data/logs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../data/logs')>()
-  return { ...actual, logDose: vi.fn(actual.logDose), logAsNeeded: vi.fn(actual.logAsNeeded) }
+  const useLogsBetween: typeof actual.useLogsBetween = (from, to) => {
+    const logs = actual.useLogsBetween(from, to)
+    return hold.loading ? undefined : logs
+  }
+  return { ...actual, logDose: vi.fn(actual.logDose), logAsNeeded: vi.fn(actual.logAsNeeded), useLogsBetween }
 })
 
 const TZ = 'Asia/Manila'
@@ -58,6 +66,7 @@ const pressUndo = () => fireEvent.click(within(toast() as HTMLElement).getByRole
 const logsOf = (medId: string) => db.doseLogs.where('medId').equals(medId).toArray()
 
 beforeEach(async () => {
+  hold.loading = false
   await resetDb()
   resetTakeGuard() // the guard is app-wide (R74): no dose stays guarded from one test to the next
   vi.mocked(logDose).mockClear()
@@ -83,6 +92,76 @@ describe('Today: the header', () => {
     expect(bar).toHaveAttribute('aria-valuenow', '2')
     expect(bar).toHaveAttribute('aria-valuemax', '4')
     expect(bar).toHaveAttribute('aria-valuetext', copy.today.progress(2, 4))
+  })
+})
+
+describe('Today: while the data loads', () => {
+  const title = () => screen.getByRole('heading', { level: 1, name: copy.today.title })
+  const busyRegion = () => document.querySelector('[aria-busy]')
+  const blocks = () => document.querySelectorAll('.skeleton')
+  const advance = (ms: number) => act(() => void vi.advanceTimersByTime(ms))
+
+  beforeEach(() => {
+    hold.loading = true
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('shows the title at once, a skeleton of the screen only after 300 ms, and neither it nor aria-busy once the data is in', async () => {
+    await db.meds.bulkAdd([metformin, vitaminD])
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }) // IndexedDB keeps its own clock
+    const { setNow } = renderToday(at('13:05'))
+
+    // From the first render: the title and the date, in a region that is busy; nothing drawn yet.
+    expect(title()).toBeInTheDocument()
+    expect(screen.getByText(formatFullDate('2026-12-05', '2026-12-05'))).toBeInTheDocument()
+    expect(busyRegion()).toHaveAttribute('aria-busy', 'true')
+    expect(busyRegion()).not.toContainElement(title())
+    advance(299)
+    expect(blocks()).toHaveLength(0)
+    expect(title()).toBeInTheDocument()
+
+    advance(1)
+    // The blocks are the loaded layout's own containers: the progress, the Next card, three dose rows.
+    const group = document.querySelector('.skeleton-group')!
+    expect(group).toHaveAttribute('aria-hidden', 'true')
+    expect(busyRegion()).toContainElement(group as HTMLElement)
+    expect(blocks().length).toBeGreaterThan(0)
+    for (const block of blocks()) expect(group).toContainElement(block as HTMLElement)
+    expect(group.querySelector('.today-progress .progress-bar')).not.toBeNull()
+    expect(group.querySelector('.today-progress .progress-words')).not.toBeNull()
+    expect(group.querySelector('.next-card .next-head .next-title')).not.toBeNull()
+    expect(group.querySelector('.next-card .next-med .next-med-name')).not.toBeNull()
+    expect(group.querySelector('.next-card .next-actions')).not.toBeNull()
+    expect(group.querySelectorAll('.dose-list > .dose-row')).toHaveLength(3)
+    expect(screen.queryByRole('button')).toBeNull() // a picture of the screen: nothing to press
+    expect(screen.queryByRole('region')).toBeNull()
+
+    vi.useRealTimers()
+    hold.loading = false
+    setNow(at('13:05'))
+
+    await findNextCard()
+    expect(blocks()).toHaveLength(0)
+    expect(document.querySelector('.skeleton-group')).toBeNull()
+    expect(busyRegion()).toBeNull()
+    expect(title()).toBeInTheDocument()
+  })
+
+  it('draws no skeleton at all when the data comes within 300 ms', async () => {
+    await db.meds.bulkAdd([metformin, vitaminD])
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { setNow } = renderToday(at('13:05'))
+    advance(299)
+
+    vi.useRealTimers()
+    hold.loading = false
+    setNow(at('13:05'))
+
+    await findNextCard()
+    expect(blocks()).toHaveLength(0)
+    expect(busyRegion()).toBeNull()
   })
 })
 

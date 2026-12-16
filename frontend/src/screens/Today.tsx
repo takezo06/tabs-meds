@@ -6,15 +6,17 @@ import { formatFullDate, formatTime } from '../domain/format'
 import type { Dose } from '../domain/types'
 import { useDoseActions } from '../features/doses/actions'
 import { AsNeeded } from '../features/doses/AsNeeded'
-import { DoseRow } from '../features/doses/DoseRow'
+import { DoseRow, DoseRowSkeleton } from '../features/doses/DoseRow'
 import { LogSheet } from '../features/doses/LogSheet'
-import { NextCard } from '../features/doses/NextCard'
+import { NextCard, NextCardSkeleton } from '../features/doses/NextCard'
 import { useTodayDoses, type TodayData } from '../features/doses/useToday'
 import { RemindersOff } from '../features/reminders/RemindersOff'
 import { navigate } from '../router'
 import { Button } from '../ui/Button'
 import { IconCheck } from '../ui/icons'
 import { Page } from '../ui/Page'
+import { SkeletonBlock, SkeletonGroup } from '../ui/Skeleton'
+import { useDelayed } from '../ui/useDelayed'
 import '../features/doses/doses.css'
 
 /**
@@ -27,13 +29,21 @@ export function TodayScreen(): JSX.Element {
   const [sheetDose, setSheetDose] = useState<Dose | null>(null)
   const listTitleId = useId()
   const eyebrow = formatFullDate(day.today, day.today)
+  const showSkeleton = useDelayed(day.loading)
 
-  // The heading is there from the first render (App focuses it after a navigation).
-  if (day.loading) return <Page title={copy.today.title} eyebrow={eyebrow}>{null}</Page>
+  // The heading is there from the first render (App focuses it after a navigation); the page's
+  // content is busy until the data is in, and a skeleton of it shows if that takes over 300 ms.
+  if (day.loading) {
+    return (
+      <Page title={copy.today.title} eyebrow={eyebrow} busy>
+        {showSkeleton ? <TodaySkeleton /> : null}
+      </Page>
+    )
+  }
 
   if (day.meds.length === 0) {
     return (
-      <Page title={copy.today.title} eyebrow={eyebrow}>
+      <Page title={copy.today.title} eyebrow={eyebrow} busy={false}>
         <div className="today-empty">
           <p className="today-empty-text">{copy.today.empty}</p>
           <Button variant="primary" size="large" onPress={() => navigate({ name: 'medNew' })}>
@@ -49,7 +59,7 @@ export function TodayScreen(): JSX.Element {
   const lastDays = day.meds.filter((med) => med.status === 'active' && lastDayOfCourse(med, day.today))
 
   return (
-    <Page title={copy.today.title} eyebrow={eyebrow}>
+    <Page title={copy.today.title} eyebrow={eyebrow} busy={false}>
       {progress.total > 0 ? <Progress taken={progress.taken} total={progress.total} /> : null}
       <RemindersOff meds={day.meds} now={day.now} />
       {lastDays.map((med) => (
@@ -110,6 +120,38 @@ function Progress({ taken, total }: { taken: number; total: number }): JSX.Eleme
         {words}
       </p>
     </div>
+  )
+}
+
+/**
+ * Today while it loads, as a typical day: the progress bar, the Next card and three dose rows, in
+ * the containers the loaded screen uses, so nothing jumps when the data arrives.
+ */
+export function TodaySkeleton(): JSX.Element {
+  return (
+    <SkeletonGroup>
+      <div className="today-progress">
+        <div className="progress-bar">
+          {Array.from({ length: 4 }, (_, index) => (
+            <SkeletonBlock key={index} width="1.75rem" height="0.5rem" />
+          ))}
+        </div>
+        <p className="progress-words">
+          <SkeletonBlock width="6rem" />
+        </p>
+      </div>
+      <NextCardSkeleton />
+      <div className="today-section">
+        <div className="today-section-title">
+          <SkeletonBlock width="9rem" />
+        </div>
+        <div className="dose-list">
+          {Array.from({ length: 3 }, (_, index) => (
+            <DoseRowSkeleton key={index} />
+          ))}
+        </div>
+      </div>
+    </SkeletonGroup>
   )
 }
 

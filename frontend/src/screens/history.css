@@ -19,6 +19,11 @@
   content-visibility: auto;
   contain-intrinsic-size: auto 20rem;
 }
+/* The skeleton's two days are drawn whole: skipping the ones off screen would size them by the
+   estimate above and move the page when they come in. */
+.skeleton-group .history-day {
+  content-visibility: visible;
+}
 .history-day-head {
   display: flex;
   flex-wrap: wrap;

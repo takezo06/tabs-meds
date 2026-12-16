@@ -29,6 +29,12 @@
   list-style: none;
 }
 
+/* The loading skeleton's blocks have a width of their own: inside it the column is the grid's
+   own width, as the words they stand for would wrap to (see features/doses/doses.css). */
+.skeleton-group :is(.meds-list, .meds-row-text) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 /* A card: the link to the med fills it; a finished med's Restart sits beside the
    link, and under it once the text is too large for both on one line. */
 .meds-item {

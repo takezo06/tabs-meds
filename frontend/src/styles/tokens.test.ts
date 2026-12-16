@@ -104,6 +104,9 @@ describe('tokens.css', () => {
   // Text needs 4.5:1 on what it sits on; icons and the edges of controls need 3:1.
   const TEXT = 4.5
   const NON_TEXT = 3
+  // A skeleton block is decorative (aria-hidden, no information): it only has to be told apart
+  // from the card or the page it sits on, as the borders are.
+  const TELLS_APART = 1.3
   it.each([
     ['--color-text', '--color-bg', TEXT],
     ['--color-text', '--color-surface', TEXT],
@@ -133,6 +136,9 @@ describe('tokens.css', () => {
     ['--color-control-border', '--color-bg', NON_TEXT],
     ['--color-control-border', '--color-surface-muted', NON_TEXT],
     ['--color-med-outline', '--color-surface-muted', NON_TEXT],
+    // A skeleton block on a card (surface) and on the page (bg), where the loading screens draw them.
+    ['--color-skeleton', '--color-surface', TELLS_APART],
+    ['--color-skeleton', '--color-bg', TELLS_APART],
     // The danger button (Delete) and error messages: missed red as text on the page.
     ['--color-missed-text', '--color-bg', TEXT],
     ['--color-missed-text', '--color-surface', TEXT],
@@ -168,8 +174,8 @@ describe('tokens.css', () => {
 
   it('defines every var() that a stylesheet in src uses', () => {
     // Set from script, not CSS: the tab bar and a showing toast publish the room they take;
-    // React Aria's modal the visible viewport.
-    const runtime = new Set(['--tabbar-height', '--toast-height', '--visual-viewport-height'])
+    // React Aria's modal the visible viewport; a skeleton block (ui/Skeleton.tsx) its own size.
+    const runtime = new Set(['--tabbar-height', '--toast-height', '--visual-viewport-height', '--skeleton-width', '--skeleton-height'])
     // Every stylesheet but tokens.css, the ones screens and features keep beside them
     // included. The glob only lists the files (it loads nothing); each is read from disk.
     const files = Object.keys(import.meta.glob(['../**/*.css', '!./tokens.css']))

@@ -192,6 +192,13 @@
   list-style: none;
 }
 
+/* The loading skeleton (ui/Skeleton.tsx) stands in for words that wrap. Its blocks have a width
+   of their own, which would stretch these grids' automatic column past the screen at large text:
+   inside a skeleton the column is the grid's own width, and the blocks give way to it. */
+.skeleton-group :is(.next-card, .next-meds, .next-actions, .dose-list, .dose-row-text) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 /* DoseRow: the whole row is one secondary Button, laid out as a list row: icon and words at
    the start, the chip at the end. When they no longer fit side by side (large text), the chip
    wraps under the name instead of squeezing it. */

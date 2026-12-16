@@ -105,6 +105,33 @@ test('the danger button (Delete) reads in red at 4.5:1 or more, in both panels',
   }
 })
 
+test('the loading skeletons of Today, Meds and History are still, hidden, and told apart from card and page, in both panels', async ({ page }) => {
+  await page.goto('/__kit')
+
+  for (const panel of Object.values(panels(page))) {
+    const groups = panel.locator('.skeleton-group')
+    await expect(groups).toHaveCount(3) // Today, Meds, History
+    for (const group of await groups.all()) await expect(group).toHaveAttribute('aria-hidden', 'true')
+    await expect(panel.locator('.skeleton-group .skeleton').first()).toBeVisible()
+
+    // A block on a dose row's card, and one on the page (the panel's own color); neither moves.
+    const seen = await panel.evaluate((root) => {
+      const colors = (block: Element, behind: Element) => ({
+        block: getComputedStyle(block).backgroundColor,
+        behind: getComputedStyle(behind).backgroundColor,
+        animation: getComputedStyle(block).animationName,
+      })
+      const onCard = root.querySelector('.dose-row .skeleton')!
+      const onPage = root.querySelector('.meds-add .skeleton')!
+      return { card: colors(onCard, onCard.closest('.button')!), page: colors(onPage, root) }
+    })
+    for (const { block, behind, animation } of [seen.card, seen.page]) {
+      expect(contrast(block, behind), `${block} on ${behind}`).toBeGreaterThanOrEqual(1.3)
+      expect(animation).toBe('none')
+    }
+  }
+})
+
 test('a reminder banner is a named region, said politely when it appears, never an alert', async ({ page }) => {
   await page.goto('/__kit')
 

@@ -39,6 +39,42 @@ describe('Page', () => {
     expect(container.querySelector('hgroup')!.children).toHaveLength(1)
   })
 
+  it('keeps its content straight under the page unless it is told whether it is busy', () => {
+    const { container } = render(
+      <Page title="Today">
+        <p>2 of 4 taken</p>
+      </Page>,
+    )
+
+    // The Missed screen lays its content out as the page's own children.
+    expect(screen.getByText('2 of 4 taken').parentElement).toBe(container.querySelector('.page'))
+    expect(container.querySelector('[aria-busy]')).toBeNull()
+  })
+
+  it('puts aria-busy on the region of its content while busy, never on the title, and takes it off when done', () => {
+    const { container, rerender } = render(
+      <Page title="Today" busy>
+        <p>loading</p>
+      </Page>,
+    )
+
+    const region = container.querySelector('[aria-busy]')!
+    expect(region).toHaveAttribute('aria-busy', 'true')
+    expect(region).toContainElement(screen.getByText('loading'))
+    expect(region).not.toContainElement(screen.getByRole('heading', { level: 1, name: 'Today' }))
+    expect(container.querySelectorAll('[aria-busy]')).toHaveLength(1)
+
+    rerender(
+      <Page title="Today" busy={false}>
+        <p>loaded</p>
+      </Page>,
+    )
+
+    // The same region, no longer busy: the attribute is gone, not "false".
+    expect(container.querySelector('[aria-busy]')).toBeNull()
+    expect(screen.getByText('loaded').parentElement).toBe(region)
+  })
+
   it.each([
     [{ name: 'today' }, copy.nav.today, '/today'],
     [{ name: 'meds' }, copy.nav.meds, '/meds'],

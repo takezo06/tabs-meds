@@ -10,6 +10,9 @@ import { Sheet } from '../ui/Sheet'
 import { StatusChip } from '../ui/StatusChip'
 import { TimeInput } from '../ui/TimeInput'
 import { useToast } from '../ui/Toast'
+import { HistorySkeleton } from './History'
+import { MedsSkeleton } from './Meds'
+import { TodaySkeleton } from './Today'
 import './kit.css'
 
 // The UI kit page, /__kit: every shared component in a light panel and a dark panel,
@@ -216,6 +219,14 @@ function Samples(): JSX.Element {
           </li>
         ))}
       </ul>
+
+      <h3>Skeletons</h3>
+      <p className="kit-note">Where a screen&rsquo;s words will be, once it has waited 300 ms for its data. Today, Meds and History.</p>
+      <div className="kit-skeletons">
+        <TodaySkeleton />
+        <MedsSkeleton />
+        <HistorySkeleton />
+      </div>
     </>
   )
 }

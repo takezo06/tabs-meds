@@ -15,14 +15,21 @@ import { makeLog, makeMed, makeSnooze, resetDb } from '../test/db'
 // The data layer as written, unless a test makes a write fail (a full disk, a closed db).
 // Or makes Delete's Undo fail.
 const write = vi.hoisted(() => ({ fail: null as null | 'finishMed' | 'restartMed' | 'deleteMed', failUndo: false }))
+/** While on, the meds never arrive: every screen stays in its loading state until a test lets them go. */
+const hold = vi.hoisted(() => ({ loading: false }))
 vi.mock('../data/meds', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../data/meds')>()
+  const useMeds: typeof actual.useMeds = () => {
+    const meds = actual.useMeds()
+    return hold.loading ? undefined : meds
+  }
   const failing =
     <A extends unknown[], R>(name: 'finishMed' | 'restartMed' | 'deleteMed', real: (...args: A) => Promise<R>) =>
     (...args: A): Promise<R> =>
       write.fail === name ? Promise.reject(new Error('QuotaExceededError')) : real(...args)
   return {
     ...actual,
+    useMeds,
     finishMed: vi.fn(failing('finishMed', actual.finishMed)),
     restartMed: vi.fn(failing('restartMed', actual.restartMed)),
     deleteMed: vi.fn(
@@ -74,6 +81,7 @@ const amoxicillin = makeMed({
 let calls: string[] = []
 
 beforeEach(async () => {
+  hold.loading = false
   await resetDb()
   write.fail = null
   write.failUndo = false
@@ -129,6 +137,70 @@ async function press(target: string | RegExp | HTMLElement) {
   const element = target instanceof HTMLElement ? target : button(target)
   await act(async () => fireEvent.click(element))
 }
+
+describe('Meds list: while the meds load', () => {
+  const title = () => screen.getByRole('heading', { level: 1, name: t.title })
+  const busyRegion = () => document.querySelector('[aria-busy]')
+  const blocks = () => document.querySelectorAll('.skeleton')
+  const advance = (ms: number) => act(() => void vi.advanceTimersByTime(ms))
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('shows the title at once, three med rows of skeleton only after 300 ms, and neither them nor aria-busy once the meds are in', async () => {
+    hold.loading = true
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }) // IndexedDB keeps its own clock
+    const { setClock } = await renderAt('/meds', [metformin, amlodipine, ibuprofen])
+
+    expect(title()).toBeInTheDocument()
+    expect(busyRegion()).toHaveAttribute('aria-busy', 'true')
+    expect(busyRegion()).not.toContainElement(title())
+    advance(299)
+    expect(blocks()).toHaveLength(0)
+    expect(title()).toBeInTheDocument()
+
+    advance(1)
+    // The loaded layout's own containers: Add a med, then a section of three cards.
+    const group = document.querySelector('.skeleton-group')!
+    expect(group).toHaveAttribute('aria-hidden', 'true')
+    expect(busyRegion()).toContainElement(group as HTMLElement)
+    expect(blocks().length).toBeGreaterThan(0)
+    for (const block of blocks()) expect(group).toContainElement(block as HTMLElement)
+    expect(group.querySelector('.meds-add .skeleton')).not.toBeNull()
+    expect(group.querySelectorAll('.meds-section .meds-list > .meds-item > .meds-row')).toHaveLength(3)
+    for (const row of group.querySelectorAll('.meds-row')) {
+      expect(row.querySelector('.meds-row-text .meds-row-name .skeleton')).not.toBeNull()
+      expect(row.querySelector('.meds-row-text .meds-row-detail .skeleton')).not.toBeNull()
+    }
+    expect(screen.queryByRole('link', { name: /Metformin/ })).toBeNull()
+
+    vi.useRealTimers()
+    hold.loading = false
+    setClock(NOW)
+
+    expect(await screen.findByRole('link', { name: /Metformin/ })).toBeInTheDocument()
+    expect(blocks()).toHaveLength(0)
+    expect(document.querySelector('.skeleton-group')).toBeNull()
+    expect(busyRegion()).toBeNull()
+    expect(title()).toBeInTheDocument()
+  })
+
+  it('draws no skeleton at all when the meds come within 300 ms', async () => {
+    hold.loading = true
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { setClock } = await renderAt('/meds', [metformin])
+    advance(299)
+
+    vi.useRealTimers()
+    hold.loading = false
+    setClock(NOW)
+
+    expect(await screen.findByRole('link', { name: /Metformin/ })).toBeInTheDocument()
+    expect(blocks()).toHaveLength(0)
+    expect(busyRegion()).toBeNull()
+  })
+})
 
 describe('Meds list', () => {
   it('shows Active, As needed and Finished, each sorted by name, each row a link to its edit page', async () => {
