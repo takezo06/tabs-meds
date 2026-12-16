@@ -58,12 +58,16 @@ export function useShortcuts(openMenu: () => void): void {
       const mod = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
       if (mod && key === MENU && !event.shiftKey && !event.altKey) {
         forgetG()
-        if (inDialog) return
+        // Even inside a dialog (the menu's own search, a sheet), so the browser's own Ctrl+K never
+        // takes focus out of the app; it just opens nothing there.
         event.preventDefault()
+        if (inDialog) return
         // A key with Ctrl or ⌘ doesn't count as keyboard use for React Aria, which may still think
         // the last focus came from script ("virtual"). On Android it then takes the person for a
         // screen reader user and gives the menu no arrow focus, so Enter in its search would do
-        // nothing. They are using the keyboard: say so.
+        // nothing. They are using the keyboard: say so. This overrides React Aria's Android
+        // screen-reader guard in useAutocomplete (no aria-activedescendant for TalkBack): recheck it
+        // on each react-aria-components upgrade.
         setInteractionModality('keyboard')
         latestOpenMenu.current()
         return

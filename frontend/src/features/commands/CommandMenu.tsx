@@ -1,8 +1,11 @@
-import { lazy, Suspense, useEffect, useRef, type JSX } from 'react'
+import { Component, lazy, Suspense, useEffect, useRef, useState, type ComponentType, type JSX, type ReactNode } from 'react'
 import { Dialog, Modal, ModalOverlay } from 'react-aria-components'
 import { copy } from '../../copy'
+import { Button } from '../../ui/Button'
 import type { Command } from './commands'
 import './commands.css'
+
+type SearchProps = { onChoose: (command: Command) => void }
 
 // The search and its list are a chunk of their own (some 20 kB), kept out of what the app needs
 // to start: most people, on a phone, never open the menu. It loads once the app is idle, from
@@ -14,7 +17,13 @@ const loadSearch = () =>
     searchModule = module
     return module
   })
-const LazySearch = lazy(() => loadSearch().then((module) => ({ default: module.CommandSearch })))
+const makeLazySearch = () => lazy(() => loadSearch().then((module) => ({ default: module.CommandSearch })))
+// A lazy component keeps its first failure for good: after one (offline before the app had
+// saved the chunk, or a chunk of an older version), the next open tries again with a new one.
+let LazySearch = makeLazySearch()
+
+/** The search to show in a menu opening now: the loaded one at once, or the lazy one. */
+const searchForThisOpen = (): ComponentType<SearchProps> => searchModule?.CommandSearch ?? LazySearch
 
 /** Runs `load` once the browser is idle (or soon, where it can't say). */
 function whenIdle(load: () => void): () => void {
@@ -31,30 +40,44 @@ function whenIdle(load: () => void): () => void {
  * field over two sections, Go to (the screens) and Next dose (the Next card's own actions,
  * when it shows any). Typing filters the items; arrows move through them; Enter or a press
  * chooses one. Choosing closes the menu, then runs the command; Esc or a press outside closes
- * it. Either way focus goes back to where it was, and a screen the command goes to then
- * focuses its heading (App). On a computer with a mouse or trackpad each item shows its
- * shortcut. The menu reads today's doses only while open.
+ * it. Focus then goes back where it was, except after a Go command: it rests on the page's
+ * heading until the new screen focuses its own (App), so a second Enter can't press the
+ * button the menu was opened from (the Next card's Take). On a computer with a mouse or
+ * trackpad each item shows its shortcut. The menu reads today's doses only while open.
  */
 export function CommandMenu({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }): JSX.Element {
-  const chosen = useRef<(() => void) | null>(null)
+  const chosen = useRef<Command | null>(null)
+  // Whether the last choice was a Go command; kept until the menu opens again, as React Aria
+  // asks where focus goes a frame after the menu has closed.
+  const wentElsewhere = useRef(false)
 
   useEffect(() => whenIdle(() => void loadSearch().catch(() => {})), [])
 
-  // The chosen command runs once the menu has closed and React Aria has put focus back where it
-  // was (a frame after the menu leaves the page). Run any sooner, a command that changes screens
-  // would have its new heading's focus taken back by that restore.
+  // The chosen command runs two frames after the menu has closed: after React Aria has put focus
+  // back (a frame after the menu leaves the page, which may itself be a render after isOpen goes
+  // false). Run any sooner, a command that changes screens would have its new heading's focus
+  // taken back by that restore.
   useEffect(() => {
+    if (isOpen) wentElsewhere.current = false
     if (isOpen || chosen.current === null) return
-    const run = chosen.current
+    const { run } = chosen.current
     chosen.current = null
     requestAnimationFrame(() => requestAnimationFrame(run))
   }, [isOpen])
 
-  // The last choice counts: Enter can choose twice in one press (CommandSearch's top match, then the item under the arrows).
+  // CommandSearch makes one choice per open.
   const choose = (command: Command) => {
-    chosen.current = command.run
+    chosen.current = command
+    wentElsewhere.current = command.section === 'go'
     onClose()
   }
+
+  // Where focus goes as the menu closes: where it was, but for a Go command the page's heading
+  // (or nowhere, if it has none that takes focus), never the button that was focused before.
+  const headingOrDefault = <T,>(defaultTarget: T): T | HTMLElement =>
+    wentElsewhere.current
+      ? (document.querySelector<HTMLElement>('main h1') ?? document.querySelector<HTMLElement>('main') ?? defaultTarget)
+      : defaultTarget
 
   return (
     <ModalOverlay
@@ -64,18 +87,58 @@ export function CommandMenu({ isOpen, onClose }: { isOpen: boolean; onClose: () 
         if (!open) onClose()
       }}
       isDismissable
+      restoreFocus={({ defaultTarget }) => headingOrDefault(defaultTarget)}
     >
       <Modal className="command-modal">
         <Dialog className="command-dialog" aria-label={copy.commands.title}>
-          {searchModule !== null ? (
-            <searchModule.CommandSearch onChoose={choose} />
-          ) : (
-            <Suspense fallback={null}>
-              <LazySearch onChoose={choose} />
-            </Suspense>
-          )}
+          <MenuBody onChoose={choose} onClose={onClose} />
         </Dialog>
       </Modal>
     </ModalOverlay>
   )
+}
+
+/**
+ * The menu's content for one open. Which search it shows is fixed for the open (state), so the
+ * chunk arriving while the menu is open never swaps the search for another mid-use. A chunk that
+ * fails to load shows a line and a Close, inside the menu; the app around it stays.
+ */
+function MenuBody({ onChoose, onClose }: SearchProps & { onClose: () => void }): JSX.Element {
+  const [Search] = useState(searchForThisOpen)
+  return (
+    <LoadFailed onClose={onClose}>
+      <Suspense fallback={null}>
+        <Search onChoose={onChoose} />
+      </Suspense>
+    </LoadFailed>
+  )
+}
+
+/** Catches the search failing to load (or to show): says so, and lets the next open try again. */
+class LoadFailed extends Component<{ onClose: () => void; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true }
+  }
+
+  componentDidCatch(error: unknown): void {
+    // Its kind only (ChunkLoadError, TypeError): never a message, which could hold anything.
+    console.error('The command menu failed to load:', error instanceof Error ? error.name : typeof error)
+    LazySearch = makeLazySearch()
+  }
+
+  render(): ReactNode {
+    if (!this.state.failed) return this.props.children
+    return (
+      <div className="command-failed">
+        <p role="alert" className="command-failed-text">
+          {copy.commands.loadFailed}
+        </p>
+        <Button variant="quiet" onPress={this.props.onClose}>
+          {copy.common.close}
+        </Button>
+      </div>
+    )
+  }
 }

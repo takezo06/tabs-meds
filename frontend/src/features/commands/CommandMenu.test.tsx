@@ -12,7 +12,9 @@ import { stubMatchMedia } from '../../test/matchMedia'
 import { ToastProvider } from '../../ui/Toast'
 import { FINE_POINTER } from '../../ui/useMediaQuery'
 import { resetTakeGuard } from '../doses/actions'
+import { pressClock, SETTLE_MS } from '../doses/pressGuard'
 import { CommandMenu } from './CommandMenu'
+import { CommandSearch } from './CommandSearch'
 
 // The real log write, which a test can hold at a gate until it opens.
 const write = vi.hoisted(() => ({ gate: null as Promise<void> | null }))
@@ -80,15 +82,27 @@ const press = (target: HTMLElement, key: string) => {
 }
 const toast = () => document.querySelector('.toast[data-open]')
 
+/** R120's clock (pressGuard.ts), held still: a test moves it on with settle(). */
+const clock = { now: 1_000_000 }
+/** Lets SETTLE_MS pass on R120's clock: a Take or Snooze that just appeared in the menu can now be chosen. */
+const settle = () => {
+  clock.now += SETTLE_MS
+}
+/** Gives any deferred choice (the top match waits for the end of the key press) time to run, then a frame or two. */
+const aMoment = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+
 beforeEach(async () => {
   await resetDb()
   resetTakeGuard()
   write.gate = null
   vi.mocked(logDose).mockClear()
+  clock.now = 1_000_000
+  vi.spyOn(pressClock, 'now').mockImplementation(() => clock.now)
 })
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.mocked(pressClock.now).mockRestore()
 })
 
 describe('CommandMenu', () => {
@@ -129,7 +143,7 @@ describe('CommandMenu', () => {
     fireEvent.change(search, { target: { value: 'set' } }) // no forward typing: nothing gets the arrow focus
     expect(search).not.toHaveAttribute('aria-activedescendant')
     press(search, 'Enter')
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     await waitFor(() => expect(location.pathname).toBe('/settings'))
   })
 
@@ -183,6 +197,7 @@ describe('CommandMenu', () => {
     const { opener, search } = await openMenu()
     await screen.findByRole('menuitem', { name: 'Take Metformin' })
     await typeIn(search, 'take')
+    settle()
     press(search, 'Enter')
     await waitFor(() => expect(toast()).not.toBeNull())
     expect(text(toast()?.textContent ?? '')).toContain(text(copy.today.logged(formatTime(NOW, 'Asia/Manila', 'device'))))
@@ -201,6 +216,7 @@ describe('CommandMenu', () => {
     const { search } = await openMenu({ withToday: true })
     await screen.findByRole('menuitem', { name: 'Take Metformin' })
     await typeIn(search, 'take')
+    settle()
     press(search, 'Enter')
     await waitFor(() => expect(logDose).toHaveBeenCalledTimes(1)) // held at the gate
     const card = screen.getByRole('region', { name: /^Next/ })
@@ -231,6 +247,68 @@ describe('CommandMenu', () => {
     expect(logDose).toHaveBeenCalledTimes(1)
   })
 
+  it('never takes a dose on Enter with no item highlighted: "take" + Enter logs nothing and leaves the menu open', async () => {
+    await db.meds.put(metformin)
+    const { search } = await openMenu()
+    await screen.findByRole('menuitem', { name: 'Take Metformin' })
+    settle()
+    fireEvent.change(search, { target: { value: 'take' } }) // no forward typing: nothing highlighted
+    expect(search).not.toHaveAttribute('aria-activedescendant')
+    press(search, 'Enter')
+    await aMoment()
+    expect(screen.getByRole('dialog', { name: copy.commands.title })).toBeInTheDocument()
+    expect(logDose).not.toHaveBeenCalled()
+    expect(toast()).toBeNull()
+  })
+
+  it('ignores a Take chosen within SETTLE_MS of it appearing in the menu (R120), then takes it once settled', async () => {
+    await db.meds.put(metformin)
+    const { search } = await openMenu()
+    await screen.findByRole('menuitem', { name: 'Take Metformin' })
+    await typeIn(search, 'take') // highlighted, but it has only just appeared
+    clock.now += SETTLE_MS - 1
+    press(search, 'Enter')
+    await aMoment()
+    expect(screen.getByRole('dialog', { name: copy.commands.title })).toBeInTheDocument()
+    expect(logDose).not.toHaveBeenCalled()
+
+    clock.now += 1
+    press(search, 'Enter')
+    await waitFor(() => expect(toast()).not.toBeNull())
+    expect(logDose).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores a press on Snooze within SETTLE_MS of it appearing', async () => {
+    await db.meds.put(metformin)
+    await openMenu()
+    const snooze = await screen.findByRole('menuitem', { name: copy.today.snooze })
+    fireEvent.click(snooze)
+    await aMoment()
+    expect(screen.getByRole('dialog', { name: copy.commands.title })).toBeInTheDocument()
+    expect(await db.snoozes.count()).toBe(0)
+    settle()
+    fireEvent.click(snooze)
+    await waitFor(() => expect(toast()).not.toBeNull())
+    expect(await db.snoozes.count()).toBe(1)
+  })
+
+  it('runs the chosen command two frames after the menu closes, not one (after React Aria puts focus back)', async () => {
+    const { search } = await openMenu()
+    await typeIn(search, 'his')
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+    try {
+      press(search, 'Enter')
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(location.pathname).toBe('/')
+      act(() => vi.advanceTimersToNextFrame())
+      expect(location.pathname).toBe('/')
+      act(() => vi.advanceTimersToNextFrame())
+      expect(location.pathname).toBe('/history')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('shows each shortcut beside its item with a mouse or trackpad', async () => {
     stubMatchMedia([FINE_POINTER])
     const { dialog } = await openMenu()
@@ -244,5 +322,25 @@ describe('CommandMenu', () => {
     const { dialog } = await openMenu()
     expect(within(dialog).queryByText('G then T')).not.toBeInTheDocument()
     expect(dialog.querySelector('kbd')).toBeNull()
+  })
+})
+
+describe('CommandSearch', () => {
+  it('makes one choice per open: an item chosen, then Enter, still chooses once', async () => {
+    const onChoose = vi.fn()
+    render(
+      <ToastProvider>
+        <NowProvider value={NOW}>
+          <CommandSearch onChoose={onChoose} />
+        </NowProvider>
+      </ToastProvider>,
+    )
+    const search = screen.getByRole('searchbox', { name: copy.commands.search })
+    fireEvent.click(screen.getByRole('menuitem', { name: 'History' }))
+    expect(onChoose).toHaveBeenCalledTimes(1)
+    press(search, 'Enter')
+    await aMoment()
+    expect(onChoose).toHaveBeenCalledTimes(1)
+    expect(onChoose.mock.calls[0][0]).toMatchObject({ id: 'history' })
   })
 })

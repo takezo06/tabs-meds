@@ -15,6 +15,11 @@ export type Command = {
   run: () => void
   /** Off while the same action is still being written (as the Next card's button is). */
   isDisabled?: boolean
+  /**
+   * False while choosing it must do nothing (R120: a Do item settles for SETTLE_MS after it first
+   * appears in the open menu, and after the dose under it changes). Missing: always ready.
+   */
+  isReady?: () => boolean
 }
 
 /** Goes to a route; going to the page you are on adds no history entry (like a link to it). */
@@ -41,13 +46,28 @@ const GO: Command[] = [
 export function useCommands(): Command[] {
   const day = useTodayDoses()
   const actions = useDoseActions(day)
-  const next = useNextActions(day.loading ? null : nextGroup(day.ahead), actions)
+  // fromFirstShow: Take and Snooze appear a moment after the menu opens; an Enter already on its way must not take them.
+  const next = useNextActions(day.loading ? null : nextGroup(day.ahead), actions, { fromFirstShow: true })
   if (next === null) return GO
   const doCommands: Command[] = [
-    { id: 'take', label: next.take.label, section: 'do', run: next.take.onPress, isDisabled: next.take.isDisabled },
+    {
+      id: 'take',
+      label: next.take.label,
+      section: 'do',
+      run: next.take.onPress,
+      isDisabled: next.take.isDisabled,
+      isReady: next.take.isSettled,
+    },
   ]
   if (next.snooze !== null) {
-    doCommands.push({ id: 'snooze', label: next.snooze.label, section: 'do', run: next.snooze.onPress, isDisabled: next.snooze.isDisabled })
+    doCommands.push({
+      id: 'snooze',
+      label: next.snooze.label,
+      section: 'do',
+      run: next.snooze.onPress,
+      isDisabled: next.snooze.isDisabled,
+      isReady: next.snooze.isSettled,
+    })
   }
   return [...GO, ...doCommands]
 }

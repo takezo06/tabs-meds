@@ -1,4 +1,4 @@
-import { useRef, useState, type JSX } from 'react'
+import { useEffect, useRef, useState, type JSX } from 'react'
 import {
   Autocomplete,
   Header,
@@ -25,26 +25,33 @@ export function CommandSearch({ onChoose }: { onChoose: (command: Command) => vo
   const hints = useMediaQuery(FINE_POINTER)
   const mac = isMacLike()
   const [query, setQuery] = useState('')
-  const picked = useRef(false) // an item was chosen (by press, or Enter with the arrows on it)
+  const picked = useRef(false) // one choice per open: once something is chosen, nothing else is
+  const topMatchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => clearTimeout(topMatchTimer.current ?? undefined), [])
   const sections = [
     { id: 'go', heading: c.goHeading, items: commands.filter((command) => command.section === 'go') },
     { id: 'do', heading: c.doHeading, items: commands.filter((command) => command.section === 'do') },
   ].filter((section) => section.items.length > 0)
 
+  // The item pressed, or under the arrows on Enter. A Take or Snooze that has only just appeared
+  // (R120, commands.ts isReady) does nothing, and the menu stays open: the person sees what is there.
   const pick = (command: Command) => {
+    if (picked.current || command.isReady?.() === false) return
     picked.current = true
     onChoose(command)
   }
-  // Enter in the search with no item under the arrows (the person typed faster than the list
-  // filled in, e.g. "take" before today's doses had loaded): the first match that is on, as
-  // listed. An item that has the arrows wins: chosen just before or just after this, it is the
-  // one that runs (CommandMenu keeps the last choice).
+  // Enter in the search with no item under the arrows (typed faster than the list moved its
+  // highlight): the first Go item that matches. Never a Take or Snooze, which runs only when the
+  // person has it highlighted or presses it (medication safety). It waits for the end of the key
+  // press: an item under the arrows is chosen during it, and then wins.
   const pickTopMatch = () => {
-    if (picked.current) return
-    const top = sections
-      .flatMap((section) => section.items)
-      .find((command) => !command.isDisabled && contains(command.label, query))
-    if (top !== undefined) onChoose(top)
+    const typed = query
+    clearTimeout(topMatchTimer.current ?? undefined)
+    topMatchTimer.current = setTimeout(() => {
+      if (picked.current) return
+      const top = commands.find((command) => command.section === 'go' && !command.isDisabled && contains(command.label, typed))
+      if (top !== undefined) pick(top)
+    }, 0)
   }
 
   return (

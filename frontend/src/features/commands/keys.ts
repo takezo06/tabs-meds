@@ -30,7 +30,7 @@ export function isMacLike(nav: NavigatorLike = navigator as NavigatorLike): bool
 
 /** A shortcut as the hints show it: "⌘K" on a Mac, "Ctrl+K" elsewhere, "G then T", "N". */
 export function formatShortcut(shortcut: Shortcut, mac: boolean): string {
-  if (shortcut.mod) return mac ? `⌘${shortcut.keys.join('')}` : `Ctrl+${shortcut.keys.join('+')}`
+  if (shortcut.mod) return copy.commands.withMod(mac, shortcut.keys)
   return copy.commands.sequence(shortcut.keys)
 }
 

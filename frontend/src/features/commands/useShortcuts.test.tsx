@@ -74,6 +74,12 @@ describe('useShortcuts: the command menu', () => {
     fireEvent.keyDown(inSheet, { key: 'k', ctrlKey: true })
     expect(openMenu).not.toHaveBeenCalled()
   })
+  it("keeps the browser's own Ctrl+K from acting inside a dialog too, while opening nothing there", () => {
+    const { openMenu, inSheet } = setup()
+    const notPrevented = fireEvent.keyDown(inSheet, { key: 'k', ctrlKey: true })
+    expect(notPrevented).toBe(false)
+    expect(openMenu).not.toHaveBeenCalled()
+  })
 })
 
 describe('useShortcuts: going places', () => {

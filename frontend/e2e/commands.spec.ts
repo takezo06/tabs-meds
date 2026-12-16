@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../src/copy'
-import type { Med } from '../src/domain/types'
+import type { DoseLog, Med } from '../src/domain/types'
+import { SETTLE_MS } from '../src/features/doses/pressGuard'
 import { expectA11yBothThemes, expectNoOverflowAt200, expectTargets48, seed } from './helpers'
 
 // The command menu (Ctrl+K) and the letter shortcuts (UX Task 6). The default project is a
@@ -14,6 +15,24 @@ const menu = (page: Page) => page.getByRole('dialog', { name: c.title })
 async function start(page: Page, path = '/today'): Promise<void> {
   await page.goto(path)
   await expect(heading(page)).toBeVisible()
+}
+
+/** The dose logs in the app's database, read with raw IndexedDB. */
+function storedLogs(page: Page): Promise<DoseLog[]> {
+  return page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('tabs-meds')
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    const logs = await new Promise<DoseLog[]>((resolve, reject) => {
+      const request = db.transaction('doseLogs', 'readonly').objectStore('doseLogs').getAll()
+      request.onsuccess = () => resolve(request.result as DoseLog[])
+      request.onerror = () => reject(request.error)
+    })
+    db.close()
+    return logs
+  })
 }
 
 /** Metformin, due at 08:00 every day: at 08:05 its dose is due, so the menu offers Take and Snooze. */
@@ -146,21 +165,78 @@ test('the open menu passes axe in both themes, has 48 px targets and no overflow
   await expect(menu(page).locator('kbd')).toHaveCount(0)
 })
 
-test('Take from the menu logs the dose with the Undo toast, as the Next card does', async ({ page }) => {
+/** Today at 08:05 with Metformin's 08:00 dose due: the Next card shows Take and Snooze. */
+async function dueDose(page: Page): Promise<void> {
   await page.clock.setFixedTime(new Date('2026-12-05T08:05:00+08:00'))
   await start(page)
   await seed(page, { meds: [metformin] })
   await expect(page.getByRole('region', { name: /^Next/ })).toBeVisible()
+}
+
+test('Take from the menu, highlighted and settled, logs the dose with the Undo toast, as the Next card does', async ({ page }) => {
+  await dueDose(page)
   await page.keyboard.press('Control+K')
   await expect(menu(page).getByRole('searchbox')).toBeFocused()
+  const take = menu(page).getByRole('menuitem', { name: 'Take Metformin' })
+  await expect(take).toBeVisible()
   await page.keyboard.type('take')
+  await expect(take).toHaveAttribute('data-focused', 'true') // under the arrows
+  // R120: a Take that has only just appeared in the menu can't be chosen yet.
+  await page.waitForTimeout(SETTLE_MS)
   await page.keyboard.press('Enter')
   await expect(menu(page)).toBeHidden()
   const toast = page.locator('.toast[data-open]')
   await expect(toast).toContainText('Got it. Logged at')
   await expect(toast.getByRole('button', { name: copy.common.undo })).toBeVisible()
   await expect(page.getByText(copy.today.allDone)).toBeVisible()
+  expect((await storedLogs(page)).map((log) => log.action)).toEqual(['taken'])
 })
+
+test('typing "take" and Enter at once takes nothing: the menu stays open (medication safety)', async ({ page }) => {
+  await dueDose(page)
+  await page.keyboard.press('Control+K')
+  await page.keyboard.type('take')
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(SETTLE_MS) // anything Enter could have started has had time to write
+  await expect(menu(page)).toBeVisible()
+  expect(await storedLogs(page)).toEqual([])
+  await expect(page.locator('.toast[data-open]')).toHaveCount(0)
+})
+
+test('Enter with Take settled but not highlighted takes nothing: only a Go item is ever the top match', async ({ page }) => {
+  await dueDose(page)
+  await page.keyboard.press('Control+K')
+  await expect(menu(page).getByRole('menuitem', { name: 'Take Metformin' })).toBeVisible()
+  await page.waitForTimeout(SETTLE_MS) // Take is settled: only the top-match rule stands in the way
+  await page.keyboard.type('take')
+  await page.keyboard.press('ArrowLeft') // moves the text cursor and takes the highlight off Take
+  await expect(menu(page).getByRole('menuitem', { name: 'Take Metformin' })).not.toHaveAttribute('data-focused')
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(SETTLE_MS)
+  await expect(menu(page)).toBeVisible()
+  expect(await storedLogs(page)).toEqual([])
+})
+
+for (const gap of [0, 10, 20, 30, 40, 60, 80, 150]) {
+  test(`opened from the Next card's Take, "meds" and Enter twice (${gap} ms apart) goes to Meds and takes nothing`, async ({ page }) => {
+    await dueDose(page)
+    const cardTake = page.getByRole('region', { name: /^Next/ }).getByRole('button', { name: 'Take Metformin' })
+    await cardTake.focus()
+    await page.keyboard.press('Control+K')
+    await expect(menu(page).getByRole('searchbox')).toBeFocused()
+    await page.keyboard.type('meds')
+    await expect(menu(page).getByRole('menuitem')).toHaveText(['Meds'])
+    await page.keyboard.press('Enter')
+    if (gap > 0) await page.waitForTimeout(gap) // a person's double press
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/\/meds$/)
+    await expect(heading(page)).toHaveText(copy.meds.title)
+    await expect(heading(page)).toBeFocused()
+    await page.waitForTimeout(SETTLE_MS)
+    expect(await storedLogs(page)).toEqual([])
+    await expect(heading(page)).toBeFocused()
+  })
+}
 
 test('Settings has no keyboard shortcuts section on a touch screen', async ({ page }) => {
   await start(page, '/settings')
