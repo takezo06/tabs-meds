@@ -43,6 +43,32 @@ function open() {
   return { opener, sheet: screen.getByRole('dialog', { name: TITLE }) }
 }
 
+/** Two rows that open the same sheet, each for its own dose, as Today does. */
+function TwoRows() {
+  const [dose, setDose] = useState<string | null>(null)
+  return (
+    <>
+      {['Metformin', 'Vitamin D'].map((name) => (
+        <Button key={name} variant="secondary" onPress={() => setDose(name)}>
+          {`Log ${name}`}
+        </Button>
+      ))}
+      <Sheet isOpen={dose !== null} onClose={() => setDose(null)} title={dose ?? ''}>
+        <Button variant="primary" onPress={() => {}}>
+          Taken
+        </Button>
+      </Sheet>
+    </>
+  )
+}
+
+/** Presses `button` from the keyboard. */
+function pressKey(button: HTMLElement) {
+  act(() => button.focus())
+  fireEvent.keyDown(button, { key: 'Enter' })
+  fireEvent.keyUp(button, { key: 'Enter' })
+}
+
 describe('Sheet', () => {
   it('shows nothing while closed', () => {
     render(
@@ -130,6 +156,23 @@ describe('Sheet', () => {
     expect(handle!.querySelector('button, a, input, [tabindex]')).toBeNull()
     act(() => handle!.focus())
     expect(handle).not.toHaveFocus()
+  })
+
+  it('opened again while it still leaves, takes focus, closes on Esc and gives focus back to what opened it this time', async () => {
+    render(<TwoRows />)
+    const first = screen.getByRole('button', { name: 'Log Metformin' })
+    const second = screen.getByRole('button', { name: 'Log Vitamin D' })
+    pressKey(first)
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(screen.getByText('Metformin').isConnected, 'the first sheet still leaving').toBe(true)
+
+    pressKey(second)
+    const sheet = screen.getByRole('dialog', { name: 'Vitamin D' })
+    await waitFor(() => expect(sheet).toContainElement(document.activeElement as HTMLElement))
+
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(second).toHaveFocus())
   })
 
   it('keeps focus inside: Tab from its last button goes round to its first', () => {

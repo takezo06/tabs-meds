@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { copy } from '../src/copy'
 import type { DoseLog, Med } from '../src/domain/types'
 import { expectNoOverflowAt200, expectScreenDoD, recordSheet, seed } from './helpers'
@@ -95,11 +95,24 @@ test('Close pressed while the log sheet still rises: it turns back and goes, the
 
   const recording = await recordSheet(page)
   await page.keyboard.press('Enter') // the sheet opens and starts to rise
-  await page.keyboard.press('Tab')
-  await expect(sheet.getByRole('button', { name: copy.common.close })).toBeFocused()
-  await page.keyboard.press('Enter') // Close, at once
+  // Close, pressed in the first frame the sheet shows: still on its way up, however slow the machine.
+  const pressedAt = await page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        const tick = () => {
+          const shown = document.querySelector('.sheet')
+          const close = shown?.querySelector<HTMLButtonElement>('.sheet-header button')
+          if (!shown || !close) return requestAnimationFrame(tick)
+          const offset = new DOMMatrix(getComputedStyle(shown).transform).f
+          close.click()
+          resolve(offset)
+        }
+        requestAnimationFrame(tick)
+      }),
+  )
   await expect(sheet).toHaveCount(0)
 
+  expect(pressedAt, 'Close pressed while the sheet was below where it rests').toBeGreaterThan(0)
   const recorded = await recording()
   expect(recorded.length, 'frames recorded with the sheet open').toBeGreaterThan(0)
   const top = Math.min(...recorded.map((frame) => frame.offset))
@@ -108,6 +121,54 @@ test('Close pressed while the log sheet still rises: it turns back and goes, the
   await expect(page.locator('[inert]')).toHaveCount(0)
   await page.getByRole('navigation', { name: copy.nav.label }).getByRole('link', { name: copy.nav.history }).click()
   await expect(page.getByRole('heading', { level: 1, name: copy.history.title })).toBeVisible()
+})
+
+test('a log sheet opened while the last one still leaves takes focus, closes on Esc, and gives focus back to its own row', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await openToday(page, '13:05', { meds: MEDS, doseLogs: MORNING })
+  const metformin = page.getByRole('button', { name: /^Metformin 1 tablet .* Taken/ })
+  const vitaminD = page.getByRole('button', { name: /^Vitamin D 1 capsule .* Taken/ })
+  const sheets = page.getByRole('dialog')
+  const focusIn = (sheet: Locator) => sheet.evaluate((dialog) => dialog.contains(document.activeElement))
+
+  /** Opens `from`'s sheet, closes it on Esc and, as it leaves, opens `to`'s. */
+  async function reopen(from: Locator, to: Locator, name: RegExp) {
+    await from.focus()
+    await page.keyboard.press('Enter')
+    await expect(sheets).toHaveCount(1)
+    await page.keyboard.press('Escape') // the first sheet starts to leave
+    await to.focus()
+    await page.keyboard.press('Enter') // and the second opens as it does
+    const sheet = page.getByRole('dialog', { name })
+    await expect(sheets, 'the first sheet still leaving').toHaveCount(2)
+    await expect.poll(() => focusIn(sheet), { message: 'focus in the new sheet' }).toBe(true)
+    return sheet
+  }
+
+  // Closed at once, both sheets leave together.
+  await reopen(metformin, vitaminD, /^Vitamin D/)
+  await page.keyboard.press('Escape')
+  await expect(sheets).toHaveCount(0)
+  await expect(vitaminD).toBeFocused()
+
+  // Closed once the first has gone: focus stayed inside it all along.
+  const sheet = await reopen(vitaminD, metformin, /^Metformin/)
+  await expect(sheets).toHaveCount(1)
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press('Tab')
+    expect(await focusIn(sheet), 'Tab keeps focus in the sheet').toBe(true)
+  }
+  await page.keyboard.press('Escape')
+  await expect(sheets).toHaveCount(0)
+  await expect(metformin).toBeFocused()
+
+  await expect(page.locator('[inert]')).toHaveCount(0)
+  const hiddenControls = await page.evaluate(
+    () => [...document.querySelectorAll('[aria-hidden="true"]')].filter((element) => element.querySelector('button, a[href]')).length,
+  )
+  expect(hiddenControls, 'controls left hidden from screen readers').toBe(0)
 })
 
 test('all done meets the UI Definition of Done', async ({ page }) => {

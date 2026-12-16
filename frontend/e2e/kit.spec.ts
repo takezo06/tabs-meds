@@ -7,6 +7,7 @@ import {
   expectTargets48,
   recordSheet,
   sheetOffset,
+  type SheetFrame,
 } from './helpers'
 
 // The UI kit page (/__kit, development and e2e builds only): every shared component in
@@ -643,7 +644,7 @@ function frames(page: Page, count: number): Promise<void> {
  * the distance decides; a flick lets go at once. Gives the sheet's height and where it
  * was just before it was let go.
  */
-async function dragDown(page: Page, from: Locator, share: number, { flick = false } = {}) {
+async function dragDown(page: Page, from: Locator, share: number, { flick = false, beforeRelease = async () => {} } = {}) {
   const box = (await from.boundingBox())!
   const height = (await page.locator('.sheet').boundingBox())!.height
   const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
@@ -652,6 +653,7 @@ async function dragDown(page: Page, from: Locator, share: number, { flick = fals
   await page.mouse.move(x, y + height * share, { steps: flick ? 1 : 10 })
   if (!flick) await frames(page, 10)
   const offset = await sheetOffset(page)
+  await beforeRelease()
   await page.mouse.up()
   return { height, offset }
 }
@@ -766,16 +768,30 @@ test('with reduced motion a drag still follows the finger, and the sheet snaps b
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/__kit')
   const { opener, sheet } = await openSampleSheet(page)
+  const handle = page.locator('.sheet-handle')
 
-  const short = await dragDown(page, page.locator('.sheet-handle'), 0.1)
+  // Let go short of a third: from where it was held straight back to 0, never in between.
+  let snapping: (() => Promise<SheetFrame[]>) | undefined
+  const short = await dragDown(page, handle, 0.1, { beforeRelease: async () => void (snapping = await recordSheet(page)) })
   expect(Math.abs(short.offset - short.height * 0.1), 'the sheet under the finger').toBeLessThanOrEqual(1)
-  await frames(page, 2)
-  expect(await sheetOffset(page), 'the sheet back in place, with no spring').toBe(0)
+  await expect.poll(() => sheetOffset(page), { message: 'the sheet back in place' }).toBe(0)
+  const snapped = await snapping!()
+  expect(snapped.filter((frame) => (frame.offset !== 0 && frame.offset !== short.offset) || frame.animations !== 0)).toEqual([])
   await expect(sheet).toBeVisible()
 
-  await dragDown(page, page.locator('.sheet-handle'), 0.6)
-  await frames(page, 2)
-  expect(await sheet.count(), 'the sheet gone within two frames').toBe(0)
+  // Pulled up, it does not stretch, so has nothing to spring back from.
+  let pulling: (() => Promise<SheetFrame[]>) | undefined
+  const up = await dragDown(page, handle, -0.1, { beforeRelease: async () => void (pulling = await recordSheet(page)) })
+  expect(up.offset, 'the sheet pulled up').toBe(0)
+  await frames(page, 3)
+  expect((await pulling!()).filter((frame) => frame.offset !== 0 || frame.animations !== 0)).toEqual([])
+
+  // Let go past a third: it goes from where it was held, without moving.
+  let closing: (() => Promise<SheetFrame[]>) | undefined
+  const long = await dragDown(page, handle, 0.6, { beforeRelease: async () => void (closing = await recordSheet(page)) })
+  await expect(sheet).toHaveCount(0)
+  const closed = await closing!()
+  expect(closed.filter((frame) => frame.offset !== long.offset || frame.animations !== 0)).toEqual([])
   expect(await page.evaluate(() => document.getAnimations().length), 'animations as it closes').toBe(0)
   await expect(opener).toBeFocused()
 })

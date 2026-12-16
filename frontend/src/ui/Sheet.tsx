@@ -10,7 +10,7 @@ import {
   type PanInfo,
   type Transition,
 } from 'motion/react'
-import { useLayoutEffect, useRef, type JSX, type PointerEvent, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type JSX, type PointerEvent, type ReactNode, type RefObject } from 'react'
 import { Dialog, Heading, Modal, ModalOverlay } from 'react-aria-components'
 import { copy } from '../copy'
 import { Button } from './Button'
@@ -55,12 +55,41 @@ export function Sheet({
   title: string
   children: ReactNode
 }): JSX.Element {
+  // Each opening gets a panel of its own: one opened while the last still leaves mounts
+  // afresh beside it, and React Aria moves focus into it. React Aria then hangs the new
+  // sheet's focus scope under the leaving one's, and the leaving one, as it goes, would give
+  // focus back to its own opener. So every sheet gives focus back to the latest opener: what
+  // had focus as the latest opening began (read during render, before focus moves in, as
+  // React Aria reads it).
+  const [opening, setOpening] = useState<{ count: number; isOpen: boolean; opener: Element | null }>({
+    count: 0,
+    isOpen,
+    opener: null,
+  })
+  if (opening.isOpen !== isOpen) {
+    setOpening(isOpen ? { count: opening.count + 1, isOpen, opener: document.activeElement } : { ...opening, isOpen })
+  }
+  const opener = useRef<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    const { opener: element } = opening
+    opener.current = element instanceof HTMLElement && element !== document.body ? element : null
+  }, [opening])
+  // Two sheets leaving together go in one commit, and React Aria, having lost track of which
+  // scope is active, gives focus back to nothing. Once they have gone (and React Aria has had
+  // its frame to give focus back), focus still on nothing goes to the latest opener.
+  const giveFocusBack = () => {
+    requestAnimationFrame(() => {
+      const lost = document.activeElement === null || document.activeElement === document.body
+      if (lost && opener.current?.isConnected && !document.querySelector('.sheet')) opener.current.focus()
+    })
+  }
+
   return (
     <LazyMotion features={domDrag} strict>
       {/* Keeps the sheet while it leaves, with the content it had. */}
-      <AnimatePresence>
+      <AnimatePresence onExitComplete={giveFocusBack}>
         {isOpen && (
-          <SheetPanel key="sheet" onClose={onClose} title={title}>
+          <SheetPanel key={opening.count} onClose={onClose} title={title} restoreTo={opener}>
             {children}
           </SheetPanel>
         )}
@@ -69,7 +98,17 @@ export function Sheet({
   )
 }
 
-function SheetPanel({ onClose, title, children }: { onClose: () => void; title: string; children: ReactNode }) {
+function SheetPanel({
+  onClose,
+  title,
+  restoreTo,
+  children,
+}: {
+  onClose: () => void
+  title: string
+  restoreTo: RefObject<HTMLElement | null>
+  children: ReactNode
+}) {
   // False from the moment the sheet closes until it has left.
   const isPresent = useIsPresent()
   // Read as the sheet opens.
@@ -112,6 +151,7 @@ function SheetPanel({ onClose, title, children }: { onClose: () => void; title: 
         if (!open) close()
       }}
       isDismissable
+      restoreFocus={restoreTo}
     >
       <m.div
         className="sheet-scrim"
@@ -131,8 +171,11 @@ function SheetPanel({ onClose, title, children }: { onClose: () => void; title: 
         dragControls={dragControls}
         dragListener={false}
         dragConstraints={{ top: 0 }}
-        dragElastic={{ top: 0.1, bottom: 0 }}
-        dragSnapToOrigin
+        // With reduced motion a release starts no animation of motion's own: letGo puts the
+        // sheet back, or closes it, at once.
+        dragElastic={still ? 0 : { top: 0.1, bottom: 0 }}
+        dragMomentum={!still}
+        dragSnapToOrigin={!still}
         dragTransition={SNAP_BACK}
         onDragEnd={letGo}
       >
