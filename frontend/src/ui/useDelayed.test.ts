@@ -68,6 +68,20 @@ describe('useDelayed', () => {
     expect(result.current).toBe(true)
   })
 
+  it('never counts a wait that was cut short toward the next one', () => {
+    const { result, rerender } = renderHook(({ active }) => useDelayed(active), { initialProps: { active: true } })
+    advance(299)
+    rerender({ active: false })
+    rerender({ active: true }) // a new wait, 1 ms before the first one would have ended
+
+    advance(1) // the first wait's end: its timer is gone, and must not show anything
+    expect(result.current).toBe(false)
+    advance(298)
+    expect(result.current).toBe(false)
+    advance(1)
+    expect(result.current).toBe(true)
+  })
+
   it('takes another delay when one is given', () => {
     const { result } = renderHook(() => useDelayed(true, 50))
 

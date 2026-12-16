@@ -235,6 +235,14 @@
   border-block: 0.2em solid transparent;
   background-clip: padding-box;
 }
+/* Forced colors turn every background into the page's own, which would blank the blocks: each
+   keeps one system color instead (and its transparent borders stay transparent). */
+@media (forced-colors: active) {
+  .skeleton {
+    forced-color-adjust: none;
+    background: GrayText;
+  }
+}
 /* A skeleton screen is a picture of the screen: nothing in it answers a press. */
 .skeleton-group {
   pointer-events: none;

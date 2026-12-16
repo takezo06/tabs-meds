@@ -79,6 +79,13 @@ describe('History: while the days load', () => {
   const busyRegion = () => document.querySelector('[aria-busy]')
   const blocks = () => document.querySelectorAll('.skeleton')
   const advance = (ms: number) => act(() => void vi.advanceTimersByTime(ms))
+  /**
+   * Moves the fake clock on, 1 ms at a time: the live queries wait on a timer of their own, and
+   * IndexedDB needs the real event loop between steps, so each step lets both get on.
+   */
+  const tick = async (ms: number) => {
+    for (let spent = 0; spent < ms; spent++) await act(async () => void (await vi.advanceTimersByTimeAsync(1)))
+  }
   const tree = () => (
     <ToastProvider>
       <NowProvider value={NOW}>
@@ -133,19 +140,23 @@ describe('History: while the days load', () => {
     expect(title()).toBeInTheDocument()
   })
 
-  it('draws no skeleton at all when the days come within 300 ms', async () => {
+  it('draws no skeleton at all when the days come within 300 ms, however long the screen then stays', async () => {
     await db.meds.add(metformin)
     frozen.loading = true
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const view = render(tree())
-    advance(299)
-
-    vi.useRealTimers()
-    frozen.loading = false
-    view.rerender(tree())
-
-    await screen.findByRole('region', { name: day('2026-12-04') })
+    await tick(299) // the days load behind the hold, and are let go 1 ms before the skeleton would show
     expect(blocks()).toHaveLength(0)
+
+    frozen.loading = false // the clock stays fake: the 300 ms timer is still pending
+    view.rerender(tree())
+    expect(screen.getByRole('region', { name: day('2026-12-04') })).toBeInTheDocument() // a sync query: findBy's own wait would need the real clock
+    expect(blocks()).toHaveLength(0)
+    expect(busyRegion()).toBeNull()
+
+    advance(5_000) // far past 300 ms: the wait is over, and nothing comes of it
+    expect(blocks()).toHaveLength(0)
+    expect(document.querySelector('.skeleton-group')).toBeNull()
     expect(busyRegion()).toBeNull()
   })
 })

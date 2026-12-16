@@ -132,6 +132,47 @@ test('the loading skeletons of Today, Meds and History are still, hidden, and to
   }
 })
 
+test('in forced colors every skeleton block shows in one system color, apart from the page', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' })
+  await page.goto('/__kit')
+  await expect(page.getByRole('heading', { level: 1, name: 'UI kit' })).toBeVisible()
+
+  const seen = await page.evaluate(() => {
+    const blocks = [...document.querySelectorAll('.skeleton')]
+    return {
+      count: blocks.length,
+      colors: [...new Set(blocks.map((block) => getComputedStyle(block).backgroundColor))],
+      page: getComputedStyle(document.body).backgroundColor,
+    }
+  })
+  expect(seen.count).toBeGreaterThan(0)
+  expect(seen.colors, 'one color for every block').toHaveLength(1)
+  expect(seen.colors[0], 'not the page color, which forced colors would make it').not.toBe(seen.page)
+  expect(seen.colors[0]).not.toBe('rgba(0, 0, 0, 0)')
+})
+
+test("at 200% text a skeleton dose row's chip block wraps under the name and sits at the end, as the real chip does", async ({ page }) => {
+  await page.goto('/__kit')
+  await expect(page.getByRole('heading', { level: 1, name: 'UI kit' })).toBeVisible()
+  await page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+
+  const rows = await page.locator('.kit-panel').first().evaluate((panel) =>
+    [...panel.querySelectorAll('.skeleton-group .dose-row')].map((row) => {
+      const box = row.firstElementChild!
+      const chip = box.lastElementChild!.getBoundingClientRect() // the chip's block is the box's last child
+      const text = box.querySelector('.dose-row-med')!.getBoundingClientRect()
+      const css = getComputedStyle(box)
+      const innerEnd = box.getBoundingClientRect().right - parseFloat(css.paddingRight) - parseFloat(css.borderRightWidth)
+      return { under: chip.top >= text.bottom - 1, fromEnd: innerEnd - chip.right }
+    }),
+  )
+  expect(rows.length).toBeGreaterThan(0)
+  for (const row of rows) {
+    expect(row.under, 'the chip block wrapped under the name').toBe(true)
+    expect(Math.abs(row.fromEnd), 'px from the row end, where .dose-row .chip sits').toBeLessThan(1)
+  }
+})
+
 test('a reminder banner is a named region, said politely when it appears, never an alert', async ({ page }) => {
   await page.goto('/__kit')
 

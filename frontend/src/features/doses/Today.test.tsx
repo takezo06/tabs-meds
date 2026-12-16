@@ -100,6 +100,13 @@ describe('Today: while the data loads', () => {
   const busyRegion = () => document.querySelector('[aria-busy]')
   const blocks = () => document.querySelectorAll('.skeleton')
   const advance = (ms: number) => act(() => void vi.advanceTimersByTime(ms))
+  /**
+   * Moves the fake clock on, 1 ms at a time: the live queries wait on a timer of their own, and
+   * IndexedDB needs the real event loop between steps, so each step lets both get on.
+   */
+  const tick = async (ms: number) => {
+    for (let spent = 0; spent < ms; spent++) await act(async () => void (await vi.advanceTimersByTimeAsync(1)))
+  }
 
   beforeEach(() => {
     hold.loading = true
@@ -149,18 +156,22 @@ describe('Today: while the data loads', () => {
     expect(title()).toBeInTheDocument()
   })
 
-  it('draws no skeleton at all when the data comes within 300 ms', async () => {
+  it('draws no skeleton at all when the data comes within 300 ms, however long the screen then stays', async () => {
     await db.meds.bulkAdd([metformin, vitaminD])
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const { setNow } = renderToday(at('13:05'))
-    advance(299)
-
-    vi.useRealTimers()
-    hold.loading = false
-    setNow(at('13:05'))
-
-    await findNextCard()
+    await tick(299) // the data loads behind the hold, and is let go 1 ms before the skeleton would show
     expect(blocks()).toHaveLength(0)
+
+    hold.loading = false // the clock stays fake: the 300 ms timer is still pending
+    setNow(at('13:05'))
+    expect(nextCard()).toBeInTheDocument() // a sync query: findBy's own wait would need the real clock
+    expect(blocks()).toHaveLength(0)
+    expect(busyRegion()).toBeNull()
+
+    advance(5_000) // far past 300 ms: the wait is over, and nothing comes of it
+    expect(blocks()).toHaveLength(0)
+    expect(document.querySelector('.skeleton-group')).toBeNull()
     expect(busyRegion()).toBeNull()
   })
 })

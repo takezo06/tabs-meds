@@ -24,6 +24,12 @@
 .skeleton-group .history-day {
   content-visibility: visible;
 }
+/* In a skeleton's day head the blocks sit on a text line, as the words do, so the head aligns them
+   by the same baseline and is as tall as the loaded one (a block of its own has no baseline). */
+.skeleton-group .history-day-head .skeleton {
+  display: inline-block;
+  vertical-align: top;
+}
 .history-day-head {
   display: flex;
   flex-wrap: wrap;

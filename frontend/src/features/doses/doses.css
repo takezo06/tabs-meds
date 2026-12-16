@@ -199,6 +199,12 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+/* A skeleton row's chip block sits where the chip does (.dose-row .chip below): at the end of its
+   line, also when large text wraps it under the name. */
+.skeleton-group .dose-row > .button > .skeleton {
+  margin-inline-start: auto;
+}
+
 /* DoseRow: the whole row is one secondary Button, laid out as a list row: icon and words at
    the start, the chip at the end. When they no longer fit side by side (large text), the chip
    wraps under the name instead of squeezing it. */
