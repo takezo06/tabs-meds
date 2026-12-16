@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import App from './App'
@@ -188,5 +188,34 @@ describe('App shell', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument()
     expect(tabBar() !== null).toBe(hasTabBar)
+  })
+})
+
+describe('App: the command menu and shortcuts', () => {
+  it('opens the menu on Ctrl+K; Meds chosen there shows Meds with its heading focused, not the opener', async () => {
+    render(<App />)
+    const take = screen.getByRole('button', { name: 'Take' })
+    take.focus()
+    fireEvent.keyDown(take, { key: 'k', ctrlKey: true })
+    const dialog = await screen.findByRole('dialog', { name: copy.commands.title })
+    const search = await within(dialog).findByRole('searchbox')
+    fireEvent(search, new InputEvent('beforeinput', { inputType: 'insertText', data: 'meds', bubbles: true }))
+    fireEvent.change(search, { target: { value: 'meds' } })
+    await waitFor(() => expect(search).toHaveAttribute('aria-activedescendant'))
+    fireEvent.keyDown(search, { key: 'Enter' })
+    fireEvent.keyUp(search, { key: 'Enter' })
+    await waitFor(() => expect(location.pathname).toBe('/meds'))
+    await waitFor(() => expect(heading('Meds screen')).toHaveFocus())
+    // and it stays there, after React Aria's focus restore has had its frame
+    await act(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    expect(heading('Meds screen')).toHaveFocus()
+  })
+
+  it('goes to History on G then H', async () => {
+    render(<App />)
+    fireEvent.keyDown(document.body, { key: 'g' })
+    fireEvent.keyDown(document.body, { key: 'h' })
+    expect(location.pathname).toBe('/history')
+    expect(heading('History screen')).toHaveFocus()
   })
 })

@@ -256,6 +256,7 @@ describe('Meds list', () => {
     await renderAt('/meds', [metformin])
     await waitFor(() => expect(namesIn(t.active)).toEqual(['Metformin']))
 
+    expect(screen.getByRole('button', { name: t.addMed })).toHaveAttribute('aria-keyshortcuts', 'N')
     await press(t.addMed)
 
     expect(location.pathname).toBe('/meds/new')

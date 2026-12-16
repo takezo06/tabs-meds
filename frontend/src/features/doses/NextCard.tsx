@@ -8,6 +8,7 @@ import { MedIcon } from '../../ui/MedIcon'
 import { SkeletonBlock } from '../../ui/Skeleton'
 import { StatusChip } from '../../ui/StatusChip'
 import type { DoseActions } from './actions'
+import { doseKey, useNextActions } from './nextActions'
 import { usePressGuard } from './pressGuard'
 import type { TodayData } from './useToday'
 import './doses.css'
@@ -30,12 +31,9 @@ export function NextCard({
   const titleId = useId()
   const { doses } = group
   const several = doses.length > 1
-  // R120: once a write shows, the next doses take this card's place: a tap just then is not for them.
-  // Take all and Snooze act on the whole group; the big Take of a single dose acts on that dose only.
-  const groupKey = `${group.slotAt}|${doses.map((dose) => dose.med.id).join(',')}`
-  const settledGroup = usePressGuard(groupKey)
-  const settledBig = usePressGuard(several ? groupKey : doseKey(doses[0]))
-  const due = doses.some((dose) => dose.status === 'due')
+  // Take (or Take all) and Snooze, with their guards: shared with the command menu (nextActions.ts).
+  const { take, snooze } = useNextActions(group, actions)
+  const due = snooze !== null
   const time = (ms: number) => formatTime(ms, day.tz, day.timeFormat)
   // Snoozed, every one of them: say until when, so the card staying put makes sense.
   const snoozedUntil = doses.every((dose) => (dose.snoozedUntil ?? 0) > day.now)
@@ -68,8 +66,8 @@ export function NextCard({
         <Button
           variant="primary"
           size="large"
-          onPress={settledBig(() => void actions.take(doses))}
-          isDisabled={doses.every((dose) => actions.isTaking(dose))}
+          onPress={take.onPress}
+          isDisabled={take.isDisabled}
         >
           <IconCheck />
           {several ? (
@@ -81,22 +79,15 @@ export function NextCard({
             </>
           )}
         </Button>
-        {due ? (
-          <Button
-            variant="secondary"
-            onPress={settledGroup(() => void actions.snooze(doses.filter((dose) => dose.log === undefined)))}
-            isDisabled={doses.every((dose) => actions.isSnoozing(dose))}
-          >
-            {copy.today.snooze}
+        {snooze !== null ? (
+          <Button variant="secondary" onPress={snooze.onPress} isDisabled={snooze.isDisabled}>
+            {snooze.label}
           </Button>
         ) : null}
       </div>
     </section>
   )
 }
-
-/** What one med's own Take acts on: that med's dose at that slot. */
-const doseKey = (dose: Dose): string => `${dose.slotAt}|${dose.med.id}`
 
 /**
  * One med's Take on a card of several. R120 guards it by its own dose only: another med of the card

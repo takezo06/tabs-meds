@@ -9,8 +9,11 @@ import { db } from '../db/db'
 import { formatLocalTime, formatShortDate } from '../domain/format'
 import type { BackupFile } from '../data/backup'
 import { inAppNotifier, type ReminderState } from '../notify/notifier'
+import { OpenCommandMenu } from '../features/commands/openMenu'
 import { makeLog, makeMed, makeSnooze, resetDb } from '../test/db'
+import { stubMatchMedia } from '../test/matchMedia'
 import { ToastProvider, useToast } from '../ui/Toast'
+import { FINE_POINTER } from '../ui/useMediaQuery'
 import { SettingsScreen } from './Settings'
 
 // DONATE_URL is empty in the shipped config; one test sets it to see the Donate row.
@@ -206,6 +209,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   document.documentElement.removeAttribute('data-theme')
 })
 
@@ -564,5 +568,63 @@ describe('Settings', () => {
       'href',
       'https://example.org/donate',
     )
+  })
+})
+
+describe('Settings: keyboard shortcuts', () => {
+  const k = copy.commands
+
+  it('lists the shortcuts and opens the command menu, with a mouse or trackpad', async () => {
+    stubMatchMedia([FINE_POINTER])
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Linux x86_64')
+    const openMenu = vi.fn()
+    render(
+      <NowProvider value={NOW}>
+        <ToastProvider>
+          <OpenCommandMenu.Provider value={openMenu}>
+            <SettingsScreen />
+          </OpenCommandMenu.Provider>
+        </ToastProvider>
+      </NowProvider>,
+    )
+    const section = await screen.findByRole('region', { name: k.shortcutsHeading })
+    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual([
+      s.remindersHeading,
+      s.displayHeading,
+      k.shortcutsHeading,
+      s.dataHeading,
+      s.aboutHeading,
+    ])
+    const rows = within(section)
+      .getAllByRole('term')
+      .map((term) => `${term.textContent}: ${term.nextElementSibling?.textContent}`)
+    expect(rows).toEqual([
+      `${k.openMenu}: Ctrl+K`,
+      `${k.goTo('Today')}: G then T`,
+      `${k.goTo('Meds')}: G then M`,
+      `${k.goTo('History')}: G then H`,
+      `${k.goTo('Settings')}: G then S`,
+      `${copy.common.medNew}: N`,
+    ])
+    const button = within(section).getByRole('button', { name: k.openMenu })
+    expect(button).toHaveAttribute('aria-keyshortcuts', 'Control+K')
+    fireEvent.click(button)
+    expect(openMenu).toHaveBeenCalledTimes(1)
+  })
+
+  it('writes the menu shortcut as ⌘K on a Mac', async () => {
+    stubMatchMedia([FINE_POINTER])
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
+    renderSettings()
+    const section = await screen.findByRole('region', { name: k.shortcutsHeading })
+    expect(within(section).getByText('⌘K')).toBeInTheDocument()
+    expect(within(section).getByRole('button', { name: k.openMenu })).toHaveAttribute('aria-keyshortcuts', 'Meta+K')
+  })
+
+  it('has no shortcuts section on a touch screen', async () => {
+    stubMatchMedia([])
+    await showSettings()
+    expect(screen.queryByRole('heading', { name: k.shortcutsHeading })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: k.openMenu })).not.toBeInTheDocument()
   })
 })

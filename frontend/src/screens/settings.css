@@ -74,3 +74,36 @@
 .settings-link:active {
   background: var(--color-primary-soft);
 }
+
+/* Keyboard shortcuts (a computer only): what each does, then its keys, on one line while they fit. */
+.settings-shortcuts {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+}
+.settings-shortcut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  padding-block: var(--space-1);
+  border-bottom: 1px solid var(--color-border);
+}
+.settings-shortcut dt {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.settings-shortcut dd {
+  margin: 0;
+}
+.settings-keys {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--space-1);
+  color: var(--color-text-muted);
+  font-family: inherit;
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

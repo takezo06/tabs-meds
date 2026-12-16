@@ -6,6 +6,7 @@ import type { Undo } from '../data/snoozes'
 import { useSetting } from '../data/settings'
 import { formatAmount, scheduleSummary } from '../domain/format'
 import type { Med } from '../domain/types'
+import { ariaKeyshortcuts, SHORTCUTS } from '../features/commands/keys'
 import { afterWrite, logWriteFailure, undoWith } from '../features/medform/actions'
 import { useNotifier } from '../notify/notifier'
 import { Link, navigate, pathOf } from '../router'
@@ -48,7 +49,7 @@ export function MedsScreen(): JSX.Element {
   }, [meds])
 
   const add = (
-    <Button variant="primary" onPress={() => navigate({ name: 'medNew' })}>
+    <Button variant="primary" onPress={() => navigate({ name: 'medNew' })} keyshortcuts={ariaKeyshortcuts(SHORTCUTS.medNew, false)}>
       {t.addMed}
     </Button>
   )
