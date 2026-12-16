@@ -280,6 +280,51 @@ test('a toast keeps above the tab bar, as wide as main at most, and out of the t
   expect(wide.x + wide.width / 2).toBeCloseTo(640, 0)
 })
 
+/** The properties the toast's own transitions start on (CSS `transitionrun`), recorded from here on. */
+async function recordToastTransitions(toast: Locator): Promise<() => Promise<string[]>> {
+  await toast.evaluate((element) => {
+    const names: string[] = []
+    Object.assign(window, { toastTransitions: names })
+    element.addEventListener('transitionrun', (event) => {
+      if (event.target === element) names.push((event as TransitionEvent).propertyName)
+    })
+  })
+  return () => toast.evaluate(() => (window as unknown as { toastTransitions: string[] }).toastTransitions)
+}
+
+test('toast rises by transition, not keyframes', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/__kit')
+  const toast = page.locator('.toast')
+  const style = () =>
+    toast.evaluate((element) => {
+      const { animationName, transitionProperty, transitionDuration } = getComputedStyle(element)
+      return { animationName, transitionProperty, transitionDuration }
+    })
+  const risen = await recordToastTransitions(toast)
+
+  await page.getByRole('button', { name: 'Show a toast', exact: true }).click()
+  await expect(page.getByRole('status')).toHaveText(TOAST)
+
+  const moving = await style()
+  expect(moving.animationName).toBe('none')
+  expect(moving.transitionProperty).toContain('transform')
+  expect(moving.transitionDuration).toContain('0.2s')
+  // And it did rise: the transition ran, on opacity and transform (a declared start state that never applies would pass the checks above).
+  await expect.poll(risen).toEqual(expect.arrayContaining(['opacity', 'transform']))
+
+  // Reduced motion: no transition is declared at all (the default: all, 0s), and none runs.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/__kit')
+  const stillRisen = await recordToastTransitions(toast)
+  await page.getByRole('button', { name: 'Show a toast', exact: true }).click()
+  await expect(page.getByRole('status')).toHaveText(TOAST)
+
+  expect(await style()).toEqual({ animationName: 'none', transitionProperty: 'all', transitionDuration: '0s' })
+  await page.waitForTimeout(400) // longer than the 200 ms a rise takes
+  expect(await stillRisen()).toEqual([])
+})
+
 test('a toast leaves after 6 s, but waits while the pointer or the focus is on it', async ({ page }) => {
   await page.clock.install()
   await page.goto('/__kit')
