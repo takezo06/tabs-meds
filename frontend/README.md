@@ -12,10 +12,17 @@ The Tabs Meds PWA: React + Vite + TypeScript, mobile first, works offline.
 | `src/sw.ts`, `src/push/` | Service worker: turns a content-free ping into a notification; Taken and Snooze work without opening the app |
 | `src/data/` | Reads and writes of meds, doses, snoozes and settings |
 | `src/screens/`, `src/features/` | Screens and their parts |
+| `src/features/commands/` | Command menu (Ctrl/⌘ K) and keyboard shortcuts |
+| `src/ui/` | Shared pieces: sheet (swipe to close), toast, skeletons, screen cross-fade (`viewTransition.ts`) |
+| `src/build/` | Build guard: a production build fails without a valid https `VITE_API_BASE` |
 | `src/styles/tokens.css` | Colors, type sizes and spacing. Change brand values here only. |
 | `src/test/` | Unit test setup |
 | `e2e/` | Phone-sized browser tests + accessibility checks |
 | `public/` | Icons and static files |
+
+## Keyboard shortcuts
+
+On any device with a keyboard: **Ctrl+K** (**⌘K** on a Mac) opens the command menu; **G** then **T / M / H / S** goes to Today, Meds, History or Settings; **N** opens Add a med. They are off while typing and inside dialogs. No key takes or snoozes a dose: in the menu, Take and Snooze run only when highlighted or pressed, after a short settle. On devices with a mouse or trackpad, Settings lists the shortcuts and the menu shows hints. Details: [docs/DESIGN.md](../docs/DESIGN.md) section 9.
 
 ## Run it
 
@@ -25,6 +32,8 @@ npm run dev                 # http://localhost:5173, in-app reminders only
 npm test                    # unit tests (all workspaces)
 npm run test:e2e            # phone-sized browser tests (builds first)
 ```
+
+First time running e2e: `npx playwright install chromium` (on Linux CI: `npx playwright install --with-deps chromium`).
 
 Without `VITE_API_BASE` the app is fully usable and reminds while it is open. To try closed-app reminders locally, run the Worker too:
 
