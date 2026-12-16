@@ -1,6 +1,13 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { copy } from '../src/copy'
-import { expectA11yBothThemes, expectNoOverflowAt200, expectScreenDoD, expectTargets48 } from './helpers'
+import {
+  expectA11yBothThemes,
+  expectNoOverflowAt200,
+  expectScreenDoD,
+  expectTargets48,
+  recordSheet,
+  sheetOffset,
+} from './helpers'
 
 // The UI kit page (/__kit, development and e2e builds only): every shared component in
 // a light panel and a dark panel, a sample sheet and sample toasts. UI Definition of
@@ -605,26 +612,172 @@ test.describe('on a 390 px wide phone', () => {
   })
 })
 
-test('the sheet slides up, except with reduced motion', async ({ page }) => {
-  await page.goto('/__kit')
-  // Probes in the states React Aria gives the sheet while it opens and closes.
-  const animations = () =>
-    page.evaluate(() =>
-      ['entering', 'exiting'].map((state) => {
-        const probe = document.createElement('div')
-        probe.className = 'sheet'
-        probe.setAttribute(`data-${state}`, 'true')
-        document.body.append(probe)
-        const name = getComputedStyle(probe).animationName
-        probe.remove()
-        return name
-      }),
-    )
+/** Opens the sample sheet from the keyboard, so its opener has focus, and waits until it has risen. */
+async function openSampleSheet(page: Page) {
+  const opener = page.getByRole('button', { name: 'Open a sample sheet' })
+  await opener.focus()
+  await page.keyboard.press('Enter')
+  const sheet = page.getByRole('dialog', { name: SHEET_TITLE })
+  await expect(sheet).toBeVisible()
+  await expect.poll(() => sheetOffset(page), { message: 'the sheet risen into place' }).toBe(0)
+  return { opener, sheet }
+}
 
+/** Waits `count` animation frames in the page. */
+function frames(page: Page, count: number): Promise<void> {
+  return page.evaluate(
+    (count) =>
+      new Promise<void>((resolve) => {
+        let left = count
+        const tick = () => (--left <= 0 ? resolve() : requestAnimationFrame(tick))
+        requestAnimationFrame(tick)
+      }),
+    count,
+  )
+}
+
+/**
+ * Drags the sheet with the mouse from the middle of `from` (the grab handle, say) straight
+ * down by `share` of the sheet's height, in 10 steps. Then, unless `flick`, it holds still
+ * for 10 frames (motion measures the speed it is let go at over the last 100 ms), so only
+ * the distance decides; a flick lets go at once. Gives the sheet's height and where it
+ * was just before it was let go.
+ */
+async function dragDown(page: Page, from: Locator, share: number, { flick = false } = {}) {
+  const box = (await from.boundingBox())!
+  const height = (await page.locator('.sheet').boundingBox())!.height
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x, y + height * share, { steps: flick ? 1 : 10 })
+  if (!flick) await frames(page, 10)
+  const offset = await sheetOffset(page)
+  await page.mouse.up()
+  return { height, offset }
+}
+
+test('dragging the sheet by its handle past a third of its height closes it, and focus goes back to its opener', async ({ page }) => {
+  await page.goto('/__kit')
+  const { opener, sheet } = await openSampleSheet(page)
+
+  const { height, offset } = await dragDown(page, page.locator('.sheet-handle'), 0.6)
+
+  expect(Math.abs(offset - height * 0.6), 'the sheet under the finger, 60% of its height down').toBeLessThanOrEqual(1)
+  await expect(sheet).toHaveCount(0)
+  await expect(opener).toBeFocused()
+})
+
+test('a sheet dragged a little way down springs back into place and stays open', async ({ page }) => {
+  await page.goto('/__kit')
+  const { sheet } = await openSampleSheet(page)
+
+  const { height, offset } = await dragDown(page, page.locator('.sheet-handle'), 0.1)
+
+  expect(Math.abs(offset - height * 0.1), 'the sheet under the finger, 10% of its height down').toBeLessThanOrEqual(1)
+  await expect.poll(() => sheetOffset(page), { message: 'the sheet back in place' }).toBe(0)
+  await expect(sheet).toBeVisible()
+})
+
+test('a quick flick down closes the sheet, though it moved less than a third', async ({ page }) => {
+  await page.goto('/__kit')
+  const { opener, sheet } = await openSampleSheet(page)
+
+  await dragDown(page, page.getByRole('heading', { name: SHEET_TITLE }), 0.3, { flick: true }) // by its title
+
+  await expect(sheet).toHaveCount(0)
+  await expect(opener).toBeFocused()
+})
+
+test('a sheet closed in the middle of a drag (Esc) falls from where it is and goes; the page is live and focus goes back', async ({
+  page,
+}) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
-  expect(await animations()).not.toContain('none')
+  await page.goto('/__kit')
+  const { opener, sheet } = await openSampleSheet(page)
+  const handle = (await page.locator('.sheet-handle').boundingBox())!
+  const height = (await page.locator('.sheet').boundingBox())!.height
+  const [x, y] = [handle.x + handle.width / 2, handle.y + handle.height / 2]
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x, y + height * 0.2, { steps: 10 })
+
+  const recording = await recordSheet(page)
+  await page.keyboard.press('Escape') // the finger still down
+  await page.mouse.move(x, y + height * 0.1, { steps: 5 }) // and moving back up: the sheet no longer follows
+  await page.mouse.up()
+  await expect(sheet).toHaveCount(0)
+
+  const offsets = (await recording()).map((frame) => frame.offset)
+  expect(offsets.length, 'frames recorded as it fell').toBeGreaterThan(0)
+  const rises = offsets.slice(1).filter((offset, index) => offset < offsets[index] - 0.5)
+  expect(rises, 'frames where the falling sheet moved back up').toEqual([])
+  await expect(page.locator('[inert]')).toHaveCount(0)
+  await expect(opener).toBeFocused()
+})
+
+test('a drag only starts on the handle or the title: Close never moves the sheet, and the content still scrolls', async ({ page }) => {
+  await page.goto('/__kit')
+  const { sheet } = await openSampleSheet(page)
+
+  const { offset } = await dragDown(page, sheet.getByRole('button', { name: copy.common.close }), 0.6)
+
+  expect(offset, 'the sheet where it rests, under a press on Close').toBe(0)
+  await expect(sheet).toBeVisible() // the press left Close, so it closed nothing
+  const touchAction = (selector: string) => page.locator(selector).evaluate((element) => getComputedStyle(element).touchAction)
+  expect(await touchAction('.sheet-handle')).toBe('none')
+  expect(await touchAction('.sheet-title')).toBe('none')
+  expect(await touchAction('.sheet')).toBe('auto') // the sheet and its content scroll as usual
+})
+
+test('the sheet slides up over a fading scrim as it opens, and slides down as it closes', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/__kit')
+
+  const opening = await recordSheet(page)
+  const { sheet } = await openSampleSheet(page)
+  const opened = await opening()
+  expect(opened[0].offset, 'the sheet below where it rests at first').toBeGreaterThan(0)
+  expect(opened[0].scrim, 'the scrim faint at first').toBeLessThan(1)
+
+  const closing = await recordSheet(page)
+  await sheet.getByRole('button', { name: copy.common.close }).click()
+  await expect(sheet).toHaveCount(0)
+  const closed = await closing()
+  expect(Math.max(...closed.map((frame) => frame.offset)), 'the sheet slid down before it went').toBeGreaterThan(0)
+})
+
+test('with reduced motion the sheet comes and goes at once, and Close leaves no animation running', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  expect(await animations()).toEqual(['none', 'none'])
+  await page.goto('/__kit')
+
+  const recording = await recordSheet(page)
+  const { opener, sheet } = await openSampleSheet(page)
+  await sheet.getByRole('button', { name: copy.common.close }).click()
+  await expect(sheet).toHaveCount(0)
+
+  expect(await page.evaluate(() => document.getAnimations().length), 'animations right after Close').toBe(0)
+  const recorded = await recording()
+  expect(recorded.length, 'frames recorded with the sheet open').toBeGreaterThan(0)
+  expect(recorded.filter((frame) => frame.offset !== 0 || frame.scrim !== 1 || frame.animations !== 0)).toEqual([])
+  await expect(opener).toBeFocused()
+})
+
+test('with reduced motion a drag still follows the finger, and the sheet snaps back or closes at once', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/__kit')
+  const { opener, sheet } = await openSampleSheet(page)
+
+  const short = await dragDown(page, page.locator('.sheet-handle'), 0.1)
+  expect(Math.abs(short.offset - short.height * 0.1), 'the sheet under the finger').toBeLessThanOrEqual(1)
+  await frames(page, 2)
+  expect(await sheetOffset(page), 'the sheet back in place, with no spring').toBe(0)
+  await expect(sheet).toBeVisible()
+
+  await dragDown(page, page.locator('.sheet-handle'), 0.6)
+  await frames(page, 2)
+  expect(await sheet.count(), 'the sheet gone within two frames').toBe(0)
+  expect(await page.evaluate(() => document.getAnimations().length), 'animations as it closes').toBe(0)
+  await expect(opener).toBeFocused()
 })
 
 test('the 48 px check skips screen-reader-only buttons but still catches small visible ones', async ({ page }) => {

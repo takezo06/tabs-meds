@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../src/copy'
 import type { DoseLog, Med } from '../src/domain/types'
-import { expectNoOverflowAt200, expectScreenDoD, seed } from './helpers'
+import { expectNoOverflowAt200, expectScreenDoD, recordSheet, seed } from './helpers'
 
 // Today on a seeded Saturday, 5 December 2026, in Manila (playwright.config.ts): the kit's day.
 
@@ -82,6 +82,32 @@ test('the log sheet meets the UI Definition of Done', async ({ page }) => {
   await expect(sheet.getByRole('button', { name: copy.today.clear })).toBeVisible()
 
   await expectScreenDoD(page)
+})
+
+test('Close pressed while the log sheet still rises: it turns back and goes, the page is live, and focus is back on the row', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await openToday(page, '13:05', { meds: MEDS, doseLogs: MORNING })
+  const row = page.getByRole('button', { name: /^Metformin 1 tablet .* Taken/ })
+  await row.focus()
+  const sheet = page.getByRole('dialog')
+
+  const recording = await recordSheet(page)
+  await page.keyboard.press('Enter') // the sheet opens and starts to rise
+  await page.keyboard.press('Tab')
+  await expect(sheet.getByRole('button', { name: copy.common.close })).toBeFocused()
+  await page.keyboard.press('Enter') // Close, at once
+  await expect(sheet).toHaveCount(0)
+
+  const recorded = await recording()
+  expect(recorded.length, 'frames recorded with the sheet open').toBeGreaterThan(0)
+  const top = Math.min(...recorded.map((frame) => frame.offset))
+  expect(top, 'the sheet turned back before it reached the top').toBeGreaterThan(0)
+  await expect(row).toBeFocused()
+  await expect(page.locator('[inert]')).toHaveCount(0)
+  await page.getByRole('navigation', { name: copy.nav.label }).getByRole('link', { name: copy.nav.history }).click()
+  await expect(page.getByRole('heading', { level: 1, name: copy.history.title })).toBeVisible()
 })
 
 test('all done meets the UI Definition of Done', async ({ page }) => {

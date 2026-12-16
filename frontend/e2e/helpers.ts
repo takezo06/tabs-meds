@@ -234,3 +234,44 @@ export async function expectScreenDoD(page: Page): Promise<void> {
   await expectTargets48(page)
   await expectNoOverflowAt200(page)
 }
+
+/** The open sheet, in one frame: how far it sits below where it rests, and how dim the page is. */
+export type SheetFrame = { offset: number; scrim: number; animations: number }
+
+/** How far the open sheet sits below where it rests, in px (its transform's translateY; 0 at rest). */
+export function sheetOffset(page: Page): Promise<number> {
+  return page.locator('.sheet').evaluate((sheet) => new DOMMatrix(getComputedStyle(sheet).transform).f)
+}
+
+/**
+ * Starts recording the sheet frame by frame (Sheet.tsx moves it by script, so only its
+ * computed style shows where it is): its offset, the scrim's opacity and how many
+ * animations the page runs. Frames without a sheet are left out. Call the returned
+ * function to stop and get the frames.
+ */
+export async function recordSheet(page: Page): Promise<() => Promise<SheetFrame[]>> {
+  await page.evaluate(() => {
+    const frames: SheetFrame[] = []
+    const recorder = { frames, running: true }
+    ;(window as unknown as { sheetRecorder: typeof recorder }).sheetRecorder = recorder
+    const tick = () => {
+      const sheet = document.querySelector('.sheet')
+      const scrim = document.querySelector('.sheet-scrim')
+      if (sheet && scrim) {
+        frames.push({
+          offset: new DOMMatrix(getComputedStyle(sheet).transform).f,
+          scrim: Number(getComputedStyle(scrim).opacity),
+          animations: document.getAnimations().length,
+        })
+      }
+      if (recorder.running) requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  })
+  return () =>
+    page.evaluate(() => {
+      const recorder = (window as unknown as { sheetRecorder: { frames: SheetFrame[]; running: boolean } }).sheetRecorder
+      recorder.running = false
+      return recorder.frames
+    })
+}

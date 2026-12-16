@@ -74,7 +74,7 @@ describe('Sheet', () => {
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
 
     expect(onClose).toHaveBeenCalledTimes(1)
-    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     await waitFor(() => expect(opener).toHaveFocus())
   })
 
@@ -86,11 +86,27 @@ describe('Sheet', () => {
     fireEvent.click(within(sheet).getByRole('button', { name: copy.common.close }))
 
     expect(onClose).toHaveBeenCalledTimes(1)
-    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     await waitFor(() => expect(opener).toHaveFocus())
   })
 
-  it('closes on a tap outside it', () => {
+  it('calls onClose once for a Close pressed again while the sheet leaves', async () => {
+    const onClose = vi.fn()
+    render(<Screen onClose={onClose} />)
+    const { sheet } = open()
+    const close = within(sheet).getByRole('button', { name: copy.common.close })
+
+    fireEvent.click(close)
+    expect(close.isConnected, 'the sheet still there, on its way out').toBe(true)
+    act(() => close.focus())
+    fireEvent.keyDown(close, { key: 'Enter' })
+    fireEvent.keyUp(close, { key: 'Enter' })
+
+    expect(onClose).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('closes on a tap outside it', async () => {
     const onClose = vi.fn()
     render(<Screen onClose={onClose} />)
     const { sheet } = open()
@@ -100,7 +116,20 @@ describe('Sheet', () => {
     fireEvent.click(outside, { button: 0 })
 
     expect(onClose).toHaveBeenCalledTimes(1)
-    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('has a grab handle that is only a picture: hidden from screen readers and never focused', () => {
+    render(<Screen />)
+    const { sheet } = open()
+    const handle = sheet.closest('.sheet')!.querySelector<HTMLElement>('.sheet-handle')
+
+    expect(handle).not.toBeNull()
+    expect(handle).toHaveAttribute('aria-hidden', 'true')
+    expect(handle).not.toHaveAttribute('tabindex')
+    expect(handle!.querySelector('button, a, input, [tabindex]')).toBeNull()
+    act(() => handle!.focus())
+    expect(handle).not.toHaveFocus()
   })
 
   it('keeps focus inside: Tab from its last button goes round to its first', () => {
