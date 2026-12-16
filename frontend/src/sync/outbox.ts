@@ -35,6 +35,13 @@ const enqueueListeners = new Set<() => void>()
 let sending: number | null = null
 
 /**
+ * How many times the browser has come back online (startOutboxTriggers counts them). The online
+ * trigger leaves the item on its way alone; if its request then fails for want of a network, it
+ * was sent before the network came back, so it is due at once instead of after its backoff.
+ */
+let timesBackOnline = 0
+
+/**
  * Queues a change for the server. Does nothing when the phone has no device (reminders are off).
  * A new putRules or putSubscription replaces any pending one of the same kind. A deleteSnooze
  * removes a pending createSnooze with the same id instead of queuing, unless that createSnooze was
@@ -174,11 +181,13 @@ export function startOutboxTriggers(): () => void {
     )
   }
   const onOnline = () => {
+    timesBackOnline++
     const now = nowForEvent()
     db.outbox
       .where('nextAttemptAt')
       .above(now)
-      // Not the item on its way now: its backoff stands if this request fails.
+      // Not the item on its way now: its backoff stands if the server fails it, and a network
+      // failure makes it due at once (flushOnce).
       .and((item) => item.id !== sending)
       .modify({ nextAttemptAt: now })
       .then(flush, failed)
@@ -224,6 +233,7 @@ async function flushOnce(now: number, f?: FetchFn): Promise<FlushResult> {
       const backoff = Math.min(BACKOFF_BASE_MS * 2 ** attempts, BACKOFF_MAX_MS)
       if ((await db.outbox.update(id, { attempts, nextAttemptAt: now + backoff })) === 0) continue
 
+      const onlineBefore = timesBackOnline
       const { outcome, revision } = await send(item, device, now, f)
       if (outcome.ok) {
         await db.transaction('rw', db.settings, db.outbox, async () => {
@@ -244,10 +254,12 @@ async function flushOnce(now: number, f?: FetchFn): Promise<FlushResult> {
           await forgetDevice(device)
           return { sent, left: await db.outbox.count() }
         case 'retry':
+          break // the backoff written before the request stands
         case 'network':
-          // The backoff written before the request stands.
-          if (outcome.kind === 'network') return { sent, left: await db.outbox.count() }
-          break
+          // The backoff written before the request stands, unless the browser came back online
+          // while it was on its way: then it is due at once (the online trigger's flush sends it).
+          if (timesBackOnline !== onlineBefore) await db.outbox.update(id, { nextAttemptAt: now })
+          return { sent, left: await db.outbox.count() }
       }
     } finally {
       sending = null
