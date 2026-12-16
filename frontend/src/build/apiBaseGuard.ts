@@ -1,11 +1,25 @@
 // A production build without the Worker's address ships a build whose reminders are silently
 // "unsupported" (the app has no server to subscribe to). So the build fails instead.
-const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1'])
+
+/** The machine itself: `localhost` and `*.localhost`, the whole 127.0.0.0/8 range, 0.0.0.0, ::1. */
+function isLoopback(host: string): boolean {
+  return (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host === '0.0.0.0' ||
+    host === '[::1]' ||
+    /^127(\.\d{1,3}){3}$/.test(host)
+  )
+}
 
 /**
  * Checks `VITE_API_BASE` for the build that ships to users (`vite build` in production mode).
  * Returns an error message, or `null` when fine. Other modes are not checked: the dev server and
  * the e2e build run without an API server on purpose.
+ *
+ * Fine means what apiBase() (src/sync/api.ts) can use: the Worker's address alone over https, which
+ * the app appends `/v1/...` to. Surrounding spaces and one trailing slash are tolerated (apiBase()
+ * trims them).
  */
 export function checkApiBase(
   mode: string,
@@ -28,8 +42,19 @@ export function checkApiBase(
   if (url.protocol !== 'https:') {
     return `VITE_API_BASE must be an https:// URL (web push needs a secure origin), got "${given}". ${fix}`
   }
-  if (LOOPBACK_HOSTS.has(url.hostname)) {
-    return `VITE_API_BASE points at ${url.hostname}, which is not reachable from users' phones. ${fix}`
+
+  // `localhost.` is the same host; the URL parser also writes 127.1 or 2130706433 as 127.0.0.1.
+  const host = url.hostname.replace(/\.$/, '')
+  if (isLoopback(host)) {
+    return `VITE_API_BASE points at ${host}, which is this machine, not reachable from users' phones. ${fix}`
+  }
+  // A real public host has a dot (an IPv6 literal has none, and is no Worker address either).
+  if (!host.includes('.')) {
+    return `VITE_API_BASE host "${host}" has no dot, so it is not a public address. ${fix}`
+  }
+  // The app adds /v1/... itself: a path would 404. `?` and `#` can be empty in the parsed URL.
+  if (url.pathname !== '/' || given.includes('?') || given.includes('#')) {
+    return `VITE_API_BASE must be the Worker's address alone, with no path, query or hash, got "${given}". ${fix}`
   }
   return null
 }

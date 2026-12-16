@@ -8,7 +8,9 @@ import { checkApiBase } from './src/build/apiBaseGuard.ts'
 export default defineConfig(({ mode, command }) => {
   // The production build must know the Worker's address (.env.production, or VITE_API_BASE=… on
   // the command line); without it reminders silently read as unsupported. Fail the build instead.
-  const apiBaseError = checkApiBase(mode, command, loadEnv(mode, process.cwd(), 'VITE_').VITE_API_BASE)
+  // Env files are read from this file's directory, whatever directory vite was started from.
+  const env = loadEnv(mode, import.meta.dirname, 'VITE_')
+  const apiBaseError = checkApiBase(mode, command, env.VITE_API_BASE)
   if (apiBaseError) throw new Error(apiBaseError)
 
   return {
