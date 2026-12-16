@@ -47,6 +47,6 @@ npm run deploy -w backend
 curl https://tabs-meds-api.<account>.workers.dev/v1/health   # {"ok":true}
 ```
 
-Then run `npm run check:live`.
+Once the app is deployed on Pages too (frontend/README.md "Deploy"), run `npm run check:live`. On a first deploy the Worker goes first, so checks 1 and 5 (the app's bundle and service worker) fail until then. It reads the Worker URL from `frontend/.env.production`; pass `-- --api <url>` (`npm run check:live -- --api https://tabs-meds-api.<account>.workers.dev`) only if that file is missing.
 
 `VAPID_PRIVATE_KEY` is a Wrangler secret. It never goes in the repo, `wrangler.toml` or a committed fixture. If `VAPID_PUBLIC_KEY` is empty or does not match the private key, the sweep sends nothing and logs `{"sweep":{"error":"VapidConfigError"}}`.

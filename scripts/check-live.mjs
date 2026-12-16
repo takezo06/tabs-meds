@@ -116,7 +116,7 @@ async function checkVapidKey({ api, vapidKey }) {
   return `${vapidKey.slice(0, 12)}...`
 }
 
-/** The Access-Control-Allow-Origin a CORS preflight from `origin` gets (null when there is none). */
+/** What a CORS preflight (as the app's POST with an Authorization header sends it) from `origin` gets back. */
 async function preflight(api, origin) {
   const res = await get(`${api}/v1/devices`, {
     method: 'OPTIONS',
@@ -126,17 +126,35 @@ async function preflight(api, origin) {
       'Access-Control-Request-Headers': 'authorization,content-type',
     },
   })
-  return res.headers.get('access-control-allow-origin')
+  return {
+    ok: res.ok,
+    status: res.status,
+    origin: res.headers.get('access-control-allow-origin'),
+    methods: res.headers.get('access-control-allow-methods'),
+    headers: res.headers.get('access-control-allow-headers'),
+  }
 }
 
-/** 4. The Worker lets the app's origin in, and no other. */
+/** The tokens of a comma-separated header value, lower-cased (`*` stays `*`, which matches nothing). */
+function tokens(value) {
+  return (value ?? '').split(',').map((token) => token.trim().toLowerCase()).filter(Boolean)
+}
+
+/**
+ * 4. The Worker lets the app's origin in, with a 2xx preflight that allows POST and the Authorization
+ * and Content-Type headers (a `*` is not accepted for headers), and lets no other origin in.
+ */
 async function checkCors({ app, api }) {
   const appOrigin = new URL(app).origin
-  const allowedForApp = await preflight(api, appOrigin)
-  if (allowedForApp !== appOrigin) throw new Error(`a preflight from ${appOrigin} got allow-origin ${allowedForApp ?? 'nothing'} (APP_ORIGIN in wrangler.toml must be ${appOrigin})`)
-  const allowedForEvil = await preflight(api, EVIL_ORIGIN)
-  if (allowedForEvil === EVIL_ORIGIN || allowedForEvil === '*') throw new Error(`a preflight from ${EVIL_ORIGIN} got allow-origin ${allowedForEvil}`)
-  return `${appOrigin} allowed, ${EVIL_ORIGIN} not`
+  const allowed = await preflight(api, appOrigin)
+  if (allowed.origin !== appOrigin) throw new Error(`a preflight from ${appOrigin} got allow-origin ${allowed.origin ?? 'nothing'} (APP_ORIGIN in wrangler.toml must be ${appOrigin})`)
+  if (!allowed.ok) throw new Error(`a preflight from ${appOrigin} answered ${allowed.status}`)
+  if (!tokens(allowed.methods).includes('post')) throw new Error(`the preflight allow-methods is ${allowed.methods ?? 'missing'}, it must include POST`)
+  const missing = ['authorization', 'content-type'].filter((header) => !tokens(allowed.headers).includes(header))
+  if (missing.length > 0) throw new Error(`the preflight allow-headers is ${allowed.headers ?? 'missing'}, it must name ${missing.join(' and ')}`)
+  const evil = await preflight(api, EVIL_ORIGIN)
+  if (evil.origin === EVIL_ORIGIN || evil.origin === '*') throw new Error(`a preflight from ${EVIL_ORIGIN} got allow-origin ${evil.origin}`)
+  return `${appOrigin} allowed (${allowed.status}, POST, Authorization, Content-Type), ${EVIL_ORIGIN} not`
 }
 
 /** 5. sw.js is the real service worker (not the SPA fallback page) and handles push. */
@@ -224,7 +242,11 @@ async function startFake() {
     if (req.method === 'OPTIONS') {
       const origin = req.headers.origin
       const echo = origin === b.appOrigin ? b.echoApp : b.echoOthers
-      return send(res, 204, 'text/plain', '', echo ? { 'access-control-allow-origin': origin } : {})
+      const headers = {}
+      if (echo) headers['access-control-allow-origin'] = origin
+      if (b.allowMethods !== null) headers['access-control-allow-methods'] = b.allowMethods
+      if (b.allowHeaders !== null) headers['access-control-allow-headers'] = b.allowHeaders
+      return send(res, b.preflightStatus, 'text/plain', '', headers)
     }
     if (req.url === '/v1/health') return send(res, b.healthStatus, 'application/json', JSON.stringify({ ok: b.healthOk }))
     if (req.url === '/v1/vapid-public-key') return send(res, 200, 'application/json', JSON.stringify({ key: b.key }))
@@ -241,6 +263,9 @@ async function startFake() {
     key: FAKE_KEY,
     echoApp: true,
     echoOthers: false,
+    preflightStatus: 204,
+    allowMethods: 'GET,POST,PUT,DELETE',
+    allowHeaders: 'Authorization,Content-Type',
   }
   return {
     app,
@@ -264,6 +289,13 @@ const FLIPS = [
   { what: 'the Worker serves another VAPID key', tweak: { key: 'BSomeOtherKey' }, fails: [3] },
   { what: 'the app origin is not echoed', tweak: { echoApp: false }, fails: [4] },
   { what: 'https://evil.example is echoed', tweak: { echoOthers: true }, fails: [4] },
+  { what: 'the preflight answers 403', tweak: { preflightStatus: 403 }, fails: [4] },
+  { what: 'allow-headers lacks authorization', tweak: { allowHeaders: 'Content-Type' }, fails: [4] },
+  { what: 'allow-headers lacks content-type', tweak: { allowHeaders: 'Authorization' }, fails: [4] },
+  { what: 'allow-headers is *', tweak: { allowHeaders: '*' }, fails: [4] },
+  { what: 'allow-headers is missing', tweak: { allowHeaders: null }, fails: [4] },
+  { what: 'allow-methods lacks POST', tweak: { allowMethods: 'GET,PUT,DELETE' }, fails: [4] },
+  { what: 'allow-methods is missing', tweak: { allowMethods: null }, fails: [4] },
   { what: 'sw.js is the SPA fallback page', tweak: { sw: 'spa-fallback' }, fails: [5] },
   { what: 'sw.js has no push listener', tweak: { sw: 'none' }, fails: [5] },
 ]
@@ -316,6 +348,7 @@ async function selfTest() {
     await scenario('Baseline (every answer right)', {}, [])
     for (const flip of FLIPS) await scenario(`Flip: ${flip.what}`, flip.tweak, flip.fails)
     await scenario('Variant: sw.js uses double quotes', { sw: 'double' }, [])
+    await scenario('Variant: allow-headers in lower case with spaces, a 200 preflight', { allowHeaders: 'content-type, authorization, x-extra', preflightStatus: 200 }, [])
     await scenario('Unreachable Worker (connection refused): FAILs, no crash', {}, [1, 2, 3, 4], { ...ctx, api: await deadUrl() })
   } finally {
     fake.close()
