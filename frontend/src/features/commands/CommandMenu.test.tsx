@@ -278,6 +278,52 @@ describe('CommandMenu', () => {
     expect(logDose).toHaveBeenCalledTimes(1)
   })
 
+  it('an Enter on a highlighted Snooze not yet settled runs nothing: not the top match either, and the menu stays open', async () => {
+    await db.meds.put(metformin)
+    const { search } = await openMenu()
+    const snooze = await screen.findByRole('menuitem', { name: copy.today.snooze })
+    press(search, 'ArrowUp') // an empty search: up from the search field highlights the last item, Snooze
+    await waitFor(() => expect(search.getAttribute('aria-activedescendant')).toBe(snooze.id))
+    press(search, 'Enter') // within SETTLE_MS of Snooze appearing: ignored (R120)
+    await aMoment()
+    expect(screen.getByRole('dialog', { name: copy.commands.title })).toBeInTheDocument()
+    expect(location.pathname).toBe('/')
+    expect(await db.snoozes.count()).toBe(0)
+  })
+
+  it('the same with a search that matches a Go item too: "o" leaves Today, but a highlighted unsettled Snooze + Enter does not go there', async () => {
+    await db.meds.put(metformin)
+    const { search } = await openMenu()
+    const snooze = await screen.findByRole('menuitem', { name: copy.today.snooze })
+    await typeIn(search, 'o') // Today, History, Take Metformin, Snooze: the first is highlighted
+    expect(items()).toContain('Today')
+    for (let i = 0; i < 6 && search.getAttribute('aria-activedescendant') !== snooze.id; i++) press(search, 'ArrowDown')
+    expect(search.getAttribute('aria-activedescendant')).toBe(snooze.id)
+    press(search, 'Enter')
+    await aMoment()
+    expect(screen.getByRole('dialog', { name: copy.commands.title })).toBeInTheDocument()
+    expect(location.pathname).toBe('/')
+    expect(await db.snoozes.count()).toBe(0)
+
+    settle() // once settled, the same Enter snoozes
+    press(search, 'Enter')
+    await waitFor(() => expect(toast()).not.toBeNull())
+    expect(await db.snoozes.count()).toBe(1)
+    expect(location.pathname).toBe('/')
+  })
+
+  it('a press on an unsettled Snooze holds back only that press: a later Enter still runs the top match', async () => {
+    await db.meds.put(metformin)
+    const { search } = await openMenu()
+    fireEvent.click(await screen.findByRole('menuitem', { name: copy.today.snooze })) // ignored (R120)
+    await aMoment()
+    fireEvent.change(search, { target: { value: 'set' } }) // no forward typing: Snooze filtered out, nothing on screen highlighted
+    expect(document.getElementById(search.getAttribute('aria-activedescendant') ?? '')).toBeNull()
+    press(search, 'Enter')
+    await waitFor(() => expect(location.pathname).toBe('/settings'))
+    expect(await db.snoozes.count()).toBe(0)
+  })
+
   it('ignores a press on Snooze within SETTLE_MS of it appearing', async () => {
     await db.meds.put(metformin)
     await openMenu()

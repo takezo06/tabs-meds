@@ -28,6 +28,16 @@ export function CommandSearch({ onChoose }: { onChoose: (command: Command) => vo
   const picked = useRef(false) // one choice per open: once something is chosen, nothing else is
   const topMatchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => () => clearTimeout(topMatchTimer.current ?? undefined), [])
+  // True once this Enter has met a Take or Snooze not yet settled: that key press then runs nothing,
+  // the top match neither. Every Enter starts afresh (in the capture phase, before anything chooses).
+  const ignoredThisPress = useRef(false)
+  useEffect(() => {
+    const start = (event: KeyboardEvent) => {
+      if (event.key === 'Enter') ignoredThisPress.current = false
+    }
+    document.addEventListener('keydown', start, true)
+    return () => document.removeEventListener('keydown', start, true)
+  }, [])
   const sections = [
     { id: 'go', heading: c.goHeading, items: commands.filter((command) => command.section === 'go') },
     { id: 'do', heading: c.doHeading, items: commands.filter((command) => command.section === 'do') },
@@ -36,19 +46,24 @@ export function CommandSearch({ onChoose }: { onChoose: (command: Command) => vo
   // The item pressed, or under the arrows on Enter. A Take or Snooze that has only just appeared
   // (R120, commands.ts isReady) does nothing, and the menu stays open: the person sees what is there.
   const pick = (command: Command) => {
-    if (picked.current || command.isReady?.() === false) return
+    if (picked.current) return
+    if (command.isReady?.() === false) {
+      ignoredThisPress.current = true
+      return
+    }
     picked.current = true
     onChoose(command)
   }
   // Enter in the search with no item under the arrows (typed faster than the list moved its
   // highlight): the first Go item that matches. Never a Take or Snooze, which runs only when the
   // person has it highlighted or presses it (medication safety). It waits for the end of the key
-  // press: an item under the arrows is chosen during it, and then wins.
+  // press: an item under the arrows is chosen during it, and then wins, even when that item is a
+  // Take or Snooze that ignores the choice (the person meant it, not the top match).
   const pickTopMatch = () => {
     const typed = query
     clearTimeout(topMatchTimer.current ?? undefined)
     topMatchTimer.current = setTimeout(() => {
-      if (picked.current) return
+      if (picked.current || ignoredThisPress.current) return
       const top = commands.find((command) => command.section === 'go' && !command.isDisabled && contains(command.label, typed))
       if (top !== undefined) pick(top)
     }, 0)
