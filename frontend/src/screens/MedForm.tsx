@@ -21,7 +21,7 @@ import { NameStep } from '../features/medform/NameStep'
 import { ScheduleStep } from '../features/medform/ScheduleStep'
 import { validateMedInput, type MedErrors } from '../features/medform/validate'
 import { useNotifier } from '../notify/notifier'
-import { Link, navigate } from '../router'
+import { isAt, Link, navigate } from '../router'
 import { Button } from '../ui/Button'
 import { Page } from '../ui/Page'
 import { useToast } from '../ui/Toast'
@@ -158,10 +158,11 @@ function AddMed(): JSX.Element {
     toast({ message: copy.meds.added(result.input.name) })
     // R113: after the first med with a time, offer reminders when they are off (the
     // toast still shows). The notifier gets a second at most; then Today, as always.
-    // Someone who left during that second (a tab, Back) stays where they went.
+    // Someone who left during that second (a tab, Back) stays where they went: the address
+    // tells, as the form may still be on screen while the cross-fade to their choice starts.
     if (firstMed && result.input.schedule.kind !== 'asNeeded') {
       const offer = await offerRemindersAfterFirstSave(notifier)
-      if (!mounted.current) {
+      if (!mounted.current || !isAt({ name: 'medNew' })) {
         // Left already: no redirect.
       } else if (offer) {
         navigate({ name: 'reminders' }, { replace: true, search: `?med=${encodeURIComponent(added.id)}` })

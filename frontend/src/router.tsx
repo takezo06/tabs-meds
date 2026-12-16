@@ -129,15 +129,24 @@ export function useRoute(): Route {
 }
 
 /**
+ * Whether the address bar is at `route`'s page ('/' is Today's; the query string aside). Right
+ * after navigate() or the browser's back it already is, while the screen changes a moment later
+ * (the cross-fade): code that has awaited something checks this before it navigates, as being
+ * still mounted does not mean the person is still on its page.
+ */
+export function isAt(route: Route): boolean {
+  return pathOf(parsePath(location.pathname)) === pathOf(route)
+}
+
+/**
  * Goes to a route, adding a history entry unless `replace`. `search` is appended
  * to the path as given, with its "?" (e.g. '?range=30'). Another screen cross-fades in
  * (ui/viewTransition.ts): the listeners hear of it once the browser has captured the
  * old one. A change of the query string alone is the same screen, and never fades.
  */
 export function navigate(route: Route, opts: { replace?: boolean; search?: string } = {}): void {
-  const path = pathOf(route)
-  const samePage = pathOf(parsePath(location.pathname)) === path // '/' is Today's page, as on first load
-  const url = path + (opts.search ?? '')
+  const samePage = isAt(route)
+  const url = pathOf(route) + (opts.search ?? '')
   if (opts.replace) history.replaceState(null, '', url)
   else history.pushState(null, '', url)
   runViewTransition(notify, { skip: samePage })

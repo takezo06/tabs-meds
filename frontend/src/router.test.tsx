@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Link, navigate, parsePath, pathOf, useRoute, type Route } from './router'
+import { isAt, Link, navigate, parsePath, pathOf, useRoute, type Route } from './router'
 
 const ID = '0b6f5a52-7d1e-4c4f-9f1e-2a3b4c5d6e7f'
 
@@ -135,6 +135,15 @@ describe('parsePath and pathOf', () => {
       vi.stubEnv('MODE', 'production')
       expect(parsePath('/__kit')).toEqual({ name: 'today' })
     })
+  })
+})
+
+describe('isAt', () => {
+  it("reads the address bar, as the router reads it: '/' is Today's page, a query string or trailing slash aside", () => {
+    expect(isAt({ name: 'today' })).toBe(true) // at '/'
+    history.pushState(null, '', '/reminders/?med=1')
+    expect(isAt({ name: 'reminders' })).toBe(true)
+    expect(isAt({ name: 'today' })).toBe(false)
   })
 })
 

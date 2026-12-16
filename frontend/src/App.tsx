@@ -1,4 +1,4 @@
-import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { EndedCourses } from './features/doses/EndedCourses'
 import { InAppReminder } from './features/doses/InAppReminder'
 import { MissedRedirect } from './features/doses/MissedRedirect'
@@ -59,6 +59,7 @@ export default function App() {
   const path = pathOf(route)
   const main = useRef<HTMLElement>(null)
   const shownPath = useRef(path)
+  const refusedFocus = useRef<HTMLElement | null>(null)
   const [coursesChecked, setCoursesChecked] = useState(0) // finished ended-course checks
 
   // After a navigation to another screen (not on first load, and not when only the
@@ -80,6 +81,16 @@ export default function App() {
       }
     }
     target.focus()
+    refusedFocus.current = document.activeElement === target ? null : target
+  }, [path])
+
+  // A sheet that the navigation closed (Export, then Printable report) leaves the page inert
+  // until React Aria's cleanup, an effect that runs after the one above, so the focus was
+  // refused: it is given now, unless something on the new screen has taken focus meanwhile.
+  useEffect(() => {
+    const target = refusedFocus.current
+    refusedFocus.current = null
+    if (target?.isConnected && (document.activeElement === null || document.activeElement === document.body)) target.focus()
   }, [path])
 
   return (

@@ -6,7 +6,7 @@ import type { Dose } from '../domain/types'
 import { errorKind, useDoseActions } from '../features/doses/actions'
 import { usePressGuard } from '../features/doses/pressGuard'
 import { useMissedDoses } from '../features/doses/useMissed'
-import { navigate, parsePath } from '../router'
+import { isAt, navigate, parsePath } from '../router'
 import { Button } from '../ui/Button'
 import { IconCheck, IconSkip } from '../ui/icons'
 import { MedIcon } from '../ui/MedIcon'
@@ -29,6 +29,7 @@ async function reviewUpTo(listed: Dose[], earliestOpen: number | null): Promise<
   if (mark > (await getSetting('missedReviewedUntil'))) await setSetting('missedReviewedUntil', mark)
 }
 const TODAY = { name: 'today' } as const
+const MISSED = { name: 'missed' } as const
 /** Back to Today, in place of this screen in the history: Back from Today never returns to it, emptied (E). */
 const backToToday = () => navigate(TODAY, { replace: true })
 
@@ -71,9 +72,10 @@ export function MissedScreen(): JSX.Element {
   const settled = usePressGuard(currentKey)
   const allAnswered = !data.loading && current === undefined && seen.size > 0
 
-  // After the last one, back to Today; its toast stays (it lives in App).
+  // After the last one, back to Today; its toast stays (it lives in App). Not if the person
+  // left meanwhile (the browser's back): the screen may still show while the cross-fade starts.
   useEffect(() => {
-    if (allAnswered) backToToday()
+    if (allAnswered && isAt(MISSED)) backToToday()
   }, [allAnswered])
 
   // Page's back link goes to Today in place of this screen too (E). A plain click only: a new tab or

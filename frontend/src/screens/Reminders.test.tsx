@@ -169,6 +169,20 @@ describe('the first save', () => {
     expect(location.pathname).toBe('/meds')
     expect(notifier.syncSchedule).toHaveBeenCalled() // the reminders still hear of the new med
   })
+
+  it('stays where the person went when the form is still on screen, as during the cross-fade to it', async () => {
+    const answer = deferred<ReminderState>()
+    notifier.state.mockReturnValue(answer.promise)
+
+    await addMetformin()
+    await screen.findByText(m.added('Metformin'))
+    // The Meds tab: the address changes at once, the screen a moment later (the form stays mounted here).
+    act(() => navigate({ name: 'meds' }))
+    await act(async () => answer.resolve('off'))
+    await settle()
+
+    expect(location.pathname).toBe('/meds')
+  })
 })
 
 describe('/reminders', () => {
@@ -230,6 +244,22 @@ describe('/reminders', () => {
     fireEvent.click(button(r.notNow))
     expect(location.pathname).toBe('/today')
     await act(async () => answer.resolve('on'))
+  })
+
+  it('stays where the person went when they leave while enable() runs, the screen still showing', async () => {
+    const answer = deferred<ReminderState>()
+    notifier.enable.mockReturnValue(answer.promise)
+    renderAt('/reminders', <RemindersScreen />)
+    await screen.findByText(r.askAll)
+
+    fireEvent.click(button(r.turnOn))
+    await screen.findByRole('button', { name: r.turningOn })
+    // A tab or Back: the address changes at once, the screen a moment later (it stays mounted here).
+    act(() => navigate({ name: 'meds' }))
+    await act(async () => answer.resolve('on'))
+    await settle()
+
+    expect(location.pathname).toBe('/meds')
   })
 
   it('denied: says reminders are blocked, how to allow them in Chrome, then Continue goes to Today', async () => {
