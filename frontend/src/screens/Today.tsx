@@ -92,7 +92,7 @@ export function TodayScreen(): JSX.Element {
       ) : null}
 
       <AsNeeded day={day} actions={actions} />
-      <LogSheet dose={sheetDose} onClose={() => setSheetDose(null)} />
+      <LogSheet dose={sheetDose} onClose={() => setSheetDose(null)} data={day} />
     </Page>
   )
 }

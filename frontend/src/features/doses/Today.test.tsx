@@ -14,16 +14,22 @@ import { resetTakeGuard } from './actions'
 import { pressClock } from './pressGuard'
 import { InAppReminder } from './InAppReminder'
 
-/** While on, the logs never arrive: the screen stays in its loading state until a test lets them go. */
-const hold = vi.hoisted(() => ({ loading: false }))
+/**
+ * While `loading` is on, the logs never arrive: the screen stays in its loading state until a test
+ * lets them go. While `copies` is on, only the first query of the logs gets them (the screen's own):
+ * any other copy of them, started later, is still loading, as it can be on a slow phone.
+ */
+const hold = vi.hoisted(() => ({ loading: false, copies: false, started: 0 }))
 
 // Counts the calls while keeping the real write: the double-tap test needs both. The logs can be
 // held back (hold), which keeps Today loading as long as a test wants.
 vi.mock('../../data/logs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../data/logs')>()
+  const { useState } = await import('react')
   const useLogsBetween: typeof actual.useLogsBetween = (from, to) => {
     const logs = actual.useLogsBetween(from, to)
-    return hold.loading ? undefined : logs
+    const [index] = useState(() => hold.started++)
+    return hold.loading || (hold.copies && index > 0) ? undefined : logs
   }
   return { ...actual, logDose: vi.fn(actual.logDose), logAsNeeded: vi.fn(actual.logAsNeeded), useLogsBetween }
 })
@@ -67,6 +73,8 @@ const logsOf = (medId: string) => db.doseLogs.where('medId').equals(medId).toArr
 
 beforeEach(async () => {
   hold.loading = false
+  hold.copies = false
+  hold.started = 0
   await resetDb()
   resetTakeGuard() // the guard is app-wide (R74): no dose stays guarded from one test to the next
   vi.mocked(logDose).mockClear()
@@ -826,6 +834,21 @@ describe('Today: a course that ends', () => {
 
     await waitFor(() => expect(toast()).toHaveTextContent(copy.today.courseEnded('Amoxicillin')))
     expect(toast()).not.toHaveTextContent('Well done')
+    expect((await db.meds.get(amoxicillin.id))?.status).toBe('finished')
+  })
+
+  it('a Skipped pressed at once still finishes the med: the sheet acts on the data the screen shows', async () => {
+    // A copy of Today's data, loaded apart for the sheet, could still be loading here: its actions
+    // then could not tell this was the last dose, and logged it without finishing the course.
+    hold.copies = true
+    await db.meds.add(amoxicillin)
+    await db.doseLogs.add(makeLog({ medId: amoxicillin.id, slotAt: at('08:00'), at: at('08:01') }))
+    renderToday(at('20:05'))
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Amoxicillin.*8:00.PM/ }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: copy.today.markSkipped }))
+
+    await waitFor(() => expect(toast()).toHaveTextContent(copy.today.courseEnded('Amoxicillin')))
     expect((await db.meds.get(amoxicillin.id))?.status).toBe('finished')
   })
 

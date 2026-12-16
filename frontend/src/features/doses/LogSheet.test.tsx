@@ -9,6 +9,7 @@ import { makeMed, resetDb } from '../../test/db'
 import { ToastProvider } from '../../ui/Toast'
 import { resetTakeGuard } from './actions'
 import { LogSheet } from './LogSheet'
+import { useTodayDoses } from './useToday'
 import { logDose } from '../../data/logs'
 
 vi.mock('../../data/logs', async (importOriginal) => {
@@ -20,6 +21,11 @@ const TZ = 'Asia/Manila'
 const at = (time: string, date = '2026-12-05'): number => Date.parse(`${date}T${time}:00+08:00`)
 const time = (ms: number): string => formatTime(ms, TZ, 'device')
 
+/** The sheet as Today opens it: on Today's data. */
+function TodayLogSheet({ dose, onClose }: { dose: Dose; onClose: () => void }) {
+  return <LogSheet dose={dose} onClose={onClose} data={useTodayDoses()} />
+}
+
 const losartan: Med = makeMed({
   name: 'Losartan',
   periods: [{ schedule: { kind: 'daily', times: ['23:30'] }, startDate: '2026-12-01', from: 0 }],
@@ -29,7 +35,7 @@ function renderSheet(dose: Dose, now: number, onClose = vi.fn()) {
   render(
     <ToastProvider>
       <NowProvider value={now}>
-        <LogSheet dose={dose} onClose={onClose} />
+        <TodayLogSheet dose={dose} onClose={onClose} />
       </NowProvider>
     </ToastProvider>,
   )
@@ -180,7 +186,7 @@ describe('LogSheet: the time a dose was taken (R17)', () => {
       const morning: Dose = { med: losartan, slotAt: at('08:00'), status: 'due' }
       render(
         <ToastProvider>
-          <LogSheet dose={morning} onClose={vi.fn()} />
+          <TodayLogSheet dose={morning} onClose={vi.fn()} />
         </ToastProvider>,
       )
       expect(screen.getAllByRole('spinbutton').map((p) => p.textContent)).toEqual(['8', '04', 'AM'])
