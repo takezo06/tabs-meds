@@ -6,7 +6,8 @@ export default defineConfig(async () => {
   return {
     plugins: [cloudflareTest({
       wrangler: { configPath: './wrangler.toml' },
-      miniflare: { bindings: { TEST_MIGRATIONS: migrations, VAPID_PRIVATE_KEY: 'set-per-test' } },
+      // APP_ORIGIN is pinned here: wrangler.toml holds the production origin and .dev.vars is optional, so the tests must not depend on either.
+      miniflare: { bindings: { TEST_MIGRATIONS: migrations, VAPID_PRIVATE_KEY: 'set-per-test', APP_ORIGIN: 'http://localhost:5173' } },
     })],
     test: { setupFiles: ['./test/apply-migrations.ts'] },
   }
