@@ -32,7 +32,7 @@ Without `VITE_API_BASE` the app is fully usable and reminds while it is open. To
 cp backend/.dev.vars.example backend/.dev.vars      # once: the private key (npm run vapid -w backend)
 npm run db:migrate:local -w backend
 # APP_ORIGIN is the page origin below; VAPID_PUBLIC_KEY is the public half of the same key pair.
-# Passed with --var, not written in .dev.vars (the backend tests set their own origin, so .dev.vars only needs the private key).
+# Passed with --var: they override wrangler.toml's production values for this local run (.dev.vars only needs the private key).
 (cd backend && npx wrangler dev --test-scheduled \
   --var APP_ORIGIN:http://localhost:4173 --var VAPID_PUBLIC_KEY:<public key>)   # http://localhost:8787
 VITE_API_BASE=http://localhost:8787 npm run build -w frontend -- --mode localworker   # a non-production mode: the guard only checks production builds
