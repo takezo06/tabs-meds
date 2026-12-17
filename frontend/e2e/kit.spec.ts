@@ -796,6 +796,26 @@ test('with reduced motion a drag still follows the finger, and the sheet snaps b
   await expect(opener).toBeFocused()
 })
 
+test('with reduced motion a flick down closes the sheet where it was let go: no glide on from its speed', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/__kit')
+  const { opener, sheet } = await openSampleSheet(page)
+
+  let closing: (() => Promise<SheetFrame[]>) | undefined
+  const flick = await dragDown(page, page.locator('.sheet-handle'), 0.6, {
+    flick: true,
+    beforeRelease: async () => void (closing = await recordSheet(page)),
+  })
+  await expect(sheet).toHaveCount(0)
+
+  expect(flick.offset, 'the sheet held down where the finger took it').toBeGreaterThan(0)
+  const closed = await closing!()
+  expect(closed.length, 'frames recorded as it was let go').toBeGreaterThan(0)
+  expect(closed.filter((frame) => frame.offset !== flick.offset || frame.animations !== 0)).toEqual([])
+  expect(await page.evaluate(() => document.getAnimations().length), 'animations as it closes').toBe(0)
+  await expect(opener).toBeFocused()
+})
+
 test('the 48 px check skips screen-reader-only buttons but still catches small visible ones', async ({ page }) => {
   // React Aria's modal adds a Dismiss button for screen readers in a 1 px clipped box: nothing to tap.
   const hidden =
