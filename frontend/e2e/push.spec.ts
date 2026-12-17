@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../src/copy'
 import { formatTime } from '../src/domain/format'
-import { addFirstMed, useWebPush, type ApiCall } from './webPush'
+import { addFirstMed, backOnline, useWebPush, type ApiCall } from './webPush'
 
 // The push journey (Task P2) against a stand-in server: turning reminders on registers the phone
 // and sends its rules (times only, never a med name); a snooze made offline reaches the server
@@ -24,11 +24,16 @@ async function jumpTo(page: Page, target: number) {
 
 test('turn on, snooze offline then online, and a 404 turns reminders off', async ({ page, context }) => {
   const seen: ApiCall[] = []
+  /** Requests made while offline, refused as a network failure. */
+  const refused: ApiCall[] = []
   let offline = false
   let forgotten = false
   const calls = await useWebPush(page, context, {
     answer: (call) => {
-      if (offline) return 'offline'
+      if (offline) {
+        refused.push(call)
+        return 'offline'
+      }
       seen.push(call)
       if (forgotten && call.method === 'PUT') return { status: 404, json: { error: 'not_found' } }
       return undefined
@@ -52,7 +57,7 @@ test('turn on, snooze offline then online, and a 404 turns reminders off', async
   expect(rules).not.toContain('Metformin')
   expect(JSON.stringify(seen)).not.toContain('Metformin')
 
-  // 10:00: the dose is due. Snooze it with the phone offline: nothing reaches the server.
+  // 10:00: the dose is due. Snooze it with the phone offline: it is tried, and nothing reaches the server.
   await jumpTo(page, DUE)
   const card = page.locator('.next-card')
   await expect(card.getByRole('button', { name: copy.today.snooze })).toBeVisible()
@@ -60,11 +65,12 @@ test('turn on, snooze offline then online, and a 404 turns reminders off', async
   await context.setOffline(true)
   await card.getByRole('button', { name: copy.today.snooze }).click()
   await expect(card.getByText(copy.today.snoozed(formatTime(SNOOZED_UNTIL, 'Asia/Manila', 'device')))).toBeVisible()
+  await expect.poll(() => refused.filter((call) => call.path === `${DEVICE}/snoozes`)).toHaveLength(1)
   expect(count(`POST ${DEVICE}/snoozes`)).toBe(0)
 
   // Back online: the queued snooze goes out at once (not after its backoff), and only once.
   offline = false
-  await context.setOffline(false)
+  await backOnline(page, context)
   await expect.poll(() => count(`POST ${DEVICE}/snoozes`)).toBe(1)
   const snooze = JSON.parse(seen.find((call) => call.path === `${DEVICE}/snoozes`)?.body ?? '{}')
   // Ten minutes from the tap: the page's clock runs on between the jump and the tap.

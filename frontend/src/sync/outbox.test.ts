@@ -647,7 +647,62 @@ describe('startOutboxTriggers retries', () => {
     }
   })
 
-  it('back online leaves the backoff of the item being sent: a failed send is not repeated at once', async () => {
+  it('back online while an item is on its way, a send that then fails for want of a network is due at once and sent again', async () => {
+    let fail: (error: Error) => void = () => {}
+    const calls: string[] = []
+    vi.stubGlobal('fetch', (url: string) => {
+      calls.push(url)
+      // The first request was made offline: it fails only after the browser is back online.
+      if (calls.length === 1) return new Promise<Response>((_, reject) => (fail = reject))
+      return Promise.resolve(new Response(null, { status: 204 }))
+    })
+    await seed({ kind: 'createSnooze', snoozeId: S1, fireAt: Date.now() + 600_000 })
+    const stop = startOutboxTriggers()
+    try {
+      await vi.waitFor(() => expect(calls).toHaveLength(1)) // on its way, its backoff written
+      window.dispatchEvent(new Event('online'))
+      await settle()
+      fail(new TypeError('Failed to fetch'))
+
+      await vi.waitFor(() => expect(calls).toHaveLength(2))
+      expect(calls[1]).toBe(`${BASE}/v1/devices/${dev.deviceId}/snoozes`)
+      await vi.waitFor(async () => expect(await outbox()).toEqual([]))
+      await settle()
+      expect(calls).toHaveLength(2) // once more, not in a loop
+    } finally {
+      stop()
+    }
+  })
+
+  it('a reconnect gives one immediate retry: if that fails too, with no new online, the item waits out its backoff', async () => {
+    let fail: (error: Error) => void = () => {}
+    const calls: string[] = []
+    vi.stubGlobal('fetch', (url: string) => {
+      calls.push(url)
+      // The first request is on its way when the browser comes online; the retry fails at once.
+      if (calls.length === 1) return new Promise<Response>((_, reject) => (fail = reject))
+      return Promise.reject(new TypeError('Failed to fetch'))
+    })
+    await seed({ kind: 'createSnooze', snoozeId: S1, fireAt: Date.now() + 600_000 })
+    const stop = startOutboxTriggers()
+    try {
+      await vi.waitFor(() => expect(calls).toHaveLength(1))
+      window.dispatchEvent(new Event('online'))
+      await settle()
+      fail(new TypeError('Failed to fetch'))
+
+      await vi.waitFor(() => expect(calls).toHaveLength(2)) // the one immediate retry
+      await settle()
+      expect(calls).toHaveLength(2)
+      const [item] = await outbox()
+      expect(item.attempts).toBe(2)
+      expect(item.nextAttemptAt).toBeGreaterThan(Date.now() + 60_000) // attempts 2: a 120 s backoff
+    } finally {
+      stop()
+    }
+  })
+
+  it('back online leaves the backoff of the item being sent: a send the server then fails (503) is not repeated at once', async () => {
     let release: (response: Response) => void = () => {}
     const calls: string[] = []
     vi.stubGlobal('fetch', (url: string) => {

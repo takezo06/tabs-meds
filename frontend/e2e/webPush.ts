@@ -97,6 +97,20 @@ export async function useWebPush(
   return calls
 }
 
+/**
+ * Gives the phone its network back: requests go through again and the page hears `online`, once,
+ * as a phone's does, whatever the machine running the tests. Chromium takes the online state from
+ * the machine, and setOffline(false) only lifts Playwright's emulation: on a machine with no
+ * network (a sandbox, a container without one) the page stays offline and never hears `online`.
+ * So the page's online state is also set by CDP, on a session left open (closing it lifts the
+ * override). A throughput other than -1 is what makes it an override: all defaults would clear it.
+ */
+export async function backOnline(page: Page, context: BrowserContext): Promise<void> {
+  await context.setOffline(false)
+  const cdp = await context.newCDPSession(page)
+  await cdp.send('Network.overrideNetworkState', { offline: false, latency: 0, downloadThroughput: 1e9, uploadThroughput: 1e9 })
+}
+
 /** Adds Metformin through the first run, daily at 10:00 AM, with no look. */
 export async function addFirstMed(page: Page) {
   const m = copy.meds
