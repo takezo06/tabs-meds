@@ -1,17 +1,10 @@
-import { LIMITS } from '@tabs-meds/shared'
+import { isSnoozeFireAtInRange, isSnoozeId, LIMITS } from '@tabs-meds/shared'
 import { Hono } from 'hono'
 import { createSnooze, deleteSnooze, snoozeExists } from '../db/snoozes'
 import type { DeviceRow } from '../db/devices'
 import type { Env } from '../env'
 import { readJson } from '../http/body'
 import { apiError } from '../http/errors'
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-/** `fireAt` must be from 1 minute to 24 hours after `nowMs`, both ends included. */
-export function isFireAtInRange(fireAt: number, nowMs: number): boolean {
-  return fireAt >= nowMs + LIMITS.snoozeMinAheadMs && fireAt <= nowMs + LIMITS.snoozeMaxAheadMs
-}
 
 /**
  * Mounted by `routes/devices.ts` at `/:id/snoozes`, after its `requireDevice`, so every route here
@@ -24,7 +17,7 @@ snoozes.post('/', async (c) => {
   if (body instanceof Response) return body
 
   const { snoozeId, fireAt } = body
-  if (typeof snoozeId !== 'string' || !UUID.test(snoozeId)) {
+  if (!isSnoozeId(snoozeId)) {
     return apiError(c, 400, 'invalid_body', 'snoozeId must be a UUID.')
   }
   if (typeof fireAt !== 'number' || !Number.isSafeInteger(fireAt)) {
@@ -37,7 +30,7 @@ snoozes.post('/', async (c) => {
   // A replay comes first: an outbox may resend a request after its fireAt has drifted out of the
   // range, and an id that already exists (any phone's, as in the limit case below) is a 200 that
   // changes nothing. Only a new id has to be in range.
-  if (!isFireAtInRange(fireAt, Date.now())) {
+  if (!isSnoozeFireAtInRange(fireAt, Date.now())) {
     if (await snoozeExists(c.env.DB, id)) return c.body(null, 200)
     return apiError(c, 400, 'invalid_body', 'fireAt must be from 1 minute to 24 hours from now.')
   }

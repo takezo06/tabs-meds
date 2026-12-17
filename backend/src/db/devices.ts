@@ -1,3 +1,4 @@
+import { MAX_IDS_PER_STATEMENT } from './d1'
 import type { PushSubscriptionJSON } from '@tabs-meds/shared'
 import type { PingResult } from '../push/send'
 
@@ -98,9 +99,6 @@ export async function deleteDevice(db: D1Database, id: string): Promise<void> {
 
 /** The sweep deletes a phone on its 10th consecutive failed ping. */
 export const MAX_CONSECUTIVE_FAILURES = 10
-
-/** D1 allows 100 bound parameters per statement. */
-const MAX_IDS_PER_STATEMENT = 100
 
 /** Phones whose scheduled time has come (`next_fire_at <= nowMs`), oldest first, at most `limit`. */
 export async function dueDevices(db: D1Database, nowMs: number, limit: number): Promise<DeviceRow[]> {

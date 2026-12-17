@@ -2,8 +2,7 @@ import { env, SELF } from 'cloudflare:test'
 import { LIMITS } from '@tabs-meds/shared'
 import type { ApiError } from '@tabs-meds/shared'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { createSnooze, deleteSnoozeStatements, deleteSnoozes, dueSnoozes } from '../../src/db/snoozes'
-import { isFireAtInRange } from '../../src/routes/snoozes'
+import { createSnooze, deleteSnoozeStatements, dueSnoozes } from '../../src/db/snoozes'
 import { register } from '../helpers/register'
 
 interface SnoozeRow { id: string; device_id: string; fire_at: number }
@@ -394,25 +393,6 @@ describe('DELETE /v1/devices/:id/snoozes/:snoozeId', () => {
   })
 })
 
-describe('isFireAtInRange', () => {
-  const now = 1_800_000_000_000
-
-  it('is inclusive at both ends', () => {
-    expect(isFireAtInRange(now + LIMITS.snoozeMinAheadMs, now)).toBe(true)
-    expect(isFireAtInRange(now + LIMITS.snoozeMaxAheadMs, now)).toBe(true)
-  })
-
-  it('is false one millisecond outside either end', () => {
-    expect(isFireAtInRange(now + LIMITS.snoozeMinAheadMs - 1, now)).toBe(false)
-    expect(isFireAtInRange(now + LIMITS.snoozeMaxAheadMs + 1, now)).toBe(false)
-  })
-
-  it('is true in the middle and false for the past', () => {
-    expect(isFireAtInRange(now + 600_000, now)).toBe(true)
-    expect(isFireAtInRange(now - 1, now)).toBe(false)
-  })
-})
-
 describe('createSnooze', () => {
   it("returns 'created', then 'exists' for the same id from either phone", async () => {
     const a = await register()
@@ -503,6 +483,13 @@ describe('deleteSnoozeStatements', () => {
     expect((await allSnoozes()).map((r) => r.id)).toEqual([keep])
   })
 
+  it('deletes exactly the listed ids, ignoring unknown ones', async () => {
+    const { deviceId } = await register()
+    const ids = await insertSnoozes(deviceId, 4)
+    await env.DB.batch(deleteSnoozeStatements(env.DB, [ids[0], ids[2], crypto.randomUUID()]))
+    expect((await allSnoozes()).map((r) => r.id).sort()).toEqual([ids[1], ids[3]].sort())
+  })
+
   it('shares one db.batch with other statements, which is what the sweep needs', async () => {
     const { deviceId } = await register()
     const [gone, kept] = await insertSnoozes(deviceId, 2)
@@ -516,28 +503,6 @@ describe('deleteSnoozeStatements', () => {
     expect((await allSnoozes()).map((r) => r.id)).toEqual([kept])
     const row = await env.DB.prepare('SELECT failure_count FROM devices WHERE id = ?').bind(deviceId).first<{ failure_count: number }>()
     expect(row?.failure_count).toBe(0)
-  })
-})
-
-describe('deleteSnoozes', () => {
-  it('does not query the database for an empty list', async () => {
-    await expect(deleteSnoozes(untouchableDb, [])).resolves.toBeUndefined()
-  })
-
-  it('deletes exactly the listed ids, ignoring unknown ones', async () => {
-    const { deviceId } = await register()
-    const ids = await insertSnoozes(deviceId, 4)
-    await deleteSnoozes(env.DB, [ids[0], ids[2], crypto.randomUUID()])
-    expect((await allSnoozes()).map((r) => r.id).sort()).toEqual([ids[1], ids[3]].sort())
-  })
-
-  it('handles more ids than D1 allows bound parameters in one statement', async () => {
-    const { deviceId } = await register()
-    const ids = Array.from({ length: 250 }, () => crypto.randomUUID())
-    await insertWithIds(deviceId, ids)
-    const [keep] = await insertSnoozes(deviceId, 1)
-    await deleteSnoozes(env.DB, ids)
-    expect((await allSnoozes()).map((r) => r.id)).toEqual([keep])
   })
 })
 

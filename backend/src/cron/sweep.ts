@@ -1,4 +1,4 @@
-import { nextFireAfter, type TimeRule } from '@tabs-meds/shared'
+import { errorKind, nextFireAfter, type TimeRule } from '@tabs-meds/shared'
 import {
   countDue,
   deleteDueSnoozesStatements,
@@ -10,7 +10,6 @@ import {
 } from '../db/devices'
 import { deleteSnoozeStatements, dueSnoozes } from '../db/snoozes'
 import type { Env } from '../env'
-import { fromBase64Url, toBase64Url } from '../push/base64url'
 import { sendPing, type FetchFn, type PingResult } from '../push/send'
 import { importVapidKeys, JwtCache, type VapidKeys } from '../push/vapid'
 
@@ -35,33 +34,6 @@ export interface SweepCounts {
   skippedStale: number
   deferred: number
   removed: number
-}
-
-/** The VAPID secrets are missing or do not belong together. Its name is safe to log; it never carries key material. */
-class VapidConfigError extends Error {
-  override name = 'VapidConfigError'
-}
-
-/**
- * Imports the signing key, and checks that `VAPID_PUBLIC_KEY` is the public half of it. A wrong or
- * empty public key would make every push service refuse the pings, and ten refusals in a row delete
- * the phone, so the sweep must not run with one.
- */
-async function loadVapidKeys(env: Env): Promise<VapidKeys> {
-  const keys = await importVapidKeys(env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY)
-  const { x, y } = JSON.parse(env.VAPID_PRIVATE_KEY) as { x: string; y: string } // parsed once already by the import
-  const point = new Uint8Array(65)
-  point[0] = 4 // uncompressed
-  point.set(fromBase64Url(x), 1)
-  point.set(fromBase64Url(y), 33)
-  if (keys.publicKey !== toBase64Url(point)) throw new VapidConfigError()
-  return keys
-}
-
-/** The error's class name only: a message (a JSON.parse SyntaxError, say) can echo key bytes. */
-export function errorName(err: unknown): string {
-  const name = (err as { name?: unknown } | null)?.name
-  return typeof name === 'string' ? name : 'Error'
 }
 
 /** `PUSH_BATCH_SIZE` as a whole number from 1 to `MAX_BATCH_SIZE`; missing, zero or not a finite number means 40. */
@@ -106,9 +78,9 @@ function nextSlot(device: DeviceRow, nowMs: number): number | null {
 export async function runSweep(env: Env, nowMs: number, fetchFn: FetchFn = fetch): Promise<SweepCounts> {
   let keys: VapidKeys
   try {
-    keys = await loadVapidKeys(env)
+    keys = await importVapidKeys(env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY)
   } catch (err) {
-    console.log(JSON.stringify({ sweep: { error: errorName(err) } }))
+    console.log(JSON.stringify({ sweep: { error: errorKind(err) } }))
     return { due: 0, sent: 0, skippedStale: 0, deferred: 0, removed: 0 }
   }
   const batchSize = batchSizeOf(env.PUSH_BATCH_SIZE)

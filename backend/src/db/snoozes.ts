@@ -1,7 +1,5 @@
 import { LIMITS } from '@tabs-meds/shared'
-
-/** D1 allows 100 bound parameters per statement. */
-const MAX_IDS_PER_STATEMENT = 100
+import { MAX_IDS_PER_STATEMENT } from './d1'
 
 /**
  * Creates a pending snooze in one statement, so the 20-per-phone limit cannot be raced past.
@@ -61,10 +59,4 @@ export function deleteSnoozeStatements(db: D1Database, ids: string[]): D1Prepare
     statements.push(db.prepare(`DELETE FROM snoozes WHERE id IN (${chunk.map(() => '?').join(', ')})`).bind(...chunk))
   }
   return statements
-}
-
-/** Deletes snoozes by id in one batch. An empty list does not touch the database. */
-export async function deleteSnoozes(db: D1Database, ids: string[]): Promise<void> {
-  const statements = deleteSnoozeStatements(db, ids)
-  if (statements.length > 0) await db.batch(statements)
 }

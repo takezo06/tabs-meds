@@ -1,7 +1,9 @@
+import { toBase64Url } from '@tabs-meds/shared'
+
 /** A new bearer token: 32 random bytes as base64url (43 characters). Shown to the client once. */
 export function newToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32))
-  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  return toBase64Url(bytes)
 }
 
 /** Lowercase hex SHA-256. This is the only form of a token the server stores. */
