@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { copy } from '../copy'
 import { Button } from './Button'
 import { Sheet } from './Sheet'
+import { sheetFocusReturn } from './sheetFocus'
 
 const TITLE = 'Metformin, 8:00 AM'
 
@@ -185,5 +186,17 @@ describe('Sheet', () => {
     fireEvent.keyDown(buttons[2], { key: 'Tab' })
 
     expect(buttons[0]).toHaveFocus()
+  })
+})
+
+describe('Sheet: the opener kept for an overlay opened as it falls', () => {
+  it('is forgotten when the screen holding the sheet goes while the sheet is open', () => {
+    const view = render(<Screen />)
+    const { opener } = open()
+    expect(sheetFocusReturn.get()).toBe(opener)
+
+    view.unmount() // a navigation away, the sheet still open
+
+    expect(sheetFocusReturn.get()).toBeNull()
   })
 })

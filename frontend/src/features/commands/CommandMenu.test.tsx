@@ -170,6 +170,15 @@ describe('CommandMenu', () => {
     expect(location.pathname).toBe('/')
   })
 
+  it('runs the Go item the arrows are on in an empty search: ArrowDown to Today, Enter goes there', async () => {
+    const { search } = await openMenu()
+    press(search, 'ArrowDown')
+    await waitFor(() => expect(search.getAttribute('aria-activedescendant')).toBe(screen.getByRole('menuitem', { name: 'Today' }).id))
+    press(search, 'Enter')
+    await waitFor(() => expect(location.pathname).toBe('/today'))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
   it('does nothing on Enter when nothing matches', async () => {
     const { search } = await openMenu()
     fireEvent.change(search, { target: { value: 'zzz' } })

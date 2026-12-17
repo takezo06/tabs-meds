@@ -303,4 +303,26 @@ test.describe('while the search is still loading', () => {
     await page.keyboard.press('Enter')
     await expect(heading(page)).toHaveText(copy.history.title)
   })
+
+  test('a search that fails to load says so, keeps focus in the menu, and Esc closes it', async ({ page }) => {
+    let fail = () => {}
+    const failing = new Promise<void>((resolve) => (fail = resolve))
+    await page.route(/\/assets\/CommandSearch-[^/]*\.js$/, async (route) => {
+      await failing
+      await route.abort()
+    })
+    await start(page)
+    await page.keyboard.press('Control+K')
+    await expect(menu(page).getByRole('searchbox', { name: c.search })).toBeFocused() // the field that waits for it
+
+    fail()
+    await expect(menu(page).getByText(c.loadFailed)).toBeVisible()
+    await expect(menu(page).getByRole('button', { name: copy.common.close })).toBeFocused()
+    expect(await menu(page).evaluate((dialog) => dialog.contains(document.activeElement)), 'focus in the menu').toBe(true)
+    await page.keyboard.press('g') // a letter shortcut, G then H: off while the menu is open
+    await page.keyboard.press('h')
+    await page.keyboard.press('Escape')
+    await expect(menu(page)).toHaveCount(0)
+    await expect(heading(page)).toHaveText(copy.today.title) // still Today: nothing went to the page behind
+  })
 })

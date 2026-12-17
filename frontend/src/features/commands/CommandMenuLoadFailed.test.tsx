@@ -47,8 +47,19 @@ describe('CommandMenu: the search fails to load', () => {
     // The app is still there behind the menu (hidden from screen readers while the menu is open).
     expect(screen.getByRole('heading', { level: 1, name: 'Today screen', hidden: true })).toBeInTheDocument()
 
-    // Close works (Esc too: the dialog is React Aria's, untouched).
-    fireEvent.click(within(dialog).getByRole('button', { name: copy.common.close }))
+    // Focus stays in the menu, on Close, so Esc (pressed where focus is) closes it.
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: copy.common.close })).toHaveFocus())
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    fireEvent.keyUp(document.activeElement ?? document.body, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await waitFor(() => expect(opener).toHaveFocus())
+    expect(screen.getByRole('heading', { level: 1, name: 'Today screen' })).toBeInTheDocument()
+
+    // Close works too.
+    fireEvent.click(opener)
+    const failedAgain = await screen.findByRole('dialog', { name: copy.commands.title })
+    expect(await within(failedAgain).findByText(copy.commands.loadFailed)).toBeInTheDocument()
+    fireEvent.click(within(failedAgain).getByRole('button', { name: copy.common.close }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     await waitFor(() => expect(opener).toHaveFocus())
     expect(screen.getByRole('heading', { level: 1, name: 'Today screen' })).toBeInTheDocument()
@@ -57,7 +68,8 @@ describe('CommandMenu: the search fails to load', () => {
     chunk.fail = false
     fireEvent.click(opener)
     const again = await screen.findByRole('dialog', { name: copy.commands.title })
-    expect(await within(again).findByRole('searchbox', { name: copy.commands.search })).toBeInTheDocument()
+    await within(again).findByRole('menu') // the search itself, not the field that stands in while it loads
+    expect(within(again).getByRole('searchbox', { name: copy.commands.search })).toBeInTheDocument()
     expect(within(again).queryByText(copy.commands.loadFailed)).not.toBeInTheDocument()
 
     await act(async () => {
@@ -72,15 +84,19 @@ describe('CommandMenu: the search arriving while the menu is open', () => {
     chunk.fail = false
     vi.resetModules() // a fresh CommandMenu, whose search has not loaded yet
     const { CommandMenu: FreshMenu } = await import('./CommandMenu')
-    const { ToastProvider: FreshToastProvider } = await import('../../ui/Toast') // the toast the fresh search uses
+    // The search may come from this fresh set of modules or, loaded by the test above, from the
+    // first: each finds its own toast provider.
+    const { ToastProvider: FreshToastProvider } = await import('../../ui/Toast')
     function Parent({ tick }: { tick: number }) {
       return (
-        <FreshToastProvider>
-          <main data-tick={tick}>
-            <h1>Today screen</h1>
-          </main>
-          <FreshMenu isOpen onClose={() => {}} />
-        </FreshToastProvider>
+        <ToastProvider>
+          <FreshToastProvider>
+            <main data-tick={tick}>
+              <h1>Today screen</h1>
+            </main>
+            <FreshMenu isOpen onClose={() => {}} />
+          </FreshToastProvider>
+        </ToastProvider>
       )
     }
     const view = render(<Parent tick={0} />)

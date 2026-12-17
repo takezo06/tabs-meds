@@ -76,6 +76,8 @@ export function Sheet({
     opener.current = element instanceof HTMLElement && element !== document.body ? element : null
     if (opening.isOpen) sheetFocusReturn.set(opener.current)
   }, [opening])
+  // A sheet that goes with its screen (open or leaving) gives focus back to no one: forget its opener.
+  useLayoutEffect(() => () => sheetFocusReturn.clear(opener.current), [])
   // Two sheets leaving together go in one commit, and React Aria, having lost track of which
   // scope is active, gives focus back to nothing. Once they have gone (and React Aria has had
   // its frame to give focus back), focus still on nothing goes to the latest opener. The

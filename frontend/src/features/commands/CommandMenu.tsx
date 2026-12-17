@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useEffect, useRef, useState, type ComponentType, type JSX, type ReactNode } from 'react'
+import { Component, createRef, lazy, Suspense, useEffect, useRef, useState, type ComponentType, type JSX, type ReactNode } from 'react'
 import { Dialog, Input, Modal, ModalOverlay, SearchField } from 'react-aria-components'
 import { copy } from '../../copy'
 import { Button } from '../../ui/Button'
@@ -145,6 +145,7 @@ function WaitingSearch({ value, onChange }: { value: string; onChange: (value: s
 /** Catches the search failing to load (or to show): says so, and lets the next open try again. */
 class LoadFailed extends Component<{ onClose: () => void; children: ReactNode }, { failed: boolean }> {
   state = { failed: false }
+  private failedLine = createRef<HTMLDivElement>()
 
   static getDerivedStateFromError(): { failed: boolean } {
     return { failed: true }
@@ -156,10 +157,24 @@ class LoadFailed extends Component<{ onClose: () => void; children: ReactNode },
     LazySearch = makeLazySearch()
   }
 
+  // The field that had focus went with the search: focus Close, so it stays in the menu (Esc
+  // still closes it, and no letter shortcut acts on the page behind). Before paint, as a layout effect would.
+  componentDidMount(): void {
+    this.focusClose()
+  }
+
+  componentDidUpdate(_props: unknown, previous: { failed: boolean }): void {
+    if (!previous.failed) this.focusClose()
+  }
+
+  private focusClose(): void {
+    if (this.state.failed) this.failedLine.current?.querySelector<HTMLElement>('button')?.focus()
+  }
+
   render(): ReactNode {
     if (!this.state.failed) return this.props.children
     return (
-      <div className="command-failed">
+      <div className="command-failed" ref={this.failedLine}>
         <p role="alert" className="command-failed-text">
           {copy.commands.loadFailed}
         </p>

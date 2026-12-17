@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type JSX } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type JSX } from 'react'
 import {
   Autocomplete,
   Header,
@@ -35,8 +35,9 @@ export function CommandSearch({
   const input = useRef<HTMLInputElement>(null)
   // Focus in the field as it mounts, the caret after any text typed while it loaded (so the next
   // key adds to it). The field that stood in for it had focus and is gone: React Aria's autoFocus
-  // alone does not always bring it back. After that autoFocus (a child's effect runs first).
-  useEffect(() => {
+  // alone does not always bring it back. Before paint, so a key typed in the frame the search
+  // comes in can't land on the page.
+  useLayoutEffect(() => {
     const field = input.current
     if (field === null) return
     if (document.activeElement !== field) field.focus()
