@@ -36,3 +36,6 @@ playwright-report
 # Parallel agent worktrees
 .worktrees/
 .claude/worktrees/
+
+# graphify knowledge graph (rebuilt locally by git hooks)
+graphify-out/

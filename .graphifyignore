@@ -1,0 +1,5 @@
+# graphify: skip bundled font blob and Claude config
+docs/design/brand-kit.html
+.claude/
+graphify-out/
+CLAUDE.md
