@@ -1,4 +1,4 @@
-import type { JSX } from 'react'
+import { memo, type JSX } from 'react'
 import { useSetting } from '../../data/settings'
 import { formatAmount, formatTime } from '../../domain/format'
 import type { Dose } from '../../domain/types'
@@ -13,13 +13,22 @@ import './doses.css'
  * amount and the time of the dose, and its status chip. A Taken chip says when it was taken (R18);
  * the others say only the word, the time being on the row already. The whole row is one button,
  * named by all of that, which opens the log sheet. Under large text the chip drops below the name.
+ * Memoised: `onPress` gets the dose, so a screen can pass one stable function and a row renders again only when its own dose changes.
  */
-export function DoseRow({ dose, tz, onPress }: { dose: Dose; tz: string; onPress: () => void }): JSX.Element {
+export const DoseRow = memo(function DoseRow({
+  dose,
+  tz,
+  onPress,
+}: {
+  dose: Dose
+  tz: string
+  onPress: (dose: Dose) => void
+}): JSX.Element {
   const timeFormat = useSetting('timeFormat')
   const takenAt = dose.status === 'taken' && dose.log ? formatTime(dose.log.at, tz, timeFormat) : undefined
   return (
     <div className="dose-row">
-      <Button variant="secondary" onPress={onPress}>
+      <Button variant="secondary" onPress={() => onPress(dose)}>
         <span className="dose-row-med">
           <MedIcon look={dose.med.look} label={null} />
           <span className="dose-row-text">
@@ -33,7 +42,7 @@ export function DoseRow({ dose, tz, onPress }: { dose: Dose; tz: string; onPress
       </Button>
     </div>
   )
-}
+})
 
 /**
  * A DoseRow while its data loads: the same containers and classes, so the row is as tall as the real
