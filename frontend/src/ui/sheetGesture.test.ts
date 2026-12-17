@@ -1,15 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { DISMISS_DISTANCE_RATIO, DISMISS_VELOCITY, shouldDismiss } from './sheetGesture'
+import { shouldDismiss } from './sheetGesture'
 
 // A sheet 600 px tall: a third of it is 200 px.
 const HEIGHT = 600
 
 describe('shouldDismiss', () => {
-  it('closes past a third of the sheet, or on a quick flick down', () => {
-    expect(DISMISS_DISTANCE_RATIO).toBe(1 / 3)
-    expect(DISMISS_VELOCITY).toBe(500)
-  })
-
   it('keeps a sheet that was not moved', () => {
     expect(shouldDismiss(0, 0, HEIGHT)).toBe(false)
   })

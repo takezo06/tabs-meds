@@ -1,11 +1,12 @@
 import Dexie from 'dexie'
-import { LIMITS, rulesFor, type MedSchedule, type PushSubscriptionJSON, type TimeRule } from '@tabs-meds/shared'
+import { errorKind, isSnoozeFireAtInRange, type MedSchedule, type PushSubscriptionJSON, rulesFor, type TimeRule } from '@tabs-meds/shared'
 import { deviceTimeZone, nowForEvent } from '../clock'
-import { currentPeriod } from '../data/meds'
+import { currentPeriod } from '../domain/doses'
 import { getSetting, setSetting } from '../data/settings'
 import { db } from '../db/db'
 import type { OutboxItem, Settings } from '../domain/types'
 import { createSnooze, deleteSnooze, putRules, putSubscription, type ApiResult, type FetchFn } from './api'
+import { subscriptionJson } from '../push/subscription'
 
 // The queue of changes the reminders server has yet to hear about (DESIGN.md 6.9). Items keep
 // only what they need to be sent: putRules and putSubscription payloads are built when they are
@@ -143,7 +144,7 @@ export function startOutboxTriggers(): () => void {
   let stopped = false
   let retry: ReturnType<typeof setTimeout> | undefined
   const failed = (error: unknown) => {
-    console.error('Outbox flush failed:', error instanceof Error ? error.name : typeof error)
+    console.error('Outbox flush failed:', errorKind(error))
   }
   const arm = (delay: number) => {
     clearTimeout(retry)
@@ -291,9 +292,7 @@ async function send(
       return { outcome: await putSubscription(device, { subscription }, f) }
     }
     case 'createSnooze': {
-      // The server takes only a fireAt from 1 minute to 24 hours ahead (both ends included).
-      const ahead = item.fireAt - now
-      if (ahead < LIMITS.snoozeMinAheadMs || ahead > LIMITS.snoozeMaxAheadMs) {
+      if (!isSnoozeFireAtInRange(item.fireAt, now)) {
         return { outcome: { ok: false, kind: 'dropped' } }
       }
       return { outcome: await createSnooze(device, { snoozeId: item.snoozeId, fireAt: item.fireAt }, f) }
@@ -335,12 +334,8 @@ async function currentPushManager(): Promise<PushManager | undefined> {
 /** The browser's current push subscription, or null when there is none (or no service worker, as in phase 1). */
 async function currentSubscription(): Promise<PushSubscriptionJSON | null> {
   try {
-    const json = (await (await currentPushManager())?.getSubscription())?.toJSON()
-    const endpoint = json?.endpoint
-    const p256dh = json?.keys?.p256dh
-    const auth = json?.keys?.auth
-    if (!endpoint || !p256dh || !auth) return null
-    return { endpoint, keys: { p256dh, auth } }
+    const subscription = await (await currentPushManager())?.getSubscription()
+    return subscription ? subscriptionJson(subscription) : null
   } catch {
     return null
   }

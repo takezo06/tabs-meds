@@ -2,11 +2,11 @@ import { useId, useRef, useState, type FocusEvent, type JSX } from 'react'
 import { useNow, deviceTimeZone } from '../../clock'
 import { copy } from '../../copy'
 import { useSetting } from '../../data/settings'
-import { formatLocalTime } from '../../domain/format'
+import { formatLocalTime, hourCycleOf } from '../../text/format'
 import { Button } from '../../ui/Button'
 import { IconAlert } from '../../ui/icons'
 import { TimeInput } from '../../ui/TimeInput'
-import { hourCycleOf, newTimeEntry, nextRoundHour, sameEntries, tidyTimes, type TimeEntry } from './draft'
+import { newTimeEntry, nextRoundHour, sameEntries, tidyTimes, type TimeEntry } from './draft'
 import './medform.css'
 
 /**

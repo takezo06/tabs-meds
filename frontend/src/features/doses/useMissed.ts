@@ -1,14 +1,14 @@
-import { addDays, localToUtc, zonedParts } from '@tabs-meds/shared'
+import { addDays, DAY_MS, localToUtc, zonedParts } from '@tabs-meds/shared'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo } from 'react'
 import { deviceTimeZone, useNow } from '../../clock'
 import { useLogsBetween } from '../../data/logs'
-import { currentPeriod, useMeds } from '../../data/meds'
+import { useMeds } from '../../data/meds'
 import { getSetting, useSetting } from '../../data/settings'
 import { useSnoozes } from '../../data/snoozes'
-import { dosesOnDate, missedToReview, todayDate } from '../../domain/doses'
+import { courseEndedBefore, dosesOfLastDay, dosesOnDate, missedToReview, todayDate } from '../../domain/doses'
 import type { Dose, DoseLog, LocalDate, Med, Settings, Snooze } from '../../domain/types'
-import type { DoseData } from './actions'
+import type { DoseData } from './doseData'
 
 /** What the missed-dose screen reads. */
 export interface MissedData extends DoseData {
@@ -39,13 +39,6 @@ export interface MissedInputs {
 type Loaded = MissedInputs & { meds: Med[]; logs: DoseLog[]; snoozes: Snooze[]; reviewedUntil: number }
 
 const NONE: never[] = []
-const DAY_MS = 24 * 60 * 60_000
-
-/** Whether the med's course ended before `today`: finishEndedCourses's own rule (its current period's endDate). */
-const endedBefore = (med: Med, today: LocalDate): boolean => {
-  const { endDate } = currentPeriod(med)
-  return endDate !== undefined && endDate < today
-}
 
 /** Whether every input has loaded. */
 export const loaded = (inputs: MissedInputs): inputs is Loaded =>
@@ -56,7 +49,7 @@ export const loaded = (inputs: MissedInputs): inputs is Loaded =>
  * finished already: the ended-course check finishes it on start, but its write can reach `meds` a
  * moment after the check reports done, and the redirect must not open the screen for it in between.
  */
-const asked = ({ meds, today }: Loaded): Med[] => meds.filter((med) => med.status === 'active' && !endedBefore(med, today))
+const asked = ({ meds, today }: Loaded): Med[] => meds.filter((med) => med.status === 'active' && !courseEndedBefore(med, today))
 
 /** The missed doses to ask about now. */
 export function missedNow(inputs: Loaded): Dose[] {
@@ -65,14 +58,8 @@ export function missedNow(inputs: Loaded): Dose[] {
 
 /** R90: the earliest slot of the last 24 hours whose dose is still Due now, or null. */
 function earliestOpen(inputs: Loaded): number | null {
-  const { logs, snoozes, tz, now, today } = inputs
-  const since = now - DAY_MS
-  const meds = asked(inputs)
-  for (let date = zonedParts(since, tz).date; date <= today; date = addDays(date, 1)) {
-    const open = dosesOnDate(meds, logs, snoozes, date, tz, now).find((dose) => dose.status === 'due' && dose.slotAt >= since)
-    if (open) return open.slotAt // oldest first, and the dates go in order
-  }
-  return null
+  const { logs, snoozes, tz, now } = inputs
+  return dosesOfLastDay(asked(inputs), logs, snoozes, tz, now).find((dose) => dose.status === 'due')?.slotAt ?? null
 }
 
 /**

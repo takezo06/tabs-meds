@@ -1,9 +1,10 @@
-import { deviceTimeZone } from '../clock'
+import { errorKind, fromBase64Url } from '@tabs-meds/shared'
 import { logDose } from '../data/logs'
-import { getSetting, setSetting } from '../data/settings'
+import { getSetting } from '../data/settings'
 import { snoozeDose } from '../data/snoozes'
 import { db } from '../db/db'
 import { enqueue, flushOutbox } from '../sync/outbox'
+import { queueRulesIfZoneChanged } from '../sync/timeZone'
 import type { ReminderNote } from './reminder'
 
 // What the service worker (sw.ts) does when a reminder's button is pressed, and when the browser
@@ -74,12 +75,6 @@ async function eachDose(action: 'taken' | 'snooze', doses: NoteDose[], now: numb
   }
 }
 
-/** An error's kind for the log: its name ("QuotaExceededError"), never its message, which could name a med. */
-export function errorKind(error: unknown): string {
-  if (typeof error === 'object' && error !== null && 'name' in error && typeof error.name === 'string') return error.name
-  return typeof error
-}
-
 /** Whether the dose's med still exists and the dose has no log yet. */
 async function openDose(medId: string, slotAt: number): Promise<boolean> {
   if ((await db.meds.get(medId)) === undefined) return false
@@ -99,30 +94,16 @@ export async function renewSubscription(
   const device = await getSetting('device')
   if (device === null) return
   if (newSubscription === null) {
-    await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64UrlBytes(device.vapidKey) })
+    await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromBase64Url(device.vapidKey) })
   }
   await enqueue({ kind: 'putSubscription' }, now)
   await flushOutbox(now)
 }
 
-/** The bytes of a base64url string, as the server gives its VAPID key (DESIGN.md 6.3). */
-function base64UrlBytes(text: string): Uint8Array<ArrayBuffer> {
-  const base64 = text.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(text.length / 4) * 4, '=')
-  const binary = atob(base64)
-  const bytes = new Uint8Array(binary.length)
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
-  return bytes
-}
-
 /**
- * After a push: dose times follow the phone's current zone, so when the zone is not the one last
- * seen (the phone travelled while the app stayed closed), the server gets the rules again, as the
- * page does (webPush checkTimeZone). Queue first, then store the zone, then flush.
+ * After a push: when the phone's zone is not the one last seen (it travelled while the app stayed
+ * closed), the server gets the rules again, as the page does, and the outbox flushes at once.
  */
 export async function followTimeZone(now: number): Promise<void> {
-  const timeZone = deviceTimeZone()
-  if ((await getSetting('lastTimeZone')) === timeZone) return
-  await enqueue({ kind: 'putRules' }, now)
-  await setSetting('lastTimeZone', timeZone)
-  await flushOutbox(now)
+  if (await queueRulesIfZoneChanged(now)) await flushOutbox(now)
 }

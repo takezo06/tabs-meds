@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../src/copy'
-import { formatTime } from '../src/domain/format'
+import { formatTime } from '../src/text/format'
 import { addFirstMed, backOnline, useWebPush, type ApiCall } from './webPush'
 
 // The push journey (Task P2) against a stand-in server: turning reminders on registers the phone

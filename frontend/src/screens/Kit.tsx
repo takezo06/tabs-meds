@@ -34,7 +34,7 @@ const SHAPES: { look: Look; label: string }[] = [
   { look: { shape: 'other', color: 'green' }, label: 'Green pill' },
 ]
 
-// Times as domain/format.ts gives them, with a plain space before AM or PM.
+// Times as text/format.ts gives them, with a plain space before AM or PM.
 const DOSES: { name: string; amount: string; time: string; look: Look; status: DoseStatus; takenAt?: string }[] = [
   { name: 'Metformin', amount: '1 tablet', time: '8:00 AM', look: { shape: 'oval', color: 'white' }, status: 'taken', takenAt: '8:02 AM' },
   { name: 'Vitamin D', amount: '1 capsule', time: '8:00 AM', look: { shape: 'capsule', color: 'yellow' }, status: 'missed' },

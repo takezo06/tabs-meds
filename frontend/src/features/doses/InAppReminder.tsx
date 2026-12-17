@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import { copy } from '../../copy'
-import { formatAmount, formatTime } from '../../domain/format'
+import { formatAmount, formatTime } from '../../text/format'
 import type { Dose } from '../../domain/types'
 import { useRoute } from '../../router'
 import { Banner } from '../../ui/Banner'

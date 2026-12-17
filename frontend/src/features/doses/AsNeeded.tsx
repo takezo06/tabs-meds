@@ -1,8 +1,8 @@
-import { addDays } from '@tabs-meds/shared'
+import { addDays, DAY_MS } from '@tabs-meds/shared'
 import { useId, type JSX } from 'react'
 import { copy } from '../../copy'
 import { isAsNeededLog, todayDate } from '../../domain/doses'
-import { formatAmount, formatTime } from '../../domain/format'
+import { formatAmount, formatTime } from '../../text/format'
 import type { Med } from '../../domain/types'
 import { Button } from '../../ui/Button'
 import { MedIcon } from '../../ui/MedIcon'
@@ -10,7 +10,7 @@ import type { DoseActions } from './actions'
 import type { TodayData } from './useToday'
 import './doses.css'
 
-const WINDOW_MS = 48 * 60 * 60_000
+const WINDOW_MS = 2 * DAY_MS
 
 /** Whether a med is taken as needed now: active, with an as-needed schedule. */
 function isAsNeeded(med: Med): boolean {

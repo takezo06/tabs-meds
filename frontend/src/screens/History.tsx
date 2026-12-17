@@ -6,11 +6,11 @@ import { useLogsBetween } from '../data/logs'
 import { useMeds } from '../data/meds'
 import { useSetting } from '../data/settings'
 import { useSnoozes } from '../data/snoozes'
-import { dayProgress, todayDate } from '../domain/doses'
-import { earliestDate, firstDateOf, historyRows, isAsNeededRow, rowsSince, toCsv, type ExportRange, type HistoryRow } from '../domain/export'
-import { formatAmount, formatFullDate, formatTime } from '../domain/format'
+import { dayProgress, doseKey, todayDate } from '../domain/doses'
+import { earliestDate, firstDateOf, historyRows, isAsNeededRow, rowsSince, toCsv, type ExportRange, type HistoryRow } from '../text/export'
+import { formatAmount, formatFullDate, formatTime } from '../text/format'
 import type { Dose, DoseLog, LocalDate, Med, Settings } from '../domain/types'
-import type { DoseData } from '../features/doses/actions'
+import type { DoseData } from '../features/doses/doseData'
 import { DoseRow, DoseRowSkeleton } from '../features/doses/DoseRow'
 import { LogSheet } from '../features/doses/LogSheet'
 import { navigate } from '../router'
@@ -25,6 +25,7 @@ import { useToast } from '../ui/Toast'
 import { useDelayed } from '../ui/useDelayed'
 import '../features/doses/doses.css'
 import './history.css'
+import { download } from '../lib/download'
 
 /** How many days show at first, and how many more each Show earlier adds. */
 const PAGE_DAYS = 14
@@ -255,7 +256,7 @@ function HistoryDay({ day, data, onOpen }: { day: Day; data: HistoryData; onOpen
       </div>
       <ul className="dose-list">
         {day.rows.map((row) => (
-          <li key={`${row.dose.med.id}|${row.dose.slotAt}`}>
+          <li key={doseKey(row.dose.med.id, row.dose.slotAt)}>
             {isAsNeededRow(row) ? (
               <AsNeededRow dose={row.dose} tz={data.tz} timeFormat={data.timeFormat} />
             ) : (
@@ -352,25 +353,4 @@ function ExportForm({ data, onDone }: { data: HistoryData; onDone: () => void })
       </div>
     </div>
   )
-}
-
-/** How long a downloaded file's object URL is kept. */
-const REVOKE_AFTER_MS = 40_000
-
-/** Saves `blob` as `fileName` through a link made for the purpose, then lets the link and the blob go. */
-function download(blob: Blob, fileName: string): void {
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = fileName
-  link.hidden = true
-  document.body.append(link)
-  try {
-    link.click()
-  } finally {
-    link.remove()
-    // WebKit, and an installed app, may read the file a while after the click: let it go after
-    // 40 s, as FileSaver does.
-    setTimeout(() => URL.revokeObjectURL(url), REVOKE_AFTER_MS)
-  }
 }

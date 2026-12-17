@@ -6,7 +6,7 @@ import { copy } from '../copy'
 import { parseBackup } from '../data/backup'
 import { getSetting, setSetting } from '../data/settings'
 import { db } from '../db/db'
-import { formatLocalTime, formatShortDate } from '../domain/format'
+import { formatLocalTime, formatShortDate } from '../text/format'
 import type { BackupFile } from '../data/backup'
 import { inAppNotifier, type ReminderState } from '../notify/notifier'
 import { OpenCommandMenu } from '../features/commands/openMenu'
@@ -296,7 +296,7 @@ describe('Settings', () => {
     const parsed = parseBackup(await blob.text())
     expect(parsed.ok && parsed.summary).toEqual({ meds: 1, logs: 1, exportedAt: NOW })
     expect(urls.revoke).not.toHaveBeenCalled() // the download is still starting
-    act(() => vi.advanceTimersByTime(1000))
+    act(() => vi.advanceTimersByTime(40_000))
     expect(urls.revoke).toHaveBeenCalledWith('blob:backup')
   })
 

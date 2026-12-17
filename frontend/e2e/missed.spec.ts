@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../src/copy'
-import { formatTime } from '../src/domain/format'
+import { formatTime } from '../src/text/format'
 import type { Med } from '../src/domain/types'
 import { expectScreenDoD, seed } from './helpers'
 

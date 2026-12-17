@@ -5,7 +5,8 @@ import { addMed, deleteMed, finishMed, medCount, restartMed, updateMed, useMeds,
 import { deleteSnooze, snoozesForMed, type Undo } from '../data/snoozes'
 import { sameSchedule, todayDate } from '../domain/doses'
 import type { Med, Snooze } from '../domain/types'
-import { afterWrite, logWriteFailure, queueReminders, undoWith } from '../features/medform/actions'
+import { logWriteFailure } from '../features/medform/actions'
+import { afterWrite, queueReminders, undoWith } from '../features/reminders/queue'
 import { offerRemindersAfterFirstSave } from '../features/reminders/firstSave'
 import {
   draftToInput,

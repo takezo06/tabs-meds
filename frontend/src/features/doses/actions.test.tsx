@@ -13,7 +13,9 @@ import { navigate, useRoute } from '../../router'
 import { TodayScreen } from '../../screens/Today'
 import { makeMed, makeSnooze, resetDb } from '../../test/db'
 import { ToastProvider } from '../../ui/Toast'
-import { notifyInOrder, resetTakeGuard, useDoseActions, type DoseData } from './actions'
+import { notifyInOrder } from '../../notify/calls'
+import { useDoseActions } from './actions'
+import type { DoseData } from './doseData'
 import { pressClock } from './pressGuard'
 import { useTodayDoses } from './useToday'
 
@@ -31,7 +33,6 @@ const logsOf = (medId: string) => db.doseLogs.where('medId').equals(medId).toArr
 
 beforeEach(async () => {
   await resetDb()
-  resetTakeGuard()
   vi.mocked(logDose).mockClear()
 })
 

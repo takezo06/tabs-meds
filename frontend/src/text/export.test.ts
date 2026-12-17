@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { copy } from '../copy'
 import { makeLog, makeMed, makeSnooze } from '../test/db'
 import { earliestDate, historyRows, isAsNeededRow, toCsv, type HistoryRow } from './export'
-import type { Med } from './types'
+import type { Med } from '../domain/types'
 
 const TZ = 'Asia/Manila'
 /** An instant on the wall clock of Manila, on Saturday 5 December 2026 unless another date is given. */

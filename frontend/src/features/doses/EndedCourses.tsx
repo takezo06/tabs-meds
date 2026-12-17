@@ -1,9 +1,10 @@
+import { errorKind } from '@tabs-meds/shared'
 import { useEffect, useEffectEvent, useState } from 'react'
 import { deviceTimeZone, useNow } from '../../clock'
 import { finishEndedCourses } from '../../data/meds'
 import { todayDate } from '../../domain/doses'
 import { useNotifier } from '../../notify/notifier'
-import { errorKind, notifyInOrder, type NotifierCall } from './actions'
+import { notifyInOrder, type NotifierCall } from '../../notify/calls'
 
 /**
  * Finishes every course that ended before today (DESIGN.md §4 "Course ending"): on app start,

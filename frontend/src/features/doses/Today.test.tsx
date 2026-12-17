@@ -3,14 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NowProvider } from '../../clock'
 import { copy } from '../../copy'
 import { db } from '../../db/db'
-import { formatFullDate, formatTime } from '../../domain/format'
+import { formatFullDate, formatTime } from '../../text/format'
 import type { DoseLog, Med } from '../../domain/types'
 import { logAsNeeded, logDose } from '../../data/logs'
 import { inAppNotifier } from '../../notify/notifier'
 import { TodayScreen } from '../../screens/Today'
 import { makeLog, makeMed, makeSnooze, resetDb } from '../../test/db'
 import { ToastProvider } from '../../ui/Toast'
-import { resetTakeGuard } from './actions'
 import { pressClock } from './pressGuard'
 import { InAppReminder } from './InAppReminder'
 
@@ -76,7 +75,6 @@ beforeEach(async () => {
   hold.copies = false
   hold.started = 0
   await resetDb()
-  resetTakeGuard() // the guard is app-wide (R74): no dose stays guarded from one test to the next
   vi.mocked(logDose).mockClear()
   vi.mocked(logAsNeeded).mockClear()
 })

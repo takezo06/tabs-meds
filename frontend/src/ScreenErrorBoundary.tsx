@@ -1,3 +1,4 @@
+import { errorKind } from '@tabs-meds/shared'
 import { Component, type ErrorInfo, type JSX, type ReactNode } from 'react'
 import { copy } from './copy'
 import { Button } from './ui/Button'
@@ -17,7 +18,7 @@ export class ScreenErrorBoundary extends Component<{ children: ReactNode }, { fa
   }
 
   componentDidCatch(error: unknown, _info: ErrorInfo): void {
-    console.error('[app] screen failed:', error instanceof Error ? error.name : typeof error)
+    console.error('[app] screen failed:', errorKind(error))
   }
 
   render(): ReactNode {

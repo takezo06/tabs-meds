@@ -3,6 +3,8 @@ import { db } from '../db/db'
 import {
   COLORS,
   SHAPES,
+  THEMES,
+  TIME_FORMATS,
   UNITS,
   type DoseLog,
   type Med,
@@ -164,8 +166,6 @@ async function write(keys: (keyof Settings)[], contents: Contents): Promise<void
 type Json = Record<string, unknown>
 
 // Runtime lists of unions that types.ts only declares as types. UNITS, SHAPES and COLORS are imported from it.
-const THEMES = ['system', 'light', 'dark'] as const satisfies readonly Settings['theme'][]
-const TIME_FORMATS = ['device', '12h', '24h'] as const satisfies readonly Settings['timeFormat'][]
 const STATUSES = ['active', 'finished'] as const satisfies readonly Med['status'][]
 const ACTIONS = ['taken', 'skipped'] as const satisfies readonly DoseLog['action'][]
 

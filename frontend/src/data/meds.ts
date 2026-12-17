@@ -2,6 +2,7 @@ import { zonedParts } from '@tabs-meds/shared'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { deviceTimeZone } from '../clock'
 import { db } from '../db/db'
+import { courseEndedBefore, currentPeriod } from '../domain/doses'
 import type { Med, MedSchedule, SchedulePeriod, Snooze } from '../domain/types'
 import { nothingToUndo, snoozesForMed, type Undo } from './snoozes'
 
@@ -120,22 +121,19 @@ export async function finishEndedCourses(now: number, tz: string): Promise<{ nam
   const today = zonedParts(now, tz).date
   return db.transaction('rw', db.meds, db.snoozes, async () => {
     const active = await db.meds.where('status').equals('active').toArray()
-    const ended = active.filter((med) => {
-      const { endDate } = currentPeriod(med)
-      return endDate !== undefined && endDate < today
-    })
+    const ended = active.filter((med) => courseEndedBefore(med, today))
     const cancelled: Snooze[] = []
     for (const med of ended) cancelled.push(...(await finish(med, now)).cancelled)
     return { names: ended.map((med) => med.name), cancelled }
   })
 }
 
-/** Every med, oldest first, kept up to date; undefined while loading. */
 /** How many meds are stored (finished ones count), read now: for decisions made at the moment of a save. */
 export async function medCount(): Promise<number> {
   return db.meds.count()
 }
 
+/** Every med, oldest first, kept up to date; undefined while loading. */
 export function useMeds(): Med[] | undefined {
   return useLiveQuery(() => db.meds.toCollection().sortBy('createdAt'))
 }
@@ -162,11 +160,6 @@ function undoChange(before: Med, after: Med, snoozes: Snooze[]): Undo {
       await db.snoozes.bulkPut(snoozes)
       return snoozes
     })
-}
-
-/** The current period: the last one (a med always has one). */
-export function currentPeriod(med: Med): SchedulePeriod {
-  return med.periods[med.periods.length - 1]
 }
 
 /**

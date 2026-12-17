@@ -1,8 +1,8 @@
 import { addDays } from '@tabs-meds/shared'
 import { useId, useState, type CSSProperties, type JSX } from 'react'
 import { copy } from '../copy'
-import { dayProgress, dosesOnDate, lastDayOfCourse, nextGroup } from '../domain/doses'
-import { formatFullDate, formatTime } from '../domain/format'
+import { dayProgress, doseKey, dosesOnDate, lastDayOfCourse, nextGroup } from '../domain/doses'
+import { formatFullDate, formatTime } from '../text/format'
 import type { Dose } from '../domain/types'
 import { useDoseActions } from '../features/doses/actions'
 import { AsNeeded } from '../features/doses/AsNeeded'
@@ -88,7 +88,7 @@ export function TodayScreen(): JSX.Element {
           </h2>
           <ul className="dose-list" data-celebrate={celebrating || undefined}>
             {day.todayDoses.map((dose, index) => (
-              <li key={`${dose.med.id}|${dose.slotAt}`} style={{ '--i': Math.min(index, 7) } as CSSProperties}>
+              <li key={doseKey(dose.med.id, dose.slotAt)} style={{ '--i': Math.min(index, 7) } as CSSProperties}>
                 <DoseRow dose={dose} tz={day.tz} onPress={setSheetDose} />
               </li>
             ))}

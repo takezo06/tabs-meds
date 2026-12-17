@@ -1,7 +1,7 @@
 import type { JSX, Ref } from 'react'
 import { FieldError, Input, Label, Text, TextField } from 'react-aria-components'
 import { copy } from '../../copy'
-import { formatAmount } from '../../domain/format'
+import { formatAmount } from '../../text/format'
 import { UNITS, type Unit } from '../../domain/types'
 import { ChoiceGroup, type Choice } from '../../ui/ChoiceGroup'
 import { IconAlert } from '../../ui/icons'

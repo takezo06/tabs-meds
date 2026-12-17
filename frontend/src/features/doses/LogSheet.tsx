@@ -2,13 +2,15 @@ import { addDays, localToUtc, zonedParts } from '@tabs-meds/shared'
 import { useRef, useState, type JSX } from 'react'
 import { nowForEvent } from '../../clock'
 import { copy } from '../../copy'
-import { formatTime } from '../../domain/format'
+import { formatTime, hourCycleOf } from '../../text/format'
 import type { Dose, LocalTime } from '../../domain/types'
 import { Button } from '../../ui/Button'
 import { Sheet } from '../../ui/Sheet'
 import { TimeInput } from '../../ui/TimeInput'
-import { useDoseActions, type DoseData } from './actions'
+import { useDoseActions } from './actions'
+import type { DoseData } from './doseData'
 import './doses.css'
+import { doseKey } from '../../domain/doses'
 
 /**
  * Fixes a dose's log (Today's rows, History's days): "Metformin, 8:00 AM", then Taken at a time
@@ -27,7 +29,7 @@ export function LogSheet({ dose, onClose, data: day }: { dose: Dose | null; onCl
 
   return (
     <Sheet isOpen={dose !== null} onClose={onClose} title={title}>
-      {shown ? <LogForm key={`${shown.med.id}|${shown.slotAt}`} dose={shown} day={day} onDone={onClose} /> : null}
+      {shown ? <LogForm key={doseKey(shown.med.id, shown.slotAt)} dose={shown} day={day} onDone={onClose} /> : null}
     </Sheet>
   )
 }
@@ -40,7 +42,7 @@ function LogForm({ dose, day, onDone }: { dose: Dose; day: DoseData; onDone: () 
   )
   const [error, setError] = useState<string | undefined>()
   const form = useRef<HTMLDivElement>(null)
-  const hourCycle = day.timeFormat === '12h' ? 12 : day.timeFormat === '24h' ? 24 : undefined
+  const hourCycle = hourCycleOf(day.timeFormat)
 
   /** Shows what to fix under the field, and takes focus there, so a screen reader reads it with the field. */
   function fail(message: string) {

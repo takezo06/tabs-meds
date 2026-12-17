@@ -10,7 +10,6 @@ import {
   type MedColor,
   type MedSchedule,
   type Schedule,
-  type Settings,
   type Shape,
   type Unit,
 } from '../../domain/types'
@@ -198,9 +197,4 @@ export const DEFAULT_COLOR: MedColor = COLORS[0]
 export function lookOf(draft: MedDraft): MedInput['look'] {
   if (draft.shape === null && draft.color === null) return undefined
   return { shape: draft.shape ?? DEFAULT_SHAPE, color: draft.color ?? DEFAULT_COLOR }
-}
-
-/** The Time format setting as a time field's hour cycle: the phone's own for 'device'. */
-export function hourCycleOf(pref: Settings['timeFormat']): 12 | 24 | undefined {
-  return pref === '12h' ? 12 : pref === '24h' ? 24 : undefined
 }

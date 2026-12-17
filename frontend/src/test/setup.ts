@@ -4,6 +4,7 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import 'fake-indexeddb/auto'
 import { afterEach } from 'vitest'
+import { resetTakeGuard } from '../features/doses/doseGuard'
 
 // This file runs in Node, but the app's types (tsconfig.app.json) rightly leave Node's globals out.
 declare const process: { env: Record<string, string | undefined> }
@@ -17,6 +18,7 @@ const hasDom = typeof window !== 'undefined'
 
 afterEach(() => {
   cleanup()
+  resetTakeGuard() // the dose guard is app-wide (R74): no dose stays guarded from one test to the next
   if (hasDom) history.pushState(null, '', '/')
 })
 

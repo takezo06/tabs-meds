@@ -170,7 +170,6 @@ export const copy = {
   // owner: Track D
   meds: {
     title: 'Meds',
-    addTitle: 'Add a med',
     editTitle: 'Edit med', // DRAFT
     // Add a med, in three steps. It is also the first run (onboarding), so all of it is open copy.
     step: (step: number, of: number) => `Step ${step} of ${of}`, // DRAFT

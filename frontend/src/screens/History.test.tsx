@@ -4,9 +4,8 @@ import { NowProvider } from '../clock'
 import { copy } from '../copy'
 import { logDose } from '../data/logs'
 import { db } from '../db/db'
-import { formatFullDate, formatTime } from '../domain/format'
+import { formatFullDate, formatTime } from '../text/format'
 import type { Med } from '../domain/types'
-import { resetTakeGuard } from '../features/doses/actions'
 import { makeLog, makeMed, resetDb } from '../test/db'
 import { ToastProvider } from '../ui/Toast'
 import { HistoryScreen } from './History'
@@ -66,7 +65,6 @@ beforeEach(async () => {
   frozen.on = false
   frozen.loading = false
   await resetDb()
-  resetTakeGuard() // the guard is app-wide (R74): no dose stays guarded from one test to the next
   vi.mocked(logDose).mockClear()
 })
 
@@ -394,7 +392,7 @@ describe('History: export', () => {
     expect(location.pathname + location.search).toBe('/history/report?range=7')
   })
 
-  it('CSV file downloads tabs-meds-history-<today>.csv from a blob, frees its URL, and says so', async () => {
+  it('CSV file downloads tabs-meds-history-<today>.csv from a blob, and says so', async () => {
     await db.doseLogs.add(makeLog({ medId: metformin.id, slotAt: at('08:00', '2026-12-04'), at: at('08:02', '2026-12-04') }))
     const blobs: Blob[] = []
     URL.createObjectURL = vi.fn((blob: Blob) => {
@@ -413,18 +411,10 @@ describe('History: export', () => {
     fireEvent.click(within(sheet).getByRole('radio', { name: copy.history.everything }))
     const csvFile = within(sheet).getByRole('button', { name: copy.history.csvFile })
     await waitFor(() => expect(csvFile).toBeEnabled()) // once every day's logs are in
-    const timers = vi.spyOn(globalThis, 'setTimeout')
     fireEvent.click(csvFile)
 
     const fileName = copy.history.fileName(TODAY)
     await waitFor(() => expect(clicked).toEqual([{ href: 'blob:history', download: fileName }]))
-    // The URL is let go 40 s later, as FileSaver does: WebKit and installed apps read it late (C).
-    const revoke = timers.mock.calls.find(([, delay]) => delay === 40_000)
-    expect(revoke).toBeDefined()
-    expect(URL.revokeObjectURL).not.toHaveBeenCalled()
-    const revokeLater = revoke?.[0] as () => void
-    revokeLater()
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:history')
     expect(blobs[0].type).toBe('text/csv;charset=utf-8')
     // Read as bytes: Blob.text() would drop the BOM it is meant to show.
     const csv = new TextDecoder('utf-8', { ignoreBOM: true }).decode(await blobs[0].arrayBuffer())

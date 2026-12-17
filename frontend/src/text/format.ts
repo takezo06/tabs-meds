@@ -1,6 +1,6 @@
 import { addDays, weekdayOf } from '@tabs-meds/shared'
 import { copy } from '../copy'
-import type { LocalDate, LocalTime, Med, MedSchedule, Schedule, Settings, Unit } from './types'
+import type { LocalDate, LocalTime, Med, MedSchedule, Schedule, Settings, Unit } from '../domain/types'
 
 /**
  * How amounts, times, days, schedules and pill looks read on screen. Pure: no clock, no DOM.
@@ -189,4 +189,9 @@ export function lookLabel(look: Med['look'], unit: Unit): string | null {
   if (look === undefined) return null
   const phrase: (color: string, unitName: string) => string = copy.format.look[look.shape]
   return phrase(copy.format.colors[look.color], copy.format.units[unit].one)
+}
+
+/** The Time format setting as a time field's hour cycle: the phone's own for 'device'. */
+export function hourCycleOf(pref: Settings['timeFormat']): 12 | 24 | undefined {
+  return pref === '12h' ? 12 : pref === '24h' ? 24 : undefined
 }

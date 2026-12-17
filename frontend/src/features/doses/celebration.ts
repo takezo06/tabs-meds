@@ -1,3 +1,4 @@
+import { errorKind } from '@tabs-meds/shared'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
 import { getSetting, setSetting } from '../../data/settings'
@@ -37,7 +38,7 @@ export function useDayCelebration(today: LocalDate, progress: { taken: number; a
     if (firedDay === null) return
     haptic('done')
     setSetting('celebratedOn', firedDay).catch((error: unknown) => {
-      console.warn('Storing the celebrated day failed:', error instanceof Error ? error.name : typeof error)
+      console.warn('Storing the celebrated day failed:', errorKind(error))
     })
   }, [firedDay])
 

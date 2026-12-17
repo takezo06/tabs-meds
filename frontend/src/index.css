@@ -30,7 +30,7 @@ a, button, input, select, textarea, label { touch-action: manipulation; }
 .app main {
   flex: 1;
   width: 100%;
-  max-width: 34rem;
+  max-width: var(--column-max);
   margin: 0 auto;
   padding: var(--space-5) var(--space-4) var(--page-bottom);
 }
@@ -84,7 +84,7 @@ a, button, input, select, textarea, label { touch-action: manipulation; }
   .tabbar a:not([aria-current='page']):hover { color: var(--color-text); }
 }
 
-/* Screen changes cross-fade (router.tsx, ui/viewTransition.ts): the whole transition
+/* Screen changes cross-fade (router.tsx, viewTransition.ts): the whole transition
    takes 200 ms, every part of it (Chromium's own default is 250 ms); with reduced motion
    no transition starts at all. A touch during one ends it (viewTransition.ts). */
 @media (prefers-reduced-motion: no-preference) {

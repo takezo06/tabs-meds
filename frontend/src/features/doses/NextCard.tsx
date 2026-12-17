@@ -1,6 +1,6 @@
 import { useId, type JSX } from 'react'
 import { copy } from '../../copy'
-import { formatAmount, formatTime, lookLabel } from '../../domain/format'
+import { formatAmount, formatTime, lookLabel } from '../../text/format'
 import type { Dose } from '../../domain/types'
 import { Button } from '../../ui/Button'
 import { IconCheck } from '../../ui/icons'
@@ -8,7 +8,7 @@ import { MedIcon } from '../../ui/MedIcon'
 import { SkeletonBlock } from '../../ui/Skeleton'
 import { StatusChip } from '../../ui/StatusChip'
 import type { DoseActions } from './actions'
-import { doseKey, useNextActions } from './nextActions'
+import { pressKey, useNextActions } from './nextActions'
 import { usePressGuard } from './pressGuard'
 import type { TodayData } from './useToday'
 import './doses.css'
@@ -94,7 +94,7 @@ export function NextCard({
  * being taken (and leaving it) changes nothing under this button, so a tap on it right after still counts.
  */
 function TakeOne({ dose, actions }: { dose: Dose; actions: DoseActions }): JSX.Element {
-  const settled = usePressGuard(doseKey(dose))
+  const settled = usePressGuard(pressKey(dose))
   return (
     <Button variant="secondary" onPress={settled(() => void actions.take([dose]))} isDisabled={actions.isTaking(dose)}>
       {copy.today.take}{' '}

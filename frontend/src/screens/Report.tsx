@@ -6,9 +6,9 @@ import { useLogsBetween } from '../data/logs'
 import { useMeds } from '../data/meds'
 import { useSetting } from '../data/settings'
 import { useSnoozes } from '../data/snoozes'
-import { dayProgress, todayDate } from '../domain/doses'
-import { firstDateOf, historyRows, isAsNeededRow, takenAt, type ExportRange, type HistoryRow } from '../domain/export'
-import { formatAmount, formatFullDate, formatShortDate, formatTime } from '../domain/format'
+import { dayProgress, doseKey, todayDate } from '../domain/doses'
+import { firstDateOf, historyRows, isAsNeededRow, takenAt, type ExportRange, type HistoryRow } from '../text/export'
+import { formatAmount, formatFullDate, formatShortDate, formatTime } from '../text/format'
 import type { LocalDate, Settings } from '../domain/types'
 import { Button } from '../ui/Button'
 import { Page } from '../ui/Page'
@@ -149,7 +149,7 @@ function ReportDay({
             const { dose } = row
             const taken = takenAt(row)
             return (
-              <tr role="row" key={`${dose.med.id}|${dose.slotAt}`}>
+              <tr role="row" key={doseKey(dose.med.id, dose.slotAt)}>
                 {/* "As needed" stands alone on a phone's card: no "Time" before it. */}
                 <td role="cell" className="report-time" data-label={asNeeded ? undefined : columns.time}>
                   {asNeeded ? copy.history.asNeeded : time(dose.slotAt)}

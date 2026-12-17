@@ -1,3 +1,4 @@
+import { errorKind } from '@tabs-meds/shared'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { nowForEvent } from '../../clock'
 import { copy } from '../../copy'
@@ -5,136 +6,28 @@ import { clearLog, hasTakenLog, logAsNeeded, logDose } from '../../data/logs'
 import { finishMed } from '../../data/meds'
 import { deleteSnooze, nothingToUndo, snoozeDose, type Undo } from '../../data/snoozes'
 import { lastDayOfCourse, todayDate } from '../../domain/doses'
-import { formatTime } from '../../domain/format'
-import type { Dose, DoseLog, LocalDate, Med, Settings, Snooze } from '../../domain/types'
-import { useNotifier, type Notifier } from '../../notify/notifier'
+import { formatTime } from '../../text/format'
+import type { Dose, Med, Snooze } from '../../domain/types'
+import { notifyInOrder, type NotifierCall } from '../../notify/calls'
+import { useNotifier } from '../../notify/notifier'
 import { haptic } from '../../ui/haptics'
 import { useToast } from '../../ui/Toast'
-
-/**
- * What the dose actions read: the data of the screen they act from (Today's `useTodayDoses`, the
- * missed-dose screen's `useMissedDoses`). Both give the logs of a range of whole days.
- */
-export interface DoseData {
-  /** True until the data has loaded; the lists are empty until then. */
-  loading: boolean
-  now: number
-  tz: string
-  today: LocalDate
-  timeFormat: Settings['timeFormat']
-  /** The logs whose slot lies in [logsFrom, logsTo). */
-  logs: DoseLog[]
-  logsFrom: number
-  logsTo: number
-  snoozes: Snooze[]
-  /** Today's doses: a course ends with the last of them (finishIfLast). */
-  todayDoses: Dose[]
-}
-
-/** What a guard key waits for: true once the write it guarded shows in the data on screen. */
-type Shows = (day: DoseData) => boolean
-
-/** What a write leaves to wait for: `shows` once it is in the data, for the dose at `slotAt`. */
-type Pending = { shows: Shows; slotAt: number }
-
-/**
- * A write that is over: its key stays guarded until `shows`, in any screen's data, or at once when
- * `slotAt` lies outside the range of logs the writing screen had (R87): a write there can never show
- * in that screen, and the dose would stay locked for good. Only the writer's range counts (B): a screen
- * with a narrower range must not free a key whose write can still show where it was made.
- */
-type Written = Pending & { logsFrom: number; logsTo: number }
-
-/** Whether a written key may be written again: what it wrote shows, or never can where it was written. */
-const settled = ({ shows, slotAt, logsFrom, logsTo }: Written, day: DoseData): boolean =>
-  shows(day) || slotAt < logsFrom || slotAt >= logsTo
-
-/** A dose's log and its snooze (one med at one slot), and a med's as-needed log: what the guard keys on. */
-const logKey = (dose: Dose): string => `log|${dose.med.id}|${dose.slotAt}`
-const snoozeKey = (dose: Dose): string => `snooze|${dose.med.id}|${dose.slotAt}`
-const asNeededKey = (med: Med): string => `asNeeded|${med.id}`
-
-/**
- * R74: one double-tap guard for the whole app, shared by the Next card, the log sheet, the
- * as-needed list, the in-app reminder and the missed-dose screen (Review Focus 4). A dose is left alone while it is being
- * written, and after that until the write shows in the data (by then every screen shows it). So
- * the same tap made twice, or from two places at once, writes once, and the one toast's Undo
- * takes it back. Logs, snoozes and as-needed logs each have their own keys.
- */
-const writing = new Set<string>()
-const written = new Map<string, Written>()
-const guardListeners = new Set<() => void>()
-let guardVersion = 0
-
-function guardChanged(): void {
-  guardVersion += 1
-  for (const listener of guardListeners) listener()
-}
-
-function subscribeGuard(listener: () => void): () => void {
-  guardListeners.add(listener)
-  return () => guardListeners.delete(listener)
-}
-
-/** Marks the items being written and returns them, leaving out any already being written or just written. */
-function claim<T>(items: T[], keyOf: (item: T) => string): T[] {
-  const fresh = items.filter((item) => !writing.has(keyOf(item)) && !written.has(keyOf(item)))
-  for (const item of fresh) writing.add(keyOf(item))
-  if (fresh.length > 0) guardChanged()
-  return fresh
-}
-
-/** The write is over: once it succeeded, each key stays guarded until what it wrote shows. */
-function release(keys: string[], shows: Map<string, Written> | null): void {
-  for (const key of keys) {
-    writing.delete(key)
-    const showing = shows?.get(key)
-    if (showing) written.set(key, showing)
-  }
-  guardChanged()
-}
-
-/** An Undo was pressed: the keys may be written again at once. */
-function forget(keys: string[]): void {
-  for (const key of keys) written.delete(key)
-  guardChanged()
-}
-
-/** For tests: forgets every guarded dose. */
-export function resetTakeGuard(): void {
-  writing.clear()
-  written.clear()
-  guardChanged()
-}
-
-/** An error's kind for the log: its name ("QuotaExceededError"), never its message, which could name a med. */
-export function errorKind(error: unknown): string {
-  if (typeof error === 'object' && error !== null && 'name' in error && typeof error.name === 'string') return error.name
-  return typeof error
-}
-
-/** One call to the notifier, named by its kind for the log (never with a med name). */
-export type NotifierCall = { kind: keyof Notifier; run: () => Promise<void> }
-
-/**
- * R81: runs notifier calls one after the other, after `after`, without anyone awaiting them. A
- * call that fails is logged by its kind only and the next one still runs; one that never answers
- * holds up only the calls behind it, never the UI. Returns the chain, for calls that must follow.
- */
-export function notifyInOrder(calls: NotifierCall[], after: Promise<void> = Promise.resolve()): Promise<void> {
-  return calls.reduce(
-    (chain, call) =>
-      // run() inside a promise: one that throws at once is caught and logged like one that rejects (R87).
-      chain.then(() =>
-        Promise.resolve()
-          .then(() => call.run())
-          .catch((error: unknown) => {
-            console.warn('Notifier call failed:', call.kind, errorKind(error))
-          }),
-      ),
-    after,
-  )
-}
+import type { DoseData } from './doseData'
+import {
+  asNeededKey,
+  claim,
+  dropSettled,
+  forget,
+  guardVersionNow,
+  isWriting,
+  logKey,
+  release,
+  snoozeKey,
+  subscribeGuard,
+  type Pending,
+  type Shows,
+  type Written,
+} from './doseGuard'
 
 /** R121: a second as-needed log of the same med from the same screen within this many ms is a double tap. */
 const AS_NEEDED_REPEAT_MS = 2_000
@@ -152,22 +45,13 @@ export function useDoseActions(day: DoseData) {
   const latest = useRef(day)
   /** R121: when this screen last logged each as-needed med, by med id. */
   const lastAsNeeded = useRef(new Map<string, number>())
-  useSyncExternalStore(subscribeGuard, () => guardVersion) // redraw as doses start and stop being written
+  useSyncExternalStore(subscribeGuard, guardVersionNow) // redraw as doses start and stop being written
 
   useEffect(() => {
     latest.current = day
   })
   // Fresh data: a guarded write that shows in it may be written again (E: only those, never all).
-  useEffect(() => {
-    let dropped = false
-    for (const [key, entry] of written) {
-      if (settled(entry, day)) {
-        written.delete(key)
-        dropped = true
-      }
-    }
-    if (dropped) guardChanged()
-  }, [day])
+  useEffect(() => dropSettled(day), [day])
 
   const cancelCalls = (snoozes: Snooze[]): NotifierCall[] =>
     snoozes.map((snooze) => ({ kind: 'cancelSnooze', run: () => notifier.cancelSnooze(snooze.id) }))
@@ -324,10 +208,7 @@ export function useDoseActions(day: DoseData) {
       release(fresh.map(keyOf), shows)
     }
     // The write may already show (the data came back before it returned): then nothing waits for it.
-    if (shows) {
-      for (const [key, entry] of shows) if (settled(entry, latest.current)) written.delete(key)
-      guardChanged()
-    }
+    if (shows) dropSettled(latest.current, shows.keys())
   }
 
   /** Take on the card or the reminder: logs the doses at now. A dose already being written is left out. */
@@ -418,11 +299,11 @@ export function useDoseActions(day: DoseData) {
     clear,
     asNeeded,
     /** Whether a log of this dose is still being written: its Take is off meanwhile. */
-    isTaking: (dose: Dose): boolean => writing.has(logKey(dose)),
+    isTaking: (dose: Dose): boolean => isWriting(logKey(dose)),
     /** Whether a snooze of this dose is still being written: its Snooze is off meanwhile. */
-    isSnoozing: (dose: Dose): boolean => writing.has(snoozeKey(dose)),
+    isSnoozing: (dose: Dose): boolean => isWriting(snoozeKey(dose)),
     /** Whether an as-needed log of this med is still being written: its Log a dose is off meanwhile. */
-    isLoggingAsNeeded: (med: Med): boolean => writing.has(asNeededKey(med)),
+    isLoggingAsNeeded: (med: Med): boolean => isWriting(asNeededKey(med)),
   }
 }
 

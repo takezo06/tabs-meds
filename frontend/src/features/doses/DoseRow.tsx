@@ -1,6 +1,6 @@
 import { memo, type JSX } from 'react'
 import { useSetting } from '../../data/settings'
-import { formatAmount, formatTime } from '../../domain/format'
+import { formatAmount, formatTime } from '../../text/format'
 import type { Dose } from '../../domain/types'
 import { Button } from '../../ui/Button'
 import { MedIcon } from '../../ui/MedIcon'
