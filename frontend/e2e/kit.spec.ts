@@ -816,6 +816,46 @@ test('with reduced motion a flick down closes the sheet where it was let go: no 
   await expect(opener).toBeFocused()
 })
 
+test("Esc on a sheet, Ctrl+K while it falls, then Esc on the menu: focus goes back to the sheet's opener, not to the page body", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/__kit')
+  const { opener, sheet } = await openSampleSheet(page)
+  const menu = page.getByRole('dialog', { name: copy.commands.title })
+
+  // In the page, frame by frame, so Ctrl+K lands inside the fall however slow the machine: focus is
+  // then on nothing (body), which is what the menu would otherwise give back.
+  const falling = await page.evaluate(
+    () =>
+      new Promise<{ sheets: number; focusOnBody: boolean }>((resolve) => {
+        const key = (type: 'keydown' | 'keyup', name: string, ctrlKey = false) =>
+          (document.activeElement ?? document.body).dispatchEvent(
+            new KeyboardEvent(type, { key: name, code: name === 'k' ? 'KeyK' : name, ctrlKey, bubbles: true, cancelable: true, composed: true }),
+          )
+        key('keydown', 'Escape') // the sheet starts to fall
+        key('keyup', 'Escape')
+        // Ctrl+K in the first frame where focus has left the falling sheet (for nothing) and the sheet is still there.
+        const tick = () => {
+          const state = { sheets: document.querySelectorAll('.sheet').length, focusOnBody: document.activeElement === document.body }
+          if (state.sheets > 0 && !state.focusOnBody) return requestAnimationFrame(tick)
+          key('keydown', 'k', true)
+          key('keyup', 'k', true)
+          resolve(state)
+        }
+        requestAnimationFrame(tick)
+      }),
+  )
+  expect(falling, 'Ctrl+K pressed while the sheet was still falling, focus on nothing').toEqual({ sheets: 1, focusOnBody: true })
+  await expect(menu).toBeVisible()
+  await expect(sheet).toHaveCount(0) // the fall ends with the menu open
+
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await expect(opener).toBeFocused()
+  expect(await page.evaluate(() => document.activeElement === document.body), 'focus left on the page body').toBe(false)
+})
+
 test('the 48 px check skips screen-reader-only buttons but still catches small visible ones', async ({ page }) => {
   // React Aria's modal adds a Dismiss button for screen readers in a 1 px clipped box: nothing to tap.
   const hidden =

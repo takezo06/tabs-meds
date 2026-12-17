@@ -2,6 +2,7 @@ import { Component, lazy, Suspense, useEffect, useRef, useState, type ComponentT
 import { Dialog, Modal, ModalOverlay } from 'react-aria-components'
 import { copy } from '../../copy'
 import { Button } from '../../ui/Button'
+import { sheetFocusReturn } from '../../ui/sheetFocus'
 import type { Command } from './commands'
 import './commands.css'
 
@@ -50,6 +51,9 @@ export function CommandMenu({ isOpen, onClose }: { isOpen: boolean; onClose: () 
   // Whether the last choice was a Go command; kept until the menu opens again, as React Aria
   // asks where focus goes a frame after the menu has closed.
   const wentElsewhere = useRef(false)
+  // A sheet's opener, when the menu opens while a sheet still falls: focus is on nothing then
+  // (body), so that is what React Aria would give back. Read as the menu opens.
+  const sheetOpener = useRef<HTMLElement | null>(null)
 
   useEffect(() => whenIdle(() => void loadSearch().catch(() => {})), [])
 
@@ -58,7 +62,10 @@ export function CommandMenu({ isOpen, onClose }: { isOpen: boolean; onClose: () 
   // false). Run any sooner, a command that changes screens would have its new heading's focus
   // taken back by that restore.
   useEffect(() => {
-    if (isOpen) wentElsewhere.current = false
+    if (isOpen) {
+      wentElsewhere.current = false
+      sheetOpener.current = sheetFocusReturn.get()
+    }
     if (isOpen || chosen.current === null) return
     const { run } = chosen.current
     chosen.current = null
@@ -74,10 +81,16 @@ export function CommandMenu({ isOpen, onClose }: { isOpen: boolean; onClose: () 
 
   // Where focus goes as the menu closes: where it was, but for a Go command the page's heading
   // (or nowhere, if it has none that takes focus), never the button that was focused before.
-  const headingOrDefault = <T,>(defaultTarget: T): T | HTMLElement =>
-    wentElsewhere.current
-      ? (document.querySelector<HTMLElement>('main h1') ?? document.querySelector<HTMLElement>('main') ?? defaultTarget)
-      : defaultTarget
+  // Where it was is nothing (body) when the menu opened as a sheet fell: then the sheet's opener,
+  // where the sheet would have given it, or the page's heading if that opener has gone. With no
+  // sheet about, nothing stays nothing (focusing the heading would scroll the page to the top).
+  const heading = () => document.querySelector<HTMLElement>('main h1') ?? document.querySelector<HTMLElement>('main')
+  const restoreTarget = (defaultTarget: HTMLElement | null): HTMLElement | null => {
+    if (wentElsewhere.current) return heading() ?? defaultTarget
+    const lost = defaultTarget === null || defaultTarget === document.body || !defaultTarget.isConnected
+    if (!lost || sheetOpener.current === null) return defaultTarget
+    return sheetOpener.current.isConnected ? sheetOpener.current : (heading() ?? defaultTarget)
+  }
 
   return (
     <ModalOverlay
@@ -87,7 +100,7 @@ export function CommandMenu({ isOpen, onClose }: { isOpen: boolean; onClose: () 
         if (!open) onClose()
       }}
       isDismissable
-      restoreFocus={({ defaultTarget }) => headingOrDefault(defaultTarget)}
+      restoreFocus={({ defaultTarget }) => restoreTarget(defaultTarget as HTMLElement | null)}
     >
       <Modal className="command-modal">
         <Dialog className="command-dialog" aria-label={copy.commands.title}>

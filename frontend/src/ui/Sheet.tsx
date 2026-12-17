@@ -14,6 +14,7 @@ import { useLayoutEffect, useRef, useState, type JSX, type PointerEvent, type Re
 import { Dialog, Heading, Modal, ModalOverlay } from 'react-aria-components'
 import { copy } from '../copy'
 import { Button } from './Button'
+import { sheetFocusReturn } from './sheetFocus'
 import { shouldDismiss } from './sheetGesture'
 import './ui.css'
 
@@ -73,14 +74,18 @@ export function Sheet({
   useLayoutEffect(() => {
     const { opener: element } = opening
     opener.current = element instanceof HTMLElement && element !== document.body ? element : null
+    if (opening.isOpen) sheetFocusReturn.set(opener.current)
   }, [opening])
   // Two sheets leaving together go in one commit, and React Aria, having lost track of which
   // scope is active, gives focus back to nothing. Once they have gone (and React Aria has had
-  // its frame to give focus back), focus still on nothing goes to the latest opener.
+  // its frame to give focus back), focus still on nothing goes to the latest opener. The
+  // opener is kept for an overlay opened during the fall (sheetFocus.ts) until then.
   const giveFocusBack = () => {
     requestAnimationFrame(() => {
       const lost = document.activeElement === null || document.activeElement === document.body
-      if (lost && opener.current?.isConnected && !document.querySelector('.sheet')) opener.current.focus()
+      const gone = !document.querySelector('.sheet')
+      if (lost && opener.current?.isConnected && gone) opener.current.focus()
+      if (gone) sheetFocusReturn.clear(opener.current)
     })
   }
 
