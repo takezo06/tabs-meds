@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { makeLog, makeMed, makeSnooze } from '../test/db'
 import {
-  DUE_WINDOW_MS,
   dayProgress,
   dosesOnDate,
   isAsNeededLog,
@@ -52,7 +51,6 @@ describe('statusOf', () => {
   })
 
   it('is Due now from the slot until exactly 60 minutes after it', () => {
-    expect(DUE_WINDOW_MS).toBe(60 * MINUTE)
     expect(statusOf(slot, undefined, undefined, slot)).toBe('due')
     expect(statusOf(slot, undefined, undefined, slot + 59 * MINUTE)).toBe('due')
     expect(statusOf(slot, undefined, undefined, slot + 60 * MINUTE)).toBe('due')

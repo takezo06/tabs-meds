@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fromBase64Url } from '../../src/push/base64url'
+import { fromBase64Url } from '@tabs-meds/shared'
 import { sendPing, type FetchFn } from '../../src/push/send'
 import { testVapid } from '../helpers/keys'
 

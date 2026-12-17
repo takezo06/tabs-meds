@@ -1,10 +1,12 @@
-import { LIMITS, type PushSubscriptionJSON } from '@tabs-meds/shared'
+import { errorKind, fromBase64Url, isSnoozeFireAtInRange } from '@tabs-meds/shared'
 import { deviceTimeZone, nowForEvent } from '../clock'
 import { getSetting, setSetting } from '../data/settings'
 import { db } from '../db/db'
 import { getVapidKey, registerDevice } from '../sync/api'
 import { enqueue, flushOutbox, startOutboxTriggers } from '../sync/outbox'
 import type { Notifier, ReminderState } from './notifier'
+import { subscriptionJson } from '../push/subscription'
+import { queueRulesIfZoneChanged } from '../sync/timeZone'
 
 // Reminders while the app is closed, by web push (DESIGN.md 4 and 6.9). The server knows only the
 // phone's push subscription, its time zone and its TimeRule[] (no med names); every change goes
@@ -43,7 +45,7 @@ async function state(): Promise<ReminderState> {
     const registration = await navigator.serviceWorker?.getRegistration()
     return (await registration?.pushManager.getSubscription()) ? 'on' : 'off'
   } catch (error) {
-    logFailure('state', errorName(error))
+    logFailure('state', errorKind(error))
     return 'off'
   }
 }
@@ -78,9 +80,9 @@ async function enable(): Promise<ReminderState> {
     const vapidKey = vapid.data.key
     let subscription: PushSubscription
     try {
-      subscription = await subscribeWith(registration.pushManager, base64UrlToBytes(vapidKey))
+      subscription = await subscribeWith(registration.pushManager, fromBase64Url(vapidKey))
     } catch (error) {
-      logFailure('subscribe', errorName(error))
+      logFailure('subscribe', errorKind(error))
       return 'off'
     }
 
@@ -111,11 +113,11 @@ async function enable(): Promise<ReminderState> {
           await setSetting('device', { deviceId, token, vapidKey })
           const now = nowForEvent()
           await enqueue({ kind: 'putRules' }, now)
-          const ahead = (await db.snoozes.toArray()).filter((snooze) => snooze.fireAt - now >= LIMITS.snoozeMinAheadMs)
+          const ahead = (await db.snoozes.toArray()).filter((snooze) => isSnoozeFireAtInRange(snooze.fireAt, now))
           for (const snooze of ahead) await enqueue({ kind: 'createSnooze', snoozeId: snooze.id, fireAt: snooze.fireAt }, now)
         })
       } catch (error) {
-        logFailure('store', errorName(error))
+        logFailure('store', errorKind(error))
         await unsubscribe(subscription)
         return 'off'
       }
@@ -125,11 +127,11 @@ async function enable(): Promise<ReminderState> {
     try {
       await flushOutbox(nowForEvent())
     } catch (error) {
-      logFailure('flush', errorName(error))
+      logFailure('flush', errorKind(error))
     }
     return await state()
   } catch (error) {
-    logFailure('enable', errorName(error))
+    logFailure('enable', errorKind(error))
     return 'off'
   }
 }
@@ -143,16 +145,9 @@ export const webPushNotifier: Notifier = {
   cancelSnooze: (id) => enqueue({ kind: 'deleteSnooze', snoozeId: id }, nowForEvent()),
 }
 
-/**
- * Dose times follow the phone's current zone, so the server's rules must too: when the zone is
- * not the one last seen, store it and send the rules again (a no-op without a device).
- */
+/** The rules follow the phone's zone: sent again when it is not the one last seen (a no-op without a device). */
 export async function checkTimeZone(): Promise<void> {
-  const timeZone = deviceTimeZone()
-  if ((await getSetting('lastTimeZone')) === timeZone) return
-  // Queue first: if storing the zone then fails, the next check only queues the rules once more.
-  await webPushNotifier.syncSchedule()
-  await setSetting('lastTimeZone', timeZone)
+  await queueRulesIfZoneChanged(nowForEvent())
 }
 
 /**
@@ -162,7 +157,7 @@ export async function checkTimeZone(): Promise<void> {
  */
 export function startReminderSync(): () => void {
   const check = () => {
-    checkTimeZone().catch((error: unknown) => logFailure('timeZone', errorName(error)))
+    checkTimeZone().catch((error: unknown) => logFailure('timeZone', errorKind(error)))
   }
   const onVisibilityChange = () => {
     if (document.visibilityState === 'visible') check()
@@ -208,7 +203,7 @@ async function subscribeWith(pushManager: PushManager, key: Uint8Array<ArrayBuff
   try {
     return await pushManager.subscribe(options)
   } catch (error) {
-    if (errorName(error) !== 'InvalidStateError') throw error
+    if (errorKind(error) !== 'InvalidStateError') throw error
     await (await pushManager.getSubscription())?.unsubscribe()
     return pushManager.subscribe(options)
   }
@@ -216,32 +211,14 @@ async function subscribeWith(pushManager: PushManager, key: Uint8Array<ArrayBuff
 
 const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((byte, i) => byte === b[i])
 
-/** A base64url string (the server's VAPID key) as the bytes applicationServerKey takes. */
-function base64UrlToBytes(text: string): Uint8Array<ArrayBuffer> {
-  const base64 = text.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (text.length % 4)) % 4)
-  return Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
-}
-
-/** The subscription as the server takes it, or null when a part is missing. */
-function subscriptionJson(subscription: PushSubscription): PushSubscriptionJSON | null {
-  const json = subscription.toJSON()
-  const endpoint = json.endpoint
-  const p256dh = json.keys?.p256dh
-  const auth = json.keys?.auth
-  if (!endpoint || !p256dh || !auth) return null
-  return { endpoint, keys: { p256dh, auth } }
-}
-
 /** Best effort: a subscription the server never heard of is dropped again. */
 async function unsubscribe(subscription: PushSubscription): Promise<void> {
   try {
     await subscription.unsubscribe()
   } catch (error) {
-    logFailure('unsubscribe', errorName(error))
+    logFailure('unsubscribe', errorKind(error))
   }
 }
-
-const errorName = (error: unknown): string => (error instanceof Error || error instanceof DOMException ? error.name : typeof error)
 
 /** Logs a failed step by kinds (and status) only. */
 function logFailure(step: string, kind: string, status?: number): void {

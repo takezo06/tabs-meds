@@ -13,11 +13,7 @@ afterEach(() => {
 const advance = (ms: number) => act(() => void vi.advanceTimersByTime(ms))
 
 describe('useDelayed', () => {
-  it('waits 300 ms by default', () => {
-    expect(SKELETON_DELAY_MS).toBe(300)
-  })
-
-  it('is false until active has stayed true for the delay, then true', () => {
+  it('is false until active has stayed true for 300 ms (the default delay), then true', () => {
     const { result } = renderHook(() => useDelayed(true))
 
     expect(result.current).toBe(false)

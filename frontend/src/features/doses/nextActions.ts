@@ -35,7 +35,7 @@ export function useNextActions(group: NextGroup | null, actions: DoseActions, op
   // Take all and Snooze act on the whole group; the big Take of a single dose acts on that dose only.
   const groupKey = group === null ? null : `${group.slotAt}|${doses.map((dose) => dose.med.id).join(',')}`
   const settledGroup = usePressGuard(groupKey, options)
-  const settledBig = usePressGuard(group === null ? null : several ? groupKey : doseKey(doses[0]), options)
+  const settledBig = usePressGuard(group === null ? null : several ? groupKey : pressKey(doses[0]), options)
   if (group === null) return null
 
   const take: NextAction = {
@@ -57,4 +57,4 @@ export function useNextActions(group: NextGroup | null, actions: DoseActions, op
 }
 
 /** What one med's own Take acts on: that med's dose at that slot. */
-export const doseKey = (dose: Dose): string => `${dose.slotAt}|${dose.med.id}`
+export const pressKey = (dose: Dose): string => `${dose.slotAt}|${dose.med.id}`

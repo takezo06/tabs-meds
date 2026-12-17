@@ -7,9 +7,8 @@ import { logDose } from '../data/logs'
 import { getSetting, setSetting } from '../data/settings'
 import { db } from '../db/db'
 import { dosesOnDate } from '../domain/doses'
-import { formatTime } from '../domain/format'
+import { formatTime } from '../text/format'
 import type { Med } from '../domain/types'
-import { resetTakeGuard } from '../features/doses/actions'
 import { pressClock } from '../features/doses/pressGuard'
 import { inAppNotifier } from '../notify/notifier'
 import { navigate, useRoute } from '../router'
@@ -87,7 +86,6 @@ function mockPressClock() {
 
 beforeEach(async () => {
   await resetDb()
-  resetTakeGuard()
   vi.mocked(logDose).mockClear()
 })
 

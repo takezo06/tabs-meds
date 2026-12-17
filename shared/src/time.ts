@@ -9,8 +9,8 @@ import type { LocalDate, LocalTime } from './rules'
  * functions trust their input: validate it first (rules validation does).
  */
 
-const MINUTE_MS = 60_000
-const DAY_MS = 86_400_000
+export const MINUTE_MS = 60_000
+export const DAY_MS = 86_400_000
 
 function createFormatter(tz: string): Intl.DateTimeFormat {
   return new Intl.DateTimeFormat('en-US', {

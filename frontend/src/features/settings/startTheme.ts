@@ -1,5 +1,7 @@
+import { errorKind } from '@tabs-meds/shared'
 import { liveQuery } from 'dexie'
 import { getSetting } from '../../data/settings'
+import { withTimeout } from '../../lib/withTimeout'
 import type { Settings } from '../../domain/types'
 import { applyTheme } from '../../ui/theme'
 
@@ -18,16 +20,7 @@ export const THEME_RETRY_MS = 1000
  * open, or one held up (blocked by another tab), never keeps the app from starting.
  */
 export function storedTheme(read: () => Promise<Theme> = () => getSetting('theme')): Promise<Theme> {
-  return Promise.race([
-    read().catch((): Theme => 'system'),
-    new Promise<Theme>((resolve) => setTimeout(() => resolve('system'), THEME_WAIT_MS)),
-  ])
-}
-
-/** An error's kind (its name, such as a DOMException's), never its message, which could hold data. */
-function kindOf(error: unknown): string {
-  const name: unknown = typeof error === 'object' && error !== null ? (error as { name?: unknown }).name : undefined
-  return typeof name === 'string' ? name : typeof error
+  return withTimeout(read().catch((): Theme => 'system'), THEME_WAIT_MS, 'system')
 }
 
 /** What followStoredTheme watches: Dexie's liveQuery, or a stand-in in tests. */
@@ -59,7 +52,7 @@ export function followStoredTheme(
         apply(stored)
       },
       error: (error) => {
-        console.error('Following the theme failed:', kindOf(error))
+        console.error('Following the theme failed:', errorKind(error))
         if (!stopped) retry = setTimeout(follow, THEME_RETRY_MS)
       },
     })

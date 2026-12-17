@@ -1,4 +1,4 @@
-import { toBase64Url } from '../../src/push/base64url'
+import { toBase64Url } from '@tabs-meds/shared'
 import { importVapidKeys, JwtCache } from '../../src/push/vapid'
 
 /**

@@ -113,7 +113,7 @@
 .chip-label {
   min-width: 0;
 }
-/* "Due now" and "8:02 AM" each stay whole (domain/format.ts puts a plain space before
+/* "Due now" and "8:02 AM" each stay whole (text/format.ts puts a plain space before
    AM): under large text the chip wraps only between the word and the time. */
 .chip-word,
 .chip-time {
@@ -275,7 +275,7 @@
 .sheet {
   position: relative; /* over the scrim */
   width: 100%;
-  max-width: 34rem;
+  max-width: var(--column-max);
   max-height: calc(100% - var(--space-6));
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -375,7 +375,7 @@
   z-index: 5; /* over the page, under a sheet */
   inset-inline: 0;
   bottom: max(var(--tabbar-height, 0px), env(safe-area-inset-bottom));
-  max-width: 34rem; /* main's */
+  max-width: var(--column-max);
   margin-inline: auto;
   padding-inline: calc(var(--space-4) + env(safe-area-inset-left)) calc(var(--space-4) + env(safe-area-inset-right));
   /* The gap above the tab bar is the host's own: its height is all the room a toast

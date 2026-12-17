@@ -5,13 +5,12 @@ import { NowProvider } from '../../clock'
 import { copy } from '../../copy'
 import { logDose } from '../../data/logs'
 import { db } from '../../db/db'
-import { formatTime } from '../../domain/format'
+import { formatTime } from '../../text/format'
 import { TodayScreen } from '../../screens/Today'
 import { makeMed, resetDb } from '../../test/db'
 import { stubMatchMedia } from '../../test/matchMedia'
 import { ToastProvider } from '../../ui/Toast'
 import { FINE_POINTER } from '../../ui/useMediaQuery'
-import { resetTakeGuard } from '../doses/actions'
 import { pressClock, SETTLE_MS } from '../doses/pressGuard'
 import { CommandMenu } from './CommandMenu'
 import { CommandSearch } from './CommandSearch'
@@ -94,7 +93,6 @@ const aMoment = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)
 
 beforeEach(async () => {
   await resetDb()
-  resetTakeGuard()
   write.gate = null
   vi.mocked(logDose).mockClear()
   clock.now = 1_000_000

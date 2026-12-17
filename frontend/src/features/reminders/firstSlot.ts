@@ -1,6 +1,5 @@
 import { addDays } from '@tabs-meds/shared'
-import { currentPeriod } from '../../data/meds'
-import { dosesOnDate, todayDate } from '../../domain/doses'
+import { currentPeriod, dosesOnDate, todayDate } from '../../domain/doses'
 import type { Med } from '../../domain/types'
 
 /** How many days ahead to look for a med's first dose: a week holds every weekday. */

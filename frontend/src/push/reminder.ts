@@ -1,9 +1,9 @@
-import { addDays, zonedParts } from '@tabs-meds/shared'
+import { addDays, DAY_MS, zonedParts } from '@tabs-meds/shared'
 import { copy } from '../copy'
 import { getSetting } from '../data/settings'
 import { db } from '../db/db'
 import { dosesOnDate, missedToReview, todayDate } from '../domain/doses'
-import { formatAmount, formatTime } from '../domain/format'
+import { formatAmount, formatTime } from '../text/format'
 import type { Dose, Settings } from '../domain/types'
 
 // The notification a push turns into. The server's push is a content-free ping at the minute a
@@ -20,10 +20,11 @@ export interface ReminderNote {
   actions: boolean
 }
 
+/** The reminder when no dose can be named: no doses known, or building the reminder failed. */
+export const plainReminder = (): ReminderNote => ({ title: copy.push.checkMeds, body: '', tag: 'tabs-dose', doses: [], url: '/today', actions: false })
+
 /** How far a dose's time may be from the ping and still be what it is for: pings come at the minute, give or take. */
 const MATCH_MS = 2 * 60_000
-
-const DAY_MS = 24 * 60 * 60_000
 
 /**
  * The reminder for a ping at `now`: the doses not yet logged (Due now or Later) whose slot, or whose
@@ -52,7 +53,7 @@ export async function buildReminder(now: number, tz: string, pref: Settings['tim
 
   const url: ReminderNote['url'] = missedToReview(meds, logs, snoozes, tz, now, reviewedUntil).length > 0 ? '/missed' : '/today'
   const base = { tag: 'tabs-dose' as const, doses: doses.map(({ med, slotAt }) => ({ medId: med.id, slotAt })), url }
-  if (doses.length === 0) return { title: copy.push.checkMeds, body: '', ...base, actions: false }
+  if (doses.length === 0) return { ...plainReminder(), url }
   if (doses.length === 1) {
     const [{ med }] = doses
     return { title: copy.push.timeFor(med.name, formatAmount(med.amount, med.unit)), body: med.note ?? '', ...base, actions: true }

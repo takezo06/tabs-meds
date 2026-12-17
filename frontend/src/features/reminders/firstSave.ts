@@ -1,5 +1,6 @@
+import { errorKind } from '@tabs-meds/shared'
+import { withTimeout } from '../../lib/withTimeout'
 import type { Notifier, ReminderState } from '../../notify/notifier'
-import { errorKind } from '../doses/actions'
 
 /** How long the first save waits for the notifier before going to Today anyway. */
 const STATE_WAIT_MS = 1000
@@ -10,17 +11,11 @@ const STATE_WAIT_MS = 1000
  * that answers late (after STATE_WAIT_MS), or fails, means Today, as before.
  */
 export async function offerRemindersAfterFirstSave(notifier: Notifier): Promise<boolean> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const late = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), STATE_WAIT_MS)
-  })
   try {
-    const state: ReminderState | null = await Promise.race([notifier.state(), late])
+    const state: ReminderState | null = await withTimeout(notifier.state(), STATE_WAIT_MS, null)
     return state === 'off' || state === 'needsInstall'
   } catch (error) {
     console.warn('Reading the reminder state failed:', errorKind(error))
     return false
-  } finally {
-    clearTimeout(timer)
   }
 }

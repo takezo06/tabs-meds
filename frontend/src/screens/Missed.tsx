@@ -1,9 +1,10 @@
+import { errorKind } from '@tabs-meds/shared'
 import { useEffect, useRef, useState, type JSX } from 'react'
 import { copy } from '../copy'
 import { getSetting, setSetting } from '../data/settings'
-import { formatAmount, formatTime, lookLabel } from '../domain/format'
+import { formatAmount, formatTime, lookLabel } from '../text/format'
 import type { Dose } from '../domain/types'
-import { errorKind, useDoseActions } from '../features/doses/actions'
+import { useDoseActions } from '../features/doses/actions'
 import { usePressGuard } from '../features/doses/pressGuard'
 import { useMissedDoses } from '../features/doses/useMissed'
 import { isAt, navigate, parsePath } from '../router'
@@ -13,8 +14,9 @@ import { MedIcon } from '../ui/MedIcon'
 import { Page } from '../ui/Page'
 import { StatusChip } from '../ui/StatusChip'
 import './missed.css'
+import { doseKey } from '../domain/doses'
 
-const keyOf = (dose: Dose): string => `${dose.med.id}|${dose.slotAt}`
+const keyOf = (dose: Dose): string => doseKey(dose.med.id, dose.slotAt)
 
 /**
  * R89, R90: "reviewed" means the misses that were listed, not the clock. Moves missedReviewedUntil up

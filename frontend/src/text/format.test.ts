@@ -10,8 +10,8 @@ import {
   lookLabel,
   scheduleSummary,
 } from './format'
-import { COLORS, SHAPES, UNITS } from './types'
-import type { LocalDate, MedSchedule, Settings, Unit } from './types'
+import { COLORS, SHAPES, UNITS } from '../domain/types'
+import type { LocalDate, MedSchedule, Settings, Unit } from '../domain/types'
 
 // Words come from copy.format. Digits, signs and punctuation are written out here, so each test shows the
 // shape of the string it expects. Tests run in Asia/Manila (src/test/setup.ts) but pass every zone explicitly.

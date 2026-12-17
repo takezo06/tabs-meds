@@ -1,3 +1,4 @@
+import { errorKind } from '@tabs-meds/shared'
 import { useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type JSX, type ReactNode } from 'react'
 import { FileTrigger, Keyboard } from 'react-aria-components'
 import { version } from '../../package.json'
@@ -8,7 +9,7 @@ import { makeBackup, parseBackup, replaceAllData, type ParsedBackup } from '../d
 import { getSetting, setSetting, useSetting } from '../data/settings'
 import { useSnoozes } from '../data/snoozes'
 import { todayDate } from '../domain/doses'
-import { formatLocalTime, formatShortDate } from '../domain/format'
+import { formatLocalTime, formatShortDate } from '../text/format'
 import type { Settings, Snooze } from '../domain/types'
 import { ariaKeyshortcuts, formatShortcut, isMacLike, SHORTCUTS, type Shortcut } from '../features/commands/keys'
 import { OpenCommandMenu } from '../features/commands/openMenu'
@@ -22,6 +23,7 @@ import { applyTheme } from '../ui/theme'
 import { useToast } from '../ui/Toast'
 import { FINE_POINTER, useMediaQuery } from '../ui/useMediaQuery'
 import './settings.css'
+import { download } from '../lib/download'
 
 const s = copy.settings
 
@@ -39,9 +41,6 @@ const TIME_FORMATS: readonly Choice<Settings['timeFormat']>[] = [
 
 /** The sample time under Time format: 8 in the evening, "8:00 PM" or "20:00". */
 const SAMPLE_TIME = '20:00'
-
-/** How long a saved backup's object URL lives: long enough for any browser to start the download. */
-const REVOKE_AFTER_MS = 1000
 
 // Restore and Delete all data are off from the press until that toast closes, so a
 // second replace can never take the first one's Undo off the screen (rulings R38, R40).
@@ -72,7 +71,7 @@ async function mirrorSnoozes(notifier: Notifier, gone: Snooze[], kept: Snooze[],
     await Promise.all(kept.filter((snooze) => snooze.fireAt > now).map((snooze) => notifier.snooze(snooze)))
     await notifier.syncSchedule()
   } catch (error) {
-    console.error('Reminder sync failed:', error instanceof Error ? error.name : typeof error)
+    console.error('Reminder sync failed:', errorKind(error))
   }
 }
 
@@ -95,21 +94,9 @@ function queueMirror(notifier: Notifier, gone: Snooze[], kept: Snooze[], now: ()
  */
 function saveSetting<K extends 'theme' | 'timeFormat'>(key: K, value: Settings[K], undo: () => void = () => {}): void {
   setSetting(key, value).catch((error: unknown) => {
-    console.error('Saving the setting failed:', error instanceof Error ? error.name : typeof error)
+    console.error('Saving the setting failed:', errorKind(error))
     undo()
   })
-}
-
-/** Downloads `text` as a JSON file named `name`. */
-function download(name: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = name
-  document.body.append(link)
-  link.click()
-  link.remove()
-  setTimeout(() => URL.revokeObjectURL(url), REVOKE_AFTER_MS)
 }
 
 /** A section with its own heading, which names it for screen readers. */
@@ -206,7 +193,7 @@ export function SettingsScreen(): JSX.Element {
     setProblem(null)
     try {
       const backup = await makeBackup(now)
-      download(`tabs-meds-backup-${todayDate(now, deviceTimeZone())}.json`, JSON.stringify(backup))
+      download(new Blob([JSON.stringify(backup)], { type: 'application/json' }), `tabs-meds-backup-${todayDate(now, deviceTimeZone())}.json`)
     } catch {
       setProblem(s.saveError)
     }

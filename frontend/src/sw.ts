@@ -1,9 +1,10 @@
+import { errorKind } from '@tabs-meds/shared'
 import { cleanupOutdatedCaches, matchPrecache, precacheAndRoute } from 'workbox-precaching'
 import { deviceTimeZone } from './clock'
 import { copy } from './copy'
 import { getSetting } from './data/settings'
-import { errorKind, followTimeZone, noteData, renewSubscription, snoozeDoses, takeDoses, type NoteData } from './push/handlers'
-import { buildReminder, type ReminderNote } from './push/reminder'
+import { followTimeZone, noteData, renewSubscription, snoozeDoses, takeDoses, type NoteData } from './push/handlers'
+import { buildReminder, plainReminder, type ReminderNote } from './push/reminder'
 
 // The service worker (vite-plugin-pwa, injectManifest). It keeps the app working offline, shows
 // the reminder a push asks for, and acts on the reminder's buttons. The server's push carries
@@ -86,7 +87,7 @@ async function showReminder(now: number): Promise<void> {
     note = await buildReminder(now, deviceTimeZone(), await getSetting('timeFormat'))
   } catch (error) {
     logFailure('push (building the reminder)', error)
-    note = { title: copy.push.checkMeds, body: '', tag: 'tabs-dose', doses: [], url: '/today', actions: false }
+    note = plainReminder()
   }
   const data: NoteData = { doses: note.doses, url: note.url }
   const options: ReminderOptions = {

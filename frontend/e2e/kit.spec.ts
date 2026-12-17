@@ -43,7 +43,7 @@ async function toTheBottom(page: Page, control: Locator): Promise<void> {
   expect(box.y + box.height, 'the control at the bottom of the window').toBeCloseTo(page.viewportSize()!.height - 4, 0)
 }
 
-/** Times inside root ("8:02 AM", from domain/format.ts): how many, and those that run over two lines. */
+/** Times inside root ("8:02 AM", from text/format.ts): how many, and those that run over two lines. */
 function timesIn(root: Locator): Promise<{ count: number; split: string[] }> {
   return root.evaluate((element) => {
     const result = { count: 0, split: [] as string[] }

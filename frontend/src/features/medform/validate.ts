@@ -1,4 +1,4 @@
-import { LIMITS } from '@tabs-meds/shared'
+import { isCalendarDate, isLocalTime, LIMITS } from '@tabs-meds/shared'
 import { copy } from '../../copy'
 import type { MedInput } from '../../data/meds'
 import { COLORS, SHAPES, UNITS, type LocalDate, type LocalTime, type Schedule } from '../../domain/types'
@@ -6,8 +6,6 @@ import { COLORS, SHAPES, UNITS, type LocalDate, type LocalTime, type Schedule } 
 /** An error in words for each field that is wrong; `times` covers the times of the schedule. */
 export type MedErrors = Partial<Record<keyof MedInput | 'times', string>>
 
-const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/
-const DATE = /^(\d{4})-(\d{2})-(\d{2})$/
 const DAYS_IN_WEEK = 7
 /** The most of a med taken at once, in its unit: the stepper stops there too. */
 export const MAX_AMOUNT = 100
@@ -101,7 +99,7 @@ function checkSchedule(schedule: Schedule | undefined, errors: MedErrors): Sched
       const hoursOk =
         Number.isInteger(everyHours) && everyHours >= LIMITS.minEveryHours && everyHours <= LIMITS.maxEveryHours
       if (!hoursOk) errors.schedule = e.everyHours
-      const timeOk = typeof startTime === 'string' && TIME.test(startTime)
+      const timeOk = isLocalTime(startTime)
       if (!timeOk) errors.times = e.startTime
       return hoursOk && timeOk ? { kind: 'interval', everyHours, startTime } : null
     }
@@ -120,7 +118,7 @@ function checkTimes(times: readonly LocalTime[] | undefined, errors: MedErrors):
     errors.times = e.noTimes
     return null
   }
-  if (!times.every((time) => typeof time === 'string' && TIME.test(time))) {
+  if (!times.every((time) => isLocalTime(time))) {
     errors.times = e.badTime
     return null
   }
@@ -144,16 +142,7 @@ function checkDays(days: readonly number[] | undefined): number[] | null {
  * the calendar, then "Check the year." unless its year is in `years`.
  */
 function dateError(value: string, notADate: string, years: { first: number; last: number }): string | null {
-  const match = DATE.exec(value)
-  if (match === null || !isCalendarDate(Number(match[1]), Number(match[2]), Number(match[3]))) return notADate
-  const year = Number(match[1])
+  if (!isCalendarDate(value)) return notADate
+  const year = Number(value.slice(0, 4))
   return year >= years.first && year <= years.last ? null : copy.meds.errors.year
-}
-
-/** Whether the day exists, with the same leap-year arithmetic as the server (shared/src/validate.ts). */
-function isCalendarDate(year: number, month: number, day: number): boolean {
-  if (month < 1 || month > 12 || day < 1) return false
-  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
-  const daysInMonth = month === 2 ? (leap ? 29 : 28) : month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31
-  return day <= daysInMonth
 }

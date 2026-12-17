@@ -1,3 +1,4 @@
+import { DAY_MS, errorKind } from '@tabs-meds/shared'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useRef, type JSX } from 'react'
 import { nowForEvent } from '../../clock'
@@ -7,13 +8,12 @@ import type { Med } from '../../domain/types'
 import { Link } from '../../router'
 import { Button } from '../../ui/Button'
 import { useToast } from '../../ui/Toast'
-import { errorKind } from '../doses/actions'
 import { hasSchedule } from './firstSlot'
 import { useReminderState } from './useReminderState'
 import './reminders.css'
 
 const r = copy.reminders
-const HIDE_FOR_MS = 7 * 24 * 60 * 60_000
+const HIDE_FOR_MS = 7 * DAY_MS
 
 /**
  * Today's one calm line when reminders can't reach this phone while Tabs is closed (R116):

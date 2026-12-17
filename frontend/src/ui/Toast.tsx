@@ -1,3 +1,4 @@
+import { errorKind } from '@tabs-meds/shared'
 /* oxlint-disable react/only-export-components -- the toast contract keeps useToast and useAnnounce beside the provider they need; editing this file reloads the page in development */
 import {
   createContext,
@@ -18,7 +19,7 @@ import './ui.css'
 
 /** What useToast() shows: one short line, and Undo when the action can be taken back. */
 export interface ToastOptions {
-  /** The words, ready to show. Times come from domain/format.ts and never split. */
+  /** The words, ready to show. Times come from text/format.ts and never split. */
   message: string
   /**
    * Offered as an Undo button. Once pressed, the toast stays until it has finished. If
@@ -227,7 +228,7 @@ export function ToastProvider({ children }: { children: ReactNode }): JSX.Elemen
         // The person must know the undo didn't happen, for as long as the toast it undid
         // would have stayed: after a persistent toast, until closed. The log names the
         // kind of error only: its message could name a med.
-        console.error('Undo failed:', error instanceof Error ? error.name : typeof error)
+        console.error('Undo failed:', errorKind(error))
         const persistent = target.persistent || (waitingFailure.current?.persistent ?? false)
         const showing = current.current
         if (showing !== null && showing !== target && showing.undo !== undefined) {

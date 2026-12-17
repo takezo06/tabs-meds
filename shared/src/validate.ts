@@ -111,8 +111,13 @@ function checkTimes(value: unknown, path: string): string | null {
   return null
 }
 
+/** Whether `value` is a time of day as "HH:MM", 00:00 to 23:59. */
+export function isLocalTime(value: unknown): value is string {
+  return typeof value === 'string' && TIME.test(value)
+}
+
 function checkTime(value: unknown, path: string): string | null {
-  return typeof value === 'string' && TIME.test(value) ? null : `${path} must be HH:MM`
+  return isLocalTime(value) ? null : `${path} must be HH:MM`
 }
 
 /** At most one entry per weekday: the sweep tests every entry on every scanned date. */
@@ -151,7 +156,7 @@ function checkEndDate(rule: Record<string, unknown>, path: string): string | nul
   return (endDate as string) < (rule.startDate as string) ? `${path}.endDate must not be before startDate` : null
 }
 
-function isCalendarDate(value: string): boolean {
+export function isCalendarDate(value: string): boolean {
   const match = DATE.exec(value)
   if (match === null) return false
   const year = Number(match[1])

@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../src/copy'
-import { formatFullDate, formatTime } from '../src/domain/format'
+import { formatFullDate, formatTime } from '../src/text/format'
 import type { DoseLog, Med } from '../src/domain/types'
 import { expectScreenDoD, seed } from './helpers'
 

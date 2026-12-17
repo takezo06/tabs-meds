@@ -1,15 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { fromBase64Url, toBase64Url } from '../../src/push/base64url'
+import { fromBase64Url, toBase64Url } from '@tabs-meds/shared'
 import { createVapidJwt, importVapidKeys, JwtCache, vapidAuthHeader } from '../../src/push/vapid'
 import { testVapid } from '../helpers/keys'
-
-describe('base64url', () => {
-  it('round-trips without padding', () => {
-    const b = new Uint8Array([251, 255, 0, 1])
-    expect(toBase64Url(b)).toBe('-_8AAQ')
-    expect(fromBase64Url('-_8AAQ')).toEqual(b)
-  })
-})
 
 describe('VAPID JWT', () => {
   it('has ES256 header and the spec claims', async () => {
@@ -47,6 +39,18 @@ describe('importVapidKeys', () => {
     expect(keys.privateKey.extractable).toBe(false)
     expect(keys.privateKey.usages).toEqual(['sign'])
   })
+
+  it('refuses a public key that is not the half of the private key, by error name only', async () => {
+    const { privateJwk } = await testVapid()
+    const other = (await testVapid()).publicKey
+    await expect(importVapidKeys(other, privateJwk)).rejects.toMatchObject({ name: 'VapidConfigError', message: '' })
+  })
+
+  it('refuses an empty public key', async () => {
+    const { privateJwk } = await testVapid()
+    await expect(importVapidKeys('', privateJwk)).rejects.toMatchObject({ name: 'VapidConfigError' })
+  })
+
 })
 
 describe('JwtCache', () => {

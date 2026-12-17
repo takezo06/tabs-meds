@@ -1,6 +1,7 @@
+import { errorKind } from '@tabs-meds/shared'
 import type { Env } from '../env'
 import { runPurge } from './purge'
-import { errorName, runSweep } from './sweep'
+import { runSweep } from './sweep'
 
 /**
  * Cron dispatch: every minute the sweep, daily at 03:00 UTC the purge. Both are awaited here, so no
@@ -12,6 +13,6 @@ export async function scheduled(controller: ScheduledController, env: Env, _ctx:
     if (controller.cron === '* * * * *') await runSweep(env, controller.scheduledTime)
     else if (controller.cron === '0 3 * * *') await runPurge(env, controller.scheduledTime)
   } catch (err) {
-    console.log(JSON.stringify({ cron: { error: errorName(err) } }))
+    console.log(JSON.stringify({ cron: { error: errorKind(err) } }))
   }
 }

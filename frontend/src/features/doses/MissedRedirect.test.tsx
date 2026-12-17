@@ -8,11 +8,10 @@ import { finishEndedCourses } from '../../data/meds'
 import { getSetting, setSetting } from '../../data/settings'
 import { db } from '../../db/db'
 import { missedToReview } from '../../domain/doses'
-import { formatTime } from '../../domain/format'
+import { formatTime } from '../../text/format'
 import type { Med } from '../../domain/types'
 import { navigate, useRoute } from '../../router'
 import { makeMed, resetDb } from '../../test/db'
-import { resetTakeGuard } from './actions'
 import { MissedRedirect } from './MissedRedirect'
 
 // Counts the looks at the missed doses while keeping the real one (H).
@@ -69,7 +68,6 @@ function renderRedirect(now = NOW, checks = 0) {
 
 beforeEach(async () => {
   await resetDb()
-  resetTakeGuard()
   vi.mocked(finishEndedCourses).mockClear()
 })
 

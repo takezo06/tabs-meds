@@ -1,4 +1,4 @@
-import { addDays, localToUtc, scheduleToRule, slotsOnDate, zonedParts } from '@tabs-meds/shared'
+import { addDays, DAY_MS, localToUtc, scheduleToRule, slotsOnDate, zonedParts } from '@tabs-meds/shared'
 import type { Dose, DoseLog, DoseStatus, LocalDate, Med, Schedule, SchedulePeriod, Snooze } from './types'
 
 /**
@@ -12,8 +12,6 @@ import type { Dose, DoseLog, DoseStatus, LocalDate, Med, Schedule, SchedulePerio
 
 /** How long a dose stays Due now after its slot, or after its latest snooze. */
 export const DUE_WINDOW_MS = 60 * 60_000
-
-const DAY_MS = 24 * 60 * 60_000
 
 /**
  * The state of a dose at `now`. A log decides it outright. Otherwise the dose is Later before its
@@ -129,15 +127,9 @@ export function missedToReview(
   now: number,
   reviewedUntil: number,
 ): Dose[] {
-  const since = now - DAY_MS
-  const today = todayDate(now, tz)
-  const missed: Dose[] = []
-  for (let date = zonedParts(since, tz).date; date <= today; date = addDays(date, 1)) {
-    for (const dose of dosesOnDate(meds, logs, snoozes, date, tz, now)) {
-      if (dose.status === 'missed' && dose.slotAt >= since && dose.slotAt > reviewedUntil) missed.push(dose)
-    }
-  }
-  return missed.sort(bySlotThenMed)
+  return dosesOfLastDay(meds, logs, snoozes, tz, now)
+    .filter((dose) => dose.status === 'missed' && dose.slotAt > reviewedUntil)
+    .sort(bySlotThenMed)
 }
 
 /** Whether `date` is the end date of the med's current (last) period: "Last day of Amoxicillin." */
@@ -183,8 +175,33 @@ function nearDate(date: LocalDate): { start: number; end: number } {
   return { start: midnightUtc - DAY_MS, end: midnightUtc + 2 * DAY_MS }
 }
 
+/** The current period: the last one (a med always has one). */
+export function currentPeriod(med: Med): SchedulePeriod {
+  return med.periods[med.periods.length - 1]
+}
+
+/** Whether the med's course ended before `today`: its current period has an end date earlier than today. */
+export function courseEndedBefore(med: Med, today: LocalDate): boolean {
+  const { endDate } = currentPeriod(med)
+  return endDate !== undefined && endDate < today
+}
+
+/**
+ * The doses whose slot is at most 24 hours before `now`, oldest date first. It looks at every local date
+ * from the one 24 hours ago through today, so a dose from late yesterday counts after midnight.
+ */
+export function dosesOfLastDay(meds: Med[], logs: DoseLog[], snoozes: Snooze[], tz: string, now: number): Dose[] {
+  const since = now - DAY_MS
+  const today = todayDate(now, tz)
+  const doses: Dose[] = []
+  for (let date = zonedParts(since, tz).date; date <= today; date = addDays(date, 1)) {
+    for (const dose of dosesOnDate(meds, logs, snoozes, date, tz, now)) if (dose.slotAt >= since) doses.push(dose)
+  }
+  return doses
+}
+
 /** One med's dose at one slot. Logs and snoozes are matched by this. */
-function doseKey(medId: string, slotAt: number): string {
+export function doseKey(medId: string, slotAt: number): string {
   return `${medId}|${slotAt}`
 }
 

@@ -1,6 +1,6 @@
 /* oxlint-disable react/only-export-components -- the router contract keeps Link beside the functions it uses; editing this file reloads the page in development, which suits its module state */
 import { useMemo, useSyncExternalStore, type JSX, type MouseEvent, type ReactNode } from 'react'
-import { runViewTransition } from './ui/viewTransition'
+import { runViewTransition } from './viewTransition'
 
 // A small hand-written router on the History API (spec "Routing": no router library).
 
@@ -141,7 +141,7 @@ export function isAt(route: Route): boolean {
 /**
  * Goes to a route, adding a history entry unless `replace`. `search` is appended
  * to the path as given, with its "?" (e.g. '?range=30'). Another screen cross-fades in
- * (ui/viewTransition.ts): the listeners hear of it once the browser has captured the
+ * (viewTransition.ts): the listeners hear of it once the browser has captured the
  * old one. A change of the query string alone is the same screen, and never fades.
  */
 export function navigate(route: Route, opts: { replace?: boolean; search?: string } = {}): void {

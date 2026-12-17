@@ -1,3 +1,4 @@
+import { errorKind } from '@tabs-meds/shared'
 import { Component, createRef, lazy, Suspense, useEffect, useRef, useState, type ComponentType, type JSX, type ReactNode } from 'react'
 import { Dialog, Input, Modal, ModalOverlay, SearchField } from 'react-aria-components'
 import { copy } from '../../copy'
@@ -153,7 +154,7 @@ class LoadFailed extends Component<{ onClose: () => void; children: ReactNode },
 
   componentDidCatch(error: unknown): void {
     // Its kind only (ChunkLoadError, TypeError): never a message, which could hold anything.
-    console.error('The command menu failed to load:', error instanceof Error ? error.name : typeof error)
+    console.error('The command menu failed to load:', errorKind(error))
     LazySearch = makeLazySearch()
   }
 

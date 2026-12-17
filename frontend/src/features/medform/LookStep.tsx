@@ -1,6 +1,6 @@
 import type { JSX } from 'react'
 import { copy } from '../../copy'
-import { lookLabel } from '../../domain/format'
+import { lookLabel } from '../../text/format'
 import { COLORS, SHAPES, type Med, type MedColor, type Shape } from '../../domain/types'
 import { ChoiceGroup } from '../../ui/ChoiceGroup'
 import { MedIcon } from '../../ui/MedIcon'

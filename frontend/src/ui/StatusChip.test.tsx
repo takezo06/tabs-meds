@@ -22,7 +22,7 @@ describe('StatusChip', () => {
   })
 
   it('shows the time exactly as given', () => {
-    // domain/format.ts gives "8:02 AM", with a plain space.
+    // text/format.ts gives "8:02 AM", with a plain space.
     const { container } = render(<StatusChip status="taken" time="8:02 AM" />)
 
     expect(container.textContent).toBe(`${copy.status.taken} 8:02 AM`)

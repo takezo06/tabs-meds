@@ -10,7 +10,7 @@ import {
   updateSubscription,
   type DeviceRow,
 } from '../../src/db/devices'
-import { fromBase64Url } from '../../src/push/base64url'
+import { fromBase64Url } from '@tabs-meds/shared'
 import type { FetchFn } from '../../src/push/send'
 import { testVapid } from '../helpers/keys'
 

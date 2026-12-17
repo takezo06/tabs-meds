@@ -1,7 +1,6 @@
-import type { MedSchedule } from '@tabs-meds/shared'
+import type { LocalDate, MedSchedule } from '@tabs-meds/shared'
 
 export type { LocalDate, LocalTime, Schedule, MedSchedule } from '@tabs-meds/shared'
-import type { LocalDate } from '@tabs-meds/shared'
 
 export const UNITS = ['tablet', 'capsule', 'ml', 'drop', 'puff', 'injection', 'sachet', 'patch'] as const
 export const SHAPES = ['round', 'oval', 'capsule', 'liquid', 'injection', 'inhaler', 'other'] as const
@@ -53,9 +52,12 @@ export interface Dose {
   snoozedUntil?: number
 }
 
+export const THEMES = ['system', 'light', 'dark'] as const
+export const TIME_FORMATS = ['device', '12h', '24h'] as const
+
 export interface Settings {
-  theme: 'system' | 'light' | 'dark'
-  timeFormat: 'device' | '12h' | '24h'
+  theme: (typeof THEMES)[number]
+  timeFormat: (typeof TIME_FORMATS)[number]
   missedReviewedUntil: number // unix ms; missed doses at or before this are not shown on the missed screen
   remindersHiddenUntil: number // "Reminders are off" line dismissed until
   device: { deviceId: string; token: string; vapidKey: string } | null // phase 2

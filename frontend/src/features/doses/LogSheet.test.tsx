@@ -3,11 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NowProvider } from '../../clock'
 import { copy } from '../../copy'
 import { db } from '../../db/db'
-import { formatTime } from '../../domain/format'
+import { formatTime } from '../../text/format'
 import type { Dose, Med } from '../../domain/types'
 import { makeMed, resetDb } from '../../test/db'
 import { ToastProvider } from '../../ui/Toast'
-import { resetTakeGuard } from './actions'
 import { LogSheet } from './LogSheet'
 import { useTodayDoses } from './useToday'
 import { logDose } from '../../data/logs'
@@ -59,7 +58,6 @@ const pressTaken = () => fireEvent.click(screen.getByRole('button', { name: copy
 
 beforeEach(async () => {
   await resetDb()
-  resetTakeGuard() // the guard is app-wide (R74): no dose stays guarded from one test to the next
   await db.meds.add(losartan)
 })
 

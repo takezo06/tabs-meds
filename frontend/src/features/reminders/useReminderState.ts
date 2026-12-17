@@ -1,8 +1,8 @@
+import { errorKind } from '@tabs-meds/shared'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
 import { getSetting } from '../../data/settings'
 import { useNotifier, type ReminderState } from '../../notify/notifier'
-import { errorKind } from '../doses/actions'
 
 // What the reminder channel does now (R112), for /reminders, Today's line and Settings.
 

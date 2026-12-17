@@ -10,12 +10,13 @@ import { ChoiceGroup, type Choice } from '../../ui/ChoiceGroup'
 import { IconAlert, IconCheck } from '../../ui/icons'
 import { TimeInput } from '../../ui/TimeInput'
 import { DateInputField } from './DateInputField'
-import { hourCycleOf, type MedDraft } from './draft'
+import { type MedDraft } from './draft'
 import { MedTextField } from './NameStep'
 import { Stepper } from './Stepper'
 import { TimesField } from './TimesField'
 import type { MedErrors } from './validate'
 import './medform.css'
+import { hourCycleOf } from '../../text/format'
 
 type Kind = Schedule['kind']
 

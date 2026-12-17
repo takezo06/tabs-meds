@@ -1,6 +1,7 @@
+import { DAY_MS } from '@tabs-meds/shared'
 import type { Env } from '../env'
 
-const PURGE_AFTER_MS = 180 * 86_400_000
+const PURGE_AFTER_MS = 180 * DAY_MS
 
 /**
  * Deletes phones not seen for more than 180 days (`last_seen_at` strictly before the cutoff). Their

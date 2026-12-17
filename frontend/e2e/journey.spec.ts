@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../src/copy'
-import { formatAmount, formatFullDate, formatTime } from '../src/domain/format'
+import { formatAmount, formatFullDate, formatTime } from '../src/text/format'
 import { expectA11yBothThemes } from './helpers'
 
 // Phase 1, end to end (Task P1): one person's first day and the next morning, on the real app

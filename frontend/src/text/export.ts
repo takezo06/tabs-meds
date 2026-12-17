@@ -1,8 +1,8 @@
 import { addDays, zonedParts } from '@tabs-meds/shared'
 import { copy } from '../copy'
-import { dosesOnDate, isAsNeededLog, todayDate } from './doses'
+import { dosesOnDate, isAsNeededLog, todayDate } from '../domain/doses'
 import { formatAmount, formatTime } from './format'
-import type { Dose, DoseLog, LocalDate, Med, Settings, Snooze } from './types'
+import type { Dose, DoseLog, LocalDate, Med, Settings, Snooze } from '../domain/types'
 
 /**
  * History's days (F2): the past doses, newest day first, for the History screen, the printable
