@@ -1,0 +1,164 @@
+/* The command menu (CommandMenu.tsx): a panel near the top of a dimmed page, as wide as a
+   sheet at most, clear of the notch. It appears and goes at once: no motion to turn off. */
+
+.command-overlay {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 10; /* as a sheet: over the page, the tab bar and the toast */
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  /* React Aria sets the visible viewport's height, so an on-screen keyboard never hides the list. */
+  height: var(--visual-viewport-height, 100dvh);
+  padding: calc(var(--space-4) + env(safe-area-inset-top)) calc(var(--space-3) + env(safe-area-inset-right))
+    calc(var(--space-4) + env(safe-area-inset-bottom)) calc(var(--space-3) + env(safe-area-inset-left));
+  background: var(--color-scrim);
+}
+@media (min-height: 40rem) {
+  .command-overlay {
+    padding-top: calc(10vh + env(safe-area-inset-top));
+  }
+}
+
+.command-modal {
+  display: flex;
+  width: 100%;
+  max-width: 34rem;
+  max-height: 100%;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  corner-shape: squircle;
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+/* The search stays at the top; the list under it scrolls. */
+.command-dialog {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+  outline: none; /* React Aria may focus the dialog itself; the search field shows the focus */
+}
+
+.command-search {
+  flex: none;
+  padding: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+.command-input {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--target-min);
+  padding: var(--space-2) var(--space-3);
+  border: 2px solid var(--color-control-border);
+  border-radius: var(--radius-control);
+  corner-shape: squircle;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-body);
+}
+.command-input::placeholder {
+  color: var(--color-text-muted);
+  opacity: 1;
+}
+.command-input[data-focused] {
+  border-color: var(--color-primary);
+}
+/* The browser's own clear button: the field has none of its own; Esc clears it. */
+.command-input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.command-list {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-2);
+  outline: none;
+}
+.command-section + .command-section {
+  margin-top: var(--space-2);
+}
+.command-heading {
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  font-weight: 700;
+}
+
+/* Each item a row at least 48 px tall: its words, and on a computer its shortcut at the end. */
+.command-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  min-height: var(--target-min);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  corner-shape: squircle;
+  font-size: var(--text-body);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+/* The item the arrows (or the pointer) are on: Enter chooses it. */
+.command-item[data-focused],
+.command-item[data-hovered] {
+  background: var(--color-primary-soft);
+}
+.command-item[data-focus-visible] {
+  outline: 3px solid var(--color-primary);
+  outline-offset: -3px;
+}
+.command-item[data-pressed] {
+  background: var(--color-primary-soft);
+}
+.command-item[data-disabled] {
+  color: var(--color-text-muted);
+  cursor: default;
+}
+.command-label {
+  min-width: 0;
+}
+.command-keys {
+  flex: none;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--space-1);
+  color: var(--color-text-muted);
+  font-family: inherit;
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.command-empty {
+  margin: 0;
+  padding: var(--space-3);
+  color: var(--color-text-muted);
+}
+
+@media (forced-colors: active) {
+  .command-item[data-focused] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+/* The search couldn't load: the line, and Close at its end. */
+.command-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+.command-failed-text {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

@@ -423,4 +423,26 @@ export const copy = {
     taken: 'Taken',
     snooze: 'Snooze 10 min',
   },
+
+  // owner: UX pass (command menu and keyboard shortcuts)
+  commands: {
+    // The command menu (Ctrl+K, or ⌘K on a Mac): a search over screens and the next dose's actions.
+    title: 'Command menu',
+    search: 'Search commands',
+    placeholder: 'Type to search',
+    goHeading: 'Go to',
+    doHeading: 'Next dose',
+    noMatch: 'Nothing matches that.',
+    // A key sequence, as the hint shows it: "G then T".
+    sequence: (keys: readonly string[]) => keys.join(' then '),
+    // Keys pressed with ⌘ (a Mac, an iPhone, an iPad) or Ctrl (elsewhere): "⌘K", "Ctrl+K".
+    withMod: (mac: boolean, keys: readonly string[]) => (mac ? `⌘${keys.join('')}` : `Ctrl+${keys.join('+')}`),
+    // Settings, on a computer (a mouse or trackpad): the keyboard shortcuts, and a way into the menu.
+    shortcutsHeading: 'Keyboard shortcuts',
+    shortcutsNote: 'Letter shortcuts are off while you type in a field.',
+    openMenu: 'Open command menu',
+    goTo: (screen: string) => `Go to ${screen}`,
+    // The menu's search could not load (offline before the app had saved it, or an old version).
+    loadFailed: "Couldn't open the menu. Check your connection.", // DRAFT
+  },
 } as const

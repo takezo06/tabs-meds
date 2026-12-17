@@ -39,16 +39,22 @@ function backLabel(route: Route): string {
  * rounded corner. The title is the screen's <h1 tabIndex={-1}>, which App focuses after
  * each navigation; the eyebrow comes right after it in reading order, so a screen
  * reader goes on from the title into it.
+ *
+ * A screen that loads its data says so with `busy`: its content then sits in one region that
+ * is aria-busy while `busy` is true (the title never is), and stays the same region once it
+ * is not. Without `busy` the content is the page's own children, as the Missed screen's layout needs.
  */
 export function Page({
   title,
   eyebrow,
   back,
+  busy,
   children,
 }: {
   title: string
   eyebrow?: string
   back?: Route
+  busy?: boolean
   children: ReactNode
 }): JSX.Element {
   return (
@@ -63,7 +69,7 @@ export function Page({
         <h1 tabIndex={-1}>{title}</h1>
         {eyebrow ? <p className="page-eyebrow">{eyebrow}</p> : null}
       </hgroup>
-      {children}
+      {busy === undefined ? children : <div aria-busy={busy ? 'true' : undefined}>{children}</div>}
     </div>
   )
 }

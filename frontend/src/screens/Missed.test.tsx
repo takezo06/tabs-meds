@@ -162,6 +162,20 @@ describe('Missed dose: one at a time', () => {
     expect(await logsOf(amlodipine.id)).toMatchObject([{ slotAt: at('13:00'), action: 'taken', at: NOW }])
   })
 
+  it('after the last one, stays where the person went if they left meanwhile, the screen still showing', async () => {
+    await db.meds.add(amlodipine)
+    renderMissed()
+    await findMissedHeading(at('13:00'))
+
+    fireEvent.click(button(copy.missed.take))
+    // The browser's back, say: the address changes at once, the screen a moment later (the cross-fade).
+    history.pushState(null, '', '/meds')
+    await waitFor(async () => expect(await logsOf(amlodipine.id)).toHaveLength(1))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+
+    expect(location.pathname).toBe('/meds')
+  })
+
   it('Undo brings the dose back onto the screen', async () => {
     await db.meds.bulkAdd([metformin, amlodipine])
     renderMissed()

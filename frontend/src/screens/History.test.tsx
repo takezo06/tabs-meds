@@ -12,10 +12,11 @@ import { ToastProvider } from '../ui/Toast'
 import { HistoryScreen } from './History'
 
 /** While on, every screen's logs stay as they were: a write is done but does not show yet. */
-const frozen = vi.hoisted(() => ({ on: false }))
+const frozen = vi.hoisted(() => ({ on: false, loading: false }))
 
 // Counts the calls while keeping the real write: the double-tap test needs both. The logs can be
-// held still (frozen), so a test can act between a write's end and its showing on screen.
+// held still (frozen), so a test can act between a write's end and its showing on screen, or never
+// arriving (loading), which keeps History in its loading state as long as a test wants.
 vi.mock('../data/logs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../data/logs')>()
   const { useRef } = await import('react')
@@ -23,7 +24,7 @@ vi.mock('../data/logs', async (importOriginal) => {
     const live = actual.useLogsBetween(from, to)
     const held = useRef(live)
     if (!frozen.on) held.current = live
-    return held.current
+    return frozen.loading ? undefined : held.current
   }
   return { ...actual, logDose: vi.fn(actual.logDose), useLogsBetween: vi.fn(useHeldLogs) }
 })
@@ -63,6 +64,7 @@ const row = (date: string, slotAt: number) =>
 
 beforeEach(async () => {
   frozen.on = false
+  frozen.loading = false
   await resetDb()
   resetTakeGuard() // the guard is app-wide (R74): no dose stays guarded from one test to the next
   vi.mocked(logDose).mockClear()
@@ -70,6 +72,93 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+})
+
+describe('History: while the days load', () => {
+  const title = () => screen.getByRole('heading', { level: 1, name: copy.history.title })
+  const busyRegion = () => document.querySelector('[aria-busy]')
+  const blocks = () => document.querySelectorAll('.skeleton')
+  const advance = (ms: number) => act(() => void vi.advanceTimersByTime(ms))
+  /**
+   * Moves the fake clock on, 1 ms at a time: the live queries wait on a timer of their own, and
+   * IndexedDB needs the real event loop between steps, so each step lets both get on.
+   */
+  const tick = async (ms: number) => {
+    for (let spent = 0; spent < ms; spent++) await act(async () => void (await vi.advanceTimersByTimeAsync(1)))
+  }
+  const tree = () => (
+    <ToastProvider>
+      <NowProvider value={NOW}>
+        <HistoryScreen />
+      </NowProvider>
+    </ToastProvider>
+  )
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('shows the title at once, two days of skeleton only after 300 ms, and neither them nor aria-busy once the days are in', async () => {
+    await db.meds.add(metformin)
+    frozen.loading = true
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }) // IndexedDB keeps its own clock
+    const view = render(tree())
+
+    expect(title()).toBeInTheDocument()
+    expect(busyRegion()).toHaveAttribute('aria-busy', 'true')
+    expect(busyRegion()).not.toContainElement(title())
+    advance(299)
+    expect(blocks()).toHaveLength(0)
+    expect(title()).toBeInTheDocument()
+
+    advance(1)
+    // The loaded layout's own containers: Export, then two days, each a heading line and two dose rows.
+    const group = document.querySelector('.skeleton-group')!
+    expect(group).toHaveAttribute('aria-hidden', 'true')
+    expect(busyRegion()).toContainElement(group as HTMLElement)
+    expect(blocks().length).toBeGreaterThan(0)
+    for (const block of blocks()) expect(group).toContainElement(block as HTMLElement)
+    expect(group.querySelector('.history-export .skeleton')).not.toBeNull()
+    const days = group.querySelectorAll('.history-day')
+    expect(days).toHaveLength(2)
+    for (const skeletonDay of days) {
+      expect(skeletonDay.querySelector('.history-day-head .history-day-title .skeleton')).not.toBeNull()
+      expect(skeletonDay.querySelector('.history-day-head .history-day-progress .skeleton')).not.toBeNull()
+      expect(skeletonDay.querySelectorAll('.dose-list > .dose-row')).toHaveLength(2)
+    }
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.queryByRole('region')).toBeNull()
+
+    vi.useRealTimers()
+    frozen.loading = false
+    view.rerender(tree())
+
+    await screen.findByRole('region', { name: day('2026-12-04') })
+    expect(blocks()).toHaveLength(0)
+    expect(document.querySelector('.skeleton-group')).toBeNull()
+    expect(busyRegion()).toBeNull()
+    expect(title()).toBeInTheDocument()
+  })
+
+  it('draws no skeleton at all when the days come within 300 ms, however long the screen then stays', async () => {
+    await db.meds.add(metformin)
+    frozen.loading = true
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const view = render(tree())
+    await tick(299) // the days load behind the hold, and are let go 1 ms before the skeleton would show
+    expect(blocks()).toHaveLength(0)
+
+    frozen.loading = false // the clock stays fake: the 300 ms timer is still pending
+    view.rerender(tree())
+    expect(screen.getByRole('region', { name: day('2026-12-04') })).toBeInTheDocument() // a sync query: findBy's own wait would need the real clock
+    expect(blocks()).toHaveLength(0)
+    expect(busyRegion()).toBeNull()
+
+    advance(5_000) // far past 300 ms: the wait is over, and nothing comes of it
+    expect(blocks()).toHaveLength(0)
+    expect(document.querySelector('.skeleton-group')).toBeNull()
+    expect(busyRegion()).toBeNull()
+  })
 })
 
 describe('History: the past days', () => {

@@ -8,27 +8,18 @@ import { Button } from '../../ui/Button'
 import { Sheet } from '../../ui/Sheet'
 import { TimeInput } from '../../ui/TimeInput'
 import { useDoseActions, type DoseData } from './actions'
-import { useTodayDoses } from './useToday'
 import './doses.css'
 
 /**
  * Fixes a dose's log (Today's rows, History's days): "Metformin, 8:00 AM", then Taken at a time
  * (starting at now, or at the time a taken dose was taken), Skipped, and Clear when it is logged.
  * Each closes the sheet and shows a toast with Undo. Open while `dose` is set; `onClose` should clear it.
- * It acts on Today's data, or on `data` when given: the data of the screen it opens from, whose
- * logs cover the dose's day (History's past days), so the write stays guarded until it shows there (R87).
+ * It acts on `data`, the data of the screen it opens from (Today's, or History's, whose logs cover the
+ * dose's day, so the write stays guarded until it shows there: R87). That data is in whenever a dose
+ * can be opened: a copy loaded apart for the sheet could still be loading when Skipped is pressed, and
+ * then the last dose of a course would be logged without finishing the med (R72).
  */
-export function LogSheet({ dose, onClose, data }: { dose: Dose | null; onClose: () => void; data?: DoseData }): JSX.Element {
-  return data ? <SheetFor dose={dose} onClose={onClose} day={data} /> : <TodaySheet dose={dose} onClose={onClose} />
-}
-
-/** The sheet on Today's data. */
-function TodaySheet({ dose, onClose }: { dose: Dose | null; onClose: () => void }): JSX.Element {
-  const day = useTodayDoses()
-  return <SheetFor dose={dose} onClose={onClose} day={day} />
-}
-
-function SheetFor({ dose, onClose, day }: { dose: Dose | null; onClose: () => void; day: DoseData }): JSX.Element {
+export function LogSheet({ dose, onClose, data: day }: { dose: Dose | null; onClose: () => void; data: DoseData }): JSX.Element {
   // Kept while the sheet slides away, so its title and buttons don't vanish under it.
   const [shown, setShown] = useState(dose)
   if (dose !== null && dose !== shown) setShown(dose)

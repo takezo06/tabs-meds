@@ -14,10 +14,24 @@ import { resetTakeGuard } from './actions'
 import { pressClock } from './pressGuard'
 import { InAppReminder } from './InAppReminder'
 
-// Counts the calls while keeping the real write: the double-tap test needs both.
+/**
+ * While `loading` is on, the logs never arrive: the screen stays in its loading state until a test
+ * lets them go. While `copies` is on, only the first query of the logs gets them (the screen's own):
+ * any other copy of them, started later, is still loading, as it can be on a slow phone.
+ */
+const hold = vi.hoisted(() => ({ loading: false, copies: false, started: 0 }))
+
+// Counts the calls while keeping the real write: the double-tap test needs both. The logs can be
+// held back (hold), which keeps Today loading as long as a test wants.
 vi.mock('../../data/logs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../data/logs')>()
-  return { ...actual, logDose: vi.fn(actual.logDose), logAsNeeded: vi.fn(actual.logAsNeeded) }
+  const { useState } = await import('react')
+  const useLogsBetween: typeof actual.useLogsBetween = (from, to) => {
+    const logs = actual.useLogsBetween(from, to)
+    const [index] = useState(() => hold.started++)
+    return hold.loading || (hold.copies && index > 0) ? undefined : logs
+  }
+  return { ...actual, logDose: vi.fn(actual.logDose), logAsNeeded: vi.fn(actual.logAsNeeded), useLogsBetween }
 })
 
 const TZ = 'Asia/Manila'
@@ -58,6 +72,9 @@ const pressUndo = () => fireEvent.click(within(toast() as HTMLElement).getByRole
 const logsOf = (medId: string) => db.doseLogs.where('medId').equals(medId).toArray()
 
 beforeEach(async () => {
+  hold.loading = false
+  hold.copies = false
+  hold.started = 0
   await resetDb()
   resetTakeGuard() // the guard is app-wide (R74): no dose stays guarded from one test to the next
   vi.mocked(logDose).mockClear()
@@ -83,6 +100,87 @@ describe('Today: the header', () => {
     expect(bar).toHaveAttribute('aria-valuenow', '2')
     expect(bar).toHaveAttribute('aria-valuemax', '4')
     expect(bar).toHaveAttribute('aria-valuetext', copy.today.progress(2, 4))
+  })
+})
+
+describe('Today: while the data loads', () => {
+  const title = () => screen.getByRole('heading', { level: 1, name: copy.today.title })
+  const busyRegion = () => document.querySelector('[aria-busy]')
+  const blocks = () => document.querySelectorAll('.skeleton')
+  const advance = (ms: number) => act(() => void vi.advanceTimersByTime(ms))
+  /**
+   * Moves the fake clock on, 1 ms at a time: the live queries wait on a timer of their own, and
+   * IndexedDB needs the real event loop between steps, so each step lets both get on.
+   */
+  const tick = async (ms: number) => {
+    for (let spent = 0; spent < ms; spent++) await act(async () => void (await vi.advanceTimersByTimeAsync(1)))
+  }
+
+  beforeEach(() => {
+    hold.loading = true
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('shows the title at once, a skeleton of the screen only after 300 ms, and neither it nor aria-busy once the data is in', async () => {
+    await db.meds.bulkAdd([metformin, vitaminD])
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }) // IndexedDB keeps its own clock
+    const { setNow } = renderToday(at('13:05'))
+
+    // From the first render: the title and the date, in a region that is busy; nothing drawn yet.
+    expect(title()).toBeInTheDocument()
+    expect(screen.getByText(formatFullDate('2026-12-05', '2026-12-05'))).toBeInTheDocument()
+    expect(busyRegion()).toHaveAttribute('aria-busy', 'true')
+    expect(busyRegion()).not.toContainElement(title())
+    advance(299)
+    expect(blocks()).toHaveLength(0)
+    expect(title()).toBeInTheDocument()
+
+    advance(1)
+    // The blocks are the loaded layout's own containers: the progress, the Next card, three dose rows.
+    const group = document.querySelector('.skeleton-group')!
+    expect(group).toHaveAttribute('aria-hidden', 'true')
+    expect(busyRegion()).toContainElement(group as HTMLElement)
+    expect(blocks().length).toBeGreaterThan(0)
+    for (const block of blocks()) expect(group).toContainElement(block as HTMLElement)
+    expect(group.querySelector('.today-progress .progress-bar')).not.toBeNull()
+    expect(group.querySelector('.today-progress .progress-words')).not.toBeNull()
+    expect(group.querySelector('.next-card .next-head .next-title')).not.toBeNull()
+    expect(group.querySelector('.next-card .next-med .next-med-name')).not.toBeNull()
+    expect(group.querySelector('.next-card .next-actions')).not.toBeNull()
+    expect(group.querySelectorAll('.dose-list > .dose-row')).toHaveLength(3)
+    expect(screen.queryByRole('button')).toBeNull() // a picture of the screen: nothing to press
+    expect(screen.queryByRole('region')).toBeNull()
+
+    vi.useRealTimers()
+    hold.loading = false
+    setNow(at('13:05'))
+
+    await findNextCard()
+    expect(blocks()).toHaveLength(0)
+    expect(document.querySelector('.skeleton-group')).toBeNull()
+    expect(busyRegion()).toBeNull()
+    expect(title()).toBeInTheDocument()
+  })
+
+  it('draws no skeleton at all when the data comes within 300 ms, however long the screen then stays', async () => {
+    await db.meds.bulkAdd([metformin, vitaminD])
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { setNow } = renderToday(at('13:05'))
+    await tick(299) // the data loads behind the hold, and is let go 1 ms before the skeleton would show
+    expect(blocks()).toHaveLength(0)
+
+    hold.loading = false // the clock stays fake: the 300 ms timer is still pending
+    setNow(at('13:05'))
+    expect(nextCard()).toBeInTheDocument() // a sync query: findBy's own wait would need the real clock
+    expect(blocks()).toHaveLength(0)
+    expect(busyRegion()).toBeNull()
+
+    advance(5_000) // far past 300 ms: the wait is over, and nothing comes of it
+    expect(blocks()).toHaveLength(0)
+    expect(document.querySelector('.skeleton-group')).toBeNull()
+    expect(busyRegion()).toBeNull()
   })
 })
 
@@ -736,6 +834,21 @@ describe('Today: a course that ends', () => {
 
     await waitFor(() => expect(toast()).toHaveTextContent(copy.today.courseEnded('Amoxicillin')))
     expect(toast()).not.toHaveTextContent('Well done')
+    expect((await db.meds.get(amoxicillin.id))?.status).toBe('finished')
+  })
+
+  it('a Skipped pressed at once still finishes the med: the sheet acts on the data the screen shows', async () => {
+    // A copy of Today's data, loaded apart for the sheet, could still be loading here: its actions
+    // then could not tell this was the last dose, and logged it without finishing the course.
+    hold.copies = true
+    await db.meds.add(amoxicillin)
+    await db.doseLogs.add(makeLog({ medId: amoxicillin.id, slotAt: at('08:00'), at: at('08:01') }))
+    renderToday(at('20:05'))
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Amoxicillin.*8:00.PM/ }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: copy.today.markSkipped }))
+
+    await waitFor(() => expect(toast()).toHaveTextContent(copy.today.courseEnded('Amoxicillin')))
     expect((await db.meds.get(amoxicillin.id))?.status).toBe('finished')
   })
 

@@ -4,6 +4,7 @@ import { formatAmount, formatTime } from '../../domain/format'
 import type { Dose } from '../../domain/types'
 import { Button } from '../../ui/Button'
 import { MedIcon } from '../../ui/MedIcon'
+import { SkeletonBlock } from '../../ui/Skeleton'
 import { StatusChip } from '../../ui/StatusChip'
 import './doses.css'
 
@@ -30,6 +31,32 @@ export function DoseRow({ dose, tz, onPress }: { dose: Dose; tz: string; onPress
         </span>{' '}
         <StatusChip status={dose.status} time={takenAt} />
       </Button>
+    </div>
+  )
+}
+
+/**
+ * A DoseRow while its data loads: the same containers and classes, so the row is as tall as the real
+ * one, with blocks for the icon, the name, the amount and time, and the chip. A div, not a button:
+ * the classes give it the button's box, and the group it sits in is hidden and never pressed.
+ */
+export function DoseRowSkeleton(): JSX.Element {
+  return (
+    <div className="dose-row">
+      <div className="button button-secondary">
+        <span className="dose-row-med">
+          <SkeletonBlock width="40px" height="40px" />
+          <span className="dose-row-text">
+            <span className="dose-row-name">
+              <SkeletonBlock width="7rem" />
+            </span>
+            <span className="dose-row-meta">
+              <SkeletonBlock width="10rem" />
+            </span>
+          </span>
+        </span>
+        <SkeletonBlock width="5.5rem" height="1.75rem" />
+      </div>
     </div>
   )
 }

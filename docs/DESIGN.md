@@ -213,3 +213,72 @@ CREATE INDEX snoozes_fire ON snoozes(fire_at);
 
 - Launch decisions (not now): domain, app stores, trademark filing.
 - M3 E2EE design: a separate session.
+
+## 9. UX details (the UX pass, 2026-12-17)
+
+Plan and per-task decisions: [PLAN-ux.md](./PLAN-ux.md). The owner's 20 details were each checked against the app; the outcome is in 9.5.
+
+### 9.1 Device tailoring
+
+- **Phone column on every screen size.** No desktop layout.
+- **Touch:** sheets follow the finger and close on a swipe. A dragged sheet is never the only way to close it.
+- **Any device with a keyboard:** Ctrl+K (⌘K on a Mac) and the shortcuts in 9.4 work. They are not tied to a pointer type.
+- **Fine pointer only** (`(hover: hover) and (pointer: fine)`, a mouse or trackpad): shortcut hints in the command menu, and the "Keyboard shortcuts" section in Settings with an "Open command menu" button. A phone shows neither.
+- **Chromium only:** `corner-shape: squircle` on cards, controls and the sheet's top corners (radii unchanged). Other browsers show plain rounded corners.
+
+### 9.2 Motion rules
+
+- Every animation is off under `prefers-reduced-motion: reduce`. No animation blocks input.
+- **Screen cross-fade:** 200 ms, by the View Transitions API, on a change of screen (not on a query-only change such as the Report range, and not when the browser already shows its own back/forward transition). The tab bar and a showing toast stay still when they are on both screens. Without the API, or under reduced motion, the screen changes at once.
+- **A tap during the fade:** a touch tap skips the fade and reaches the new screen. A mouse click inside the 200 ms is dropped, never sent to the wrong control (Chromium sends presses made during a transition to the page snapshot, so a click can't be redirected safely).
+- **Toast:** rises with a 200 ms CSS transition (opacity and transform), not keyframes, so it can reverse mid-way.
+- **Skeletons:** a screen that is still loading shows its title at once, and gray placeholder rows only after 300 ms. On Today, Meds and History only. They use the loaded layout's own boxes, so nothing jumps; the region is `aria-busy` and the placeholders are `aria-hidden`.
+- **Sheets:**
+  - Drag from the handle or the title; the content and the Close button never start a drag.
+  - A sheet closes when let go past one third of its height, or on a downward flick of 500 px/s or more. Otherwise it springs back, from the speed it was let go at.
+  - The Close button, Esc and tapping outside still work. A sheet reopened while it is leaving takes focus and Esc like a fresh one.
+  - Under reduced motion the sheet opens and closes instantly.
+- **Type and numbers:** tabular numerals on every time, date, count and amount; balanced lines on headings and short titles; `text-wrap: pretty` on paragraphs.
+
+### 9.3 The `motion` exception
+
+The frontend rule is no new runtime libraries. The owner allowed one exception (2026-12-17): `motion`, for the sheets only (a drag that hands its speed to a spring, and an exit that can be reversed). It is loaded with `LazyMotion` and the `domDrag` feature set, not the full set. Cost: about 42 kB gzip more in the main chunk (204 to 246 kB at the time). The animation features load with the app, not later, so a sheet is never stuck at its start position while a chunk loads. Every other motion in the app is CSS or the View Transitions API.
+
+### 9.4 Command menu and shortcuts
+
+| Shortcut | Does |
+|---|---|
+| Ctrl+K (⌘K on a Mac) | Opens the command menu from anywhere except inside an open dialog |
+| G then T, M, H or S | Goes to Today, Meds, History or Settings (the second key within 1 second) |
+| N | Opens Add a med |
+
+- The letter shortcuts are off while typing (a text field, a time segment, the menu's search), inside a dialog, with Ctrl, ⌘, Alt or Shift held, on key repeats and during IME composition.
+- The menu has **Go** items (the four tabs, Reminders, Add a med) and **Do** items: exactly what the Next card shows right now (Take or Take all, and Snooze 10 min once due), with the same labels, actions and guards. With no meds or no next dose there are no Do items.
+- Typing filters the list. Enter runs the highlighted item; Enter typed faster than the list can highlight one runs the top match, but never on an empty search: there Enter does nothing and the menu stays open. Keys typed while the menu's search is still loading are kept: a field like it holds them, and the search starts from that text. A highlighted Take or Snooze that has not settled yet (below) runs nothing on Enter, not the top match either, and the menu stays open. Esc closes and returns focus to where it was (to the sheet's opener when the menu was opened while a sheet was still closing).
+
+**No single key takes or snoozes a dose.** Take and Snooze have no shortcut. In the menu they run under the Next card's guards: only when the item is visibly highlighted or pressed, and only after a 600 ms settle (from when the item first appears in the open menu, and again whenever the dose under it changes), so a key already on its way can't act on a dose the person has not seen. Enter's top-match fallback (Enter with no item highlighted yet) only ever runs Go items.
+
+### 9.5 Outcome of the 20 details
+
+| # | Detail | Outcome | Why |
+|---|---|---|---|
+| 1 | Skeleton loaders | Built | Today, Meds and History, after 300 ms |
+| 2 | Optimistic updates | Skipped | Writes are local and instant; the one network wait (Turn on reminders) needs the permission answer first |
+| 3 | Command menu | Built | Ctrl/⌘ K, any device with a keyboard |
+| 4 | Shortcut hints | Built | Fine-pointer devices only |
+| 5 | Undo toasts | Already done | `ui/Toast.tsx`, every reversible action |
+| 6 | Stale-while-revalidate | Skipped | No user data comes from the network |
+| 7 | Prerendering | Skipped | Single-page app, fully precached; no real page loads |
+| 8 | BlurHash | Skipped | No images |
+| 9 | View transitions | Built | 200 ms screen cross-fade |
+| 10 | Swipe-to-dismiss sheets | Built | Handle or title; one third or 500 px/s |
+| 11 | Interruptible animations | Built | Toast transition; sheets that reverse mid-motion |
+| 12 | Predictive back | Skipped | No Android app; a web app can't hook the back preview |
+| 13 | Hit slop | Already done | `--target-min: 48px`, checked in e2e |
+| 14 | Safe-area insets | Already done | `viewport-fit=cover` and `env(safe-area-inset-*)` on tab bar, pages, sheets, toasts |
+| 15 | One-time-code autofill | Skipped | No login or codes |
+| 16 | Tabular numbers | Built | Sweep of every time, date, count and amount |
+| 17 | Balanced headlines | Built | `text-wrap: balance` on headings, `pretty` on paragraphs |
+| 18 | Continuous corners | Built | `corner-shape: squircle`, Chromium only |
+| 19 | Idempotency keys | Already done | Client UUIDs for every record; snoozes dedupe by id and rules by revision; registering again replaces any device with the same push endpoint (`endpoint UNIQUE`, delete then insert); Turn on is disabled while it runs. No header or migration needed |
+| 20 | Safe triangle | Skipped | No hover menus |

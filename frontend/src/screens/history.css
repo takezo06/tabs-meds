@@ -19,6 +19,17 @@
   content-visibility: auto;
   contain-intrinsic-size: auto 20rem;
 }
+/* The skeleton's two days are drawn whole: skipping the ones off screen would size them by the
+   estimate above and move the page when they come in. */
+.skeleton-group .history-day {
+  content-visibility: visible;
+}
+/* In a skeleton's day head the blocks sit on a text line, as the words do, so the head aligns them
+   by the same baseline and is as tall as the loaded one (a block of its own has no baseline). */
+.skeleton-group .history-day-head .skeleton {
+  display: inline-block;
+  vertical-align: top;
+}
 .history-day-head {
   display: flex;
   flex-wrap: wrap;
@@ -32,7 +43,8 @@
   font-size: var(--text-heading);
   font-weight: 700;
   line-height: 1.25;
-  text-wrap: pretty;
+  font-variant-numeric: tabular-nums; /* the day's date */
+  text-wrap: balance;
   overflow-wrap: break-word;
   scroll-margin-top: var(--space-4);
 }
@@ -53,6 +65,7 @@
   padding: var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
+  corner-shape: squircle;
   background: var(--color-surface);
   overflow-wrap: break-word;
 }
@@ -92,6 +105,7 @@
 .report-range {
   margin: 0 0 var(--space-4);
   font-weight: 700;
+  font-variant-numeric: tabular-nums; /* two dates */
   text-wrap: pretty;
 }
 .report-print {
@@ -162,6 +176,7 @@
       padding: var(--space-3);
       border: 1px solid var(--color-border);
       border-radius: var(--radius-card);
+      corner-shape: squircle;
       background: var(--color-surface);
     }
     .report-table td {

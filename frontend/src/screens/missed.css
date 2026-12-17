@@ -47,6 +47,7 @@
   padding: var(--space-4);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
+  corner-shape: squircle;
   background: var(--color-surface);
 }
 .missed-med-text {
@@ -61,6 +62,9 @@
   font-size: var(--text-heading);
   font-weight: 700;
   line-height: 1.25;
+}
+.missed-med-amount {
+  font-variant-numeric: tabular-nums;
 }
 
 .missed-foot {

@@ -202,6 +202,185 @@ test('tab links switch screens in place, focus the new heading, and both screens
   await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeFocused()
 })
 
+/** What watchViewTransitions has seen on the page. */
+type TransitionLog = {
+  /** Calls to document.startViewTransition. */
+  started: number
+  /** Transitions not yet finished. */
+  running: number
+  /** Transitions whose overlay is up: ready has fired, and they have not finished. */
+  showing: number
+  /** Presses (pointerdown, by finger or mouse) that came while an overlay was up. */
+  pressesDuring: number
+  /** Each transition's animations once they start, as '::view-transition-old(root) 200'. */
+  animations: string[][]
+}
+
+/**
+ * Watches the view transitions the app starts: counts them and the presses that come
+ * while one's overlay is up, and notes each one's animations. Returns a reader of the log.
+ */
+async function watchViewTransitions(page: Page): Promise<() => Promise<TransitionLog>> {
+  await page.addInitScript(() => {
+    const log: TransitionLog = { started: 0, running: 0, showing: 0, pressesDuring: 0, animations: [] }
+    Object.assign(window, { transitionLog: log })
+    const start = document.startViewTransition.bind(document)
+    document.startViewTransition = (update) => {
+      const transition = start(update)
+      const index = log.started
+      let shown = false
+      log.started += 1
+      log.running += 1
+      transition.ready.then(
+        () => {
+          shown = true
+          log.showing += 1
+          log.animations[index] = document.getAnimations().flatMap((animation) => {
+            const effect = animation.effect
+            return effect instanceof KeyframeEffect && effect.pseudoElement?.startsWith('::view-transition')
+              ? [`${effect.pseudoElement} ${effect.getTiming().duration}`]
+              : []
+          })
+        },
+        () => {},
+      )
+      const done = () => {
+        log.running -= 1
+        if (shown) log.showing -= 1
+      }
+      transition.finished.then(done, done)
+      return transition
+    }
+    // Added before the app's own listener, so it sees the press before the app ends the transition.
+    document.addEventListener(
+      'pointerdown',
+      () => {
+        if (log.showing > 0) log.pressesDuring += 1
+      },
+      { capture: true },
+    )
+  })
+  return () => page.evaluate(() => (window as Window & { transitionLog?: TransitionLog }).transitionLog!)
+}
+
+/** Waits, frame by frame, until a transition's overlay is up (its ready has fired). */
+async function overlayUp(page: Page): Promise<void> {
+  await page.waitForFunction(() => (window as Window & { transitionLog?: TransitionLog }).transitionLog!.showing > 0)
+}
+
+/** The snapshots that animate (not their groups), each listed once. */
+const animatedImages = (animations: string[]) =>
+  [...new Set(animations.filter((animation) => /^::view-transition-(old|new)\(/.test(animation)))].sort()
+
+test('screen changes cross-fade, except with reduced motion', async ({ page }) => {
+  const transitions = await watchViewTransitions(page)
+  await page.goto('/')
+  const tabs = page.getByRole('navigation', { name: 'Main' })
+  await expect(page.getByRole('heading', { level: 1, name: copy.today.title })).toBeVisible()
+  expect((await transitions()).started).toBe(0)
+
+  await tabs.getByRole('link', { name: 'Meds' }).click()
+
+  await expect(page.getByRole('heading', { level: 1, name: copy.meds.title })).toBeFocused()
+  expect((await transitions()).started).toBe(1)
+  // All of it in 200 ms, and only the screen fades: the tab bar and the toast hold still.
+  await expect.poll(async () => (await transitions()).animations[0]).toBeDefined()
+  const [animations] = (await transitions()).animations
+  expect(animations.length).toBeGreaterThan(0)
+  for (const animation of animations) expect(animation).toMatch(/ 200$/)
+  expect(animatedImages(animations)).toEqual(['::view-transition-new(root) 200', '::view-transition-old(root) 200'])
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await tabs.getByRole('link', { name: 'History' }).click()
+
+  await expect(page.getByRole('heading', { level: 1, name: copy.history.title })).toBeFocused()
+  expect((await transitions()).started).toBe(1)
+})
+
+test('the tab bar fades with the page into and out of a screen without it', async ({ page }) => {
+  const transitions = await watchViewTransitions(page)
+  await page.goto('/')
+  await expect(page.getByRole('heading', { level: 1, name: copy.today.title })).toBeVisible()
+
+  await page.getByRole('button', { name: copy.today.addFirst }).click()
+  await expect(page.getByRole('heading', { level: 1, name: copy.meds.whatTitle })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(0)
+  await expect.poll(async () => (await transitions()).animations[0]).toBeDefined()
+  expect(animatedImages((await transitions()).animations[0])).toEqual([
+    '::view-transition-new(root) 200',
+    '::view-transition-old(root) 200',
+    '::view-transition-old(tabbar) 200',
+  ])
+
+  await page.goBack()
+  await expect(page.getByRole('heading', { level: 1, name: copy.today.title })).toBeFocused()
+  await expect.poll(async () => (await transitions()).animations[1]).toBeDefined()
+  expect(animatedImages((await transitions()).animations[1])).toEqual([
+    '::view-transition-new(root) 200',
+    '::view-transition-new(tabbar) 200',
+    '::view-transition-old(root) 200',
+  ])
+})
+
+test('a tap during the cross-fade reaches the new screen', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  const transitions = await watchViewTransitions(page)
+  await page.goto('/')
+  const tabs = page.getByRole('navigation', { name: 'Main' })
+  await expect(page.getByRole('heading', { level: 1, name: copy.today.title })).toBeVisible()
+
+  await tabs.getByRole('link', { name: 'Meds' }).tap()
+  await overlayUp(page)
+  // Force: Playwright would otherwise hold the tap until nothing covers the tab, after the cross-fade.
+  await tabs.getByRole('link', { name: 'History' }).tap({ force: true })
+
+  await expect(page).toHaveURL('/history')
+  await expect(page.getByRole('heading', { level: 1, name: copy.history.title })).toBeFocused()
+  const log = await transitions()
+  expect(log.pressesDuring, 'the second tap came while the cross-fade showed').toBe(1)
+  expect(log.started).toBe(2)
+  expect(errors).toEqual([])
+})
+
+test('a mouse click during the cross-fade, where the screens differ, is dropped: never the old screen\'s Take', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  // Today at 1:05 PM with a 1 PM dose due: its Take is on the screen being left.
+  const now = Date.parse('2026-12-05T13:05:00+08:00')
+  const med: Med = {
+    id: 'med-1',
+    name: 'Amlodipine',
+    amount: 1,
+    unit: 'tablet',
+    periods: [{ schedule: { kind: 'daily', times: ['13:00'] }, startDate: '2026-12-01', from: 0 }],
+    status: 'active',
+    createdAt: 0,
+  }
+  await page.clock.setFixedTime(new Date(now))
+  const transitions = await watchViewTransitions(page)
+  await page.goto('/')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await seed(page, { meds: [med], settings: { missedReviewedUntil: now } })
+  const take = page.getByRole('region', { name: /^Next/ }).getByRole('button', { name: /^Take/ })
+  await expect(take).toBeVisible()
+  const box = (await take.boundingBox())!
+  const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Meds' }).click()
+  await overlayUp(page)
+  await page.mouse.click(point.x, point.y) // where Take was; the Meds screen has something else there, or nothing
+  await expect.poll(async () => (await transitions()).running).toBe(0)
+
+  expect(new URL(page.url()).pathname).toBe('/meds')
+  await expect(page.getByRole('heading', { level: 1, name: copy.meds.title })).toBeVisible()
+  const data = await readDatabase(page)
+  expect(data.doseLogs, 'no dose was taken').toEqual([])
+  expect(data.snoozes).toEqual([])
+  expect((await transitions()).pressesDuring, 'the click came while the cross-fade showed').toBe(1)
+  expect(errors).toEqual([])
+})
+
 /** A page whose theme a script sets, as the saved Theme setting will, a moment after the system theme changes. */
 const LATE_THEME_PAGE = `<!doctype html>
 <html lang="en">

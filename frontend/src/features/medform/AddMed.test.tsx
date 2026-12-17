@@ -8,7 +8,8 @@ import { db } from '../../db/db'
 import { formatLocalTime } from '../../domain/format'
 import { inAppNotifier } from '../../notify/notifier'
 import { MedFormScreen } from '../../screens/MedForm'
-import { resetDb } from '../../test/db'
+import { navigate } from '../../router'
+import { makeMed, resetDb } from '../../test/db'
 import { ToastProvider } from '../../ui/Toast'
 
 // addMed is the real one (it writes to fake-indexeddb), watched so a test can read its call.
@@ -382,6 +383,70 @@ describe('Add a med', () => {
 
     await waitFor(() => expect(addMed).toHaveBeenCalledTimes(1))
     expect(vi.mocked(addMed).mock.calls[0][0].look).toEqual({ shape: 'round', color: 'blue' })
+    await waitFor(() => expect(location.pathname).toBe('/today'))
+  })
+})
+
+describe('Add a med: someone who left while it saved stays where they went (R113)', () => {
+  /** Holds the next addMed until the returned function lets it go. */
+  function holdAddMed() {
+    const real = vi.mocked(addMed).getMockImplementation()!
+    let open = () => {}
+    const held = new Promise<void>((resolve) => (open = resolve))
+    vi.mocked(addMed).mockImplementationOnce(async (...args) => {
+      await held
+      return real(...args)
+    })
+    return open
+  }
+
+  /** Adds Metformin, a second med (so no reminders offer: the plain way back to Today), and holds its write. */
+  async function saveSecondMed() {
+    await db.meds.add(makeMed({ id: 'med-amlodipine', name: 'Amlodipine' }))
+    const open = holdAddMed()
+    const view = renderAddMed()
+    await typeName('Metformin')
+    await next()
+    await next()
+    pressKey(button(t.skip))
+    await waitFor(() => expect(addMed).toHaveBeenCalledTimes(1))
+    return { open, view }
+  }
+
+  async function settle() {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30))
+    })
+  }
+
+  it('a tab tapped while it saves, the form still on screen in the cross-fade, wins', async () => {
+    const { open } = await saveSecondMed()
+
+    act(() => navigate({ name: 'meds' })) // the Meds tab: the address now, the screen a frame later
+    await act(async () => open())
+    await settle()
+
+    expect(location.pathname).toBe('/meds')
+    expect(await db.meds.count()).toBe(2) // saved all the same
+  })
+
+  it('someone who left and came back to the add flow while it saved is not sent to Today', async () => {
+    const { open, view } = await saveSecondMed()
+
+    act(() => navigate({ name: 'meds' }))
+    view.unmount()
+    act(() => navigate({ name: 'medNew' })) // back to Add a med: a new form, not this one
+    await act(async () => open())
+    await settle()
+
+    expect(location.pathname).toBe('/meds/new')
+  })
+
+  it('someone who stayed still goes to Today', async () => {
+    const { open } = await saveSecondMed()
+
+    await act(async () => open())
+
     await waitFor(() => expect(location.pathname).toBe('/today'))
   })
 })

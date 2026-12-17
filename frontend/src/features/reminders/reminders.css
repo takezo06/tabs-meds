@@ -14,6 +14,10 @@
   overflow-wrap: break-word;
   text-wrap: pretty;
 }
+/* "Want a reminder at 8:00 AM for ...?" */
+.reminders-question {
+  font-variant-numeric: tabular-nums;
+}
 /* Focused from script when it takes the question's place, so it is read out: no ring, as the h1. */
 .reminders-lead:focus-visible {
   outline: none;

@@ -19,6 +19,7 @@ describe('copy', () => {
       'settings',
       'reminders',
       'push',
+      'commands',
     ])
   })
 

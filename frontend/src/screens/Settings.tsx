@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type JSX, type ReactNode } from 'react'
-import { FileTrigger } from 'react-aria-components'
+import { useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type JSX, type ReactNode } from 'react'
+import { FileTrigger, Keyboard } from 'react-aria-components'
 import { version } from '../../package.json'
 import { deviceTimeZone, useNow } from '../clock'
 import { DONATE_URL, SOURCE_URL } from '../config'
@@ -10,6 +10,8 @@ import { useSnoozes } from '../data/snoozes'
 import { todayDate } from '../domain/doses'
 import { formatLocalTime, formatShortDate } from '../domain/format'
 import type { Settings, Snooze } from '../domain/types'
+import { ariaKeyshortcuts, formatShortcut, isMacLike, SHORTCUTS, type Shortcut } from '../features/commands/keys'
+import { OpenCommandMenu } from '../features/commands/openMenu'
 import { RemindersSetting } from '../features/reminders/RemindersSetting'
 import { useNotifier, type Notifier } from '../notify/notifier'
 import { Button } from '../ui/Button'
@@ -18,6 +20,7 @@ import { IconAlert } from '../ui/icons'
 import { Page } from '../ui/Page'
 import { applyTheme } from '../ui/theme'
 import { useToast } from '../ui/Toast'
+import { FINE_POINTER, useMediaQuery } from '../ui/useMediaQuery'
 import './settings.css'
 
 const s = copy.settings
@@ -130,6 +133,48 @@ function OutLink({ href, children }: { href: string; children: string }): JSX.El
   )
 }
 
+const k = copy.commands
+
+/** The shortcuts Settings lists, in the order it lists them (keys.ts has them all). */
+const SHORTCUT_ROWS: readonly { label: string; shortcut: Shortcut }[] = [
+  { label: k.openMenu, shortcut: SHORTCUTS.menu },
+  { label: k.goTo(copy.nav.today), shortcut: SHORTCUTS.today },
+  { label: k.goTo(copy.nav.meds), shortcut: SHORTCUTS.meds },
+  { label: k.goTo(copy.nav.history), shortcut: SHORTCUTS.history },
+  { label: k.goTo(copy.nav.settings), shortcut: SHORTCUTS.settings },
+  { label: copy.common.medNew, shortcut: SHORTCUTS.medNew },
+]
+
+/**
+ * Keyboard shortcuts, on a computer with a mouse or trackpad only (a phone's screen stays as it
+ * was; the shortcuts themselves work with any keyboard): each one, and a button that opens the
+ * command menu.
+ */
+function KeyboardShortcuts(): JSX.Element {
+  const openMenu = useContext(OpenCommandMenu)
+  const mac = isMacLike()
+  return (
+    <Section heading={k.shortcutsHeading}>
+      <dl className="settings-shortcuts">
+        {SHORTCUT_ROWS.map(({ label, shortcut }) => (
+          <div key={label} className="settings-shortcut">
+            <dt>{label}</dt>
+            <dd>
+              <Keyboard className="settings-keys">{formatShortcut(shortcut, mac)}</Keyboard>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="settings-line">{k.shortcutsNote}</p>
+      <div className="settings-actions">
+        <Button variant="secondary" onPress={() => openMenu?.()} keyshortcuts={ariaKeyshortcuts(SHORTCUTS.menu, mac)}>
+          {k.openMenu}
+        </Button>
+      </div>
+    </Section>
+  )
+}
+
 export function SettingsScreen(): JSX.Element {
   const now = useNow()
   const notifier = useNotifier()
@@ -138,6 +183,7 @@ export function SettingsScreen(): JSX.Element {
   const timeFormat = useSetting('timeFormat')
   const replacingNow = useReplacing()
   const [problem, setProblem] = useState<string | null>(null)
+  const keyboardHints = useMediaQuery(FINE_POINTER)
 
   // The latest clock and snoozes, for the steps that run after an await, and for Undo.
   const latest = useRef({ now, snoozes: [] as Snooze[] })
@@ -265,6 +311,8 @@ export function SettingsScreen(): JSX.Element {
           </div>
         </div>
       </Section>
+
+      {keyboardHints ? <KeyboardShortcuts /> : null}
 
       <Section heading={s.dataHeading}>
         <p className="settings-line">{s.dataNote}</p>

@@ -79,10 +79,13 @@ test('Export, then Printable report, opens the report with its tables and the pr
   const sheet = page.getByRole('dialog', { name: copy.history.exportTitle })
   await expect(sheet.getByRole('radio', { name: copy.history.last30 })).toBeChecked()
   await expectScreenDoD(page)
+  // No cross-fade (the DoD check leaves this on too): the sheet closes in the render that
+  // changes the page, and its inert page lifts only after App focuses the new heading.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await sheet.getByRole('button', { name: copy.history.printableReport }).click()
 
   await expect(page).toHaveURL('/history/report?range=30')
-  await expect(page.getByRole('heading', { level: 1, name: copy.history.reportTitle })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: copy.history.reportTitle })).toBeFocused()
   await expect(page.getByRole('button', { name: copy.history.print })).toBeVisible()
   await expect(page.getByRole('table').first()).toBeVisible()
   await expect(page.getByRole('table')).toHaveCount(4) // 1 to 4 December

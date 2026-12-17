@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Link, navigate, parsePath, pathOf, useRoute, type Route } from './router'
+import { isAt, Link, navigate, parsePath, pathOf, useRoute, type Route } from './router'
 
 const ID = '0b6f5a52-7d1e-4c4f-9f1e-2a3b4c5d6e7f'
 
@@ -22,6 +22,43 @@ function RouteProbe() {
 }
 
 const shownRoute = (): Route => JSON.parse(screen.getByTestId('route').textContent ?? 'null')
+
+/** Shows the query string, re-rendered as the route is. */
+function SearchProbe() {
+  useRoute()
+  return <p data-testid="search">{location.search}</p>
+}
+
+/**
+ * A browser with view transitions and motion allowed (jsdom has neither). Each start is
+ * recorded, and its update waits until `runUpdates`, as a browser runs it once the old
+ * screen is captured.
+ */
+function browserWithViewTransitions() {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query }))
+  const updates: (() => unknown)[] = []
+  const start = vi.fn((update: () => unknown) => {
+    updates.push(update)
+    return { ready: Promise.resolve(), updateCallbackDone: Promise.resolve(), finished: Promise.resolve(), skipTransition: () => {} }
+  })
+  Object.defineProperty(document, 'startViewTransition', { configurable: true, value: start })
+  return {
+    start,
+    runUpdates: () =>
+      act(() => {
+        for (const update of updates.splice(0)) update()
+      }),
+  }
+}
+
+/** The popstate of a browser back or forward, which may say the browser already animated it. */
+function popState(hasUAVisualTransition?: boolean) {
+  const event = new PopStateEvent('popstate', { state: null })
+  if (hasUAVisualTransition !== undefined) Object.defineProperty(event, 'hasUAVisualTransition', { value: hasUAVisualTransition })
+  act(() => {
+    window.dispatchEvent(event)
+  })
+}
 
 /** Browser back: history.back() fires popstate in a later task. */
 async function goBack() {
@@ -101,6 +138,15 @@ describe('parsePath and pathOf', () => {
   })
 })
 
+describe('isAt', () => {
+  it("reads the address bar, as the router reads it: '/' is Today's page, a query string or trailing slash aside", () => {
+    expect(isAt({ name: 'today' })).toBe(true) // at '/'
+    history.pushState(null, '', '/reminders/?med=1')
+    expect(isAt({ name: 'reminders' })).toBe(true)
+    expect(isAt({ name: 'today' })).toBe(false)
+  })
+})
+
 describe('navigate and useRoute', () => {
   it('push a history entry and re-render', () => {
     render(<RouteProbe />)
@@ -143,6 +189,60 @@ describe('navigate and useRoute', () => {
     await goBack()
 
     expect(location.pathname).toBe('/meds')
+    expect(shownRoute()).toEqual({ name: 'meds' })
+  })
+})
+
+describe('screen changes', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    Reflect.deleteProperty(document, 'startViewTransition')
+  })
+
+  it('cross-fade to another screen, rendering it when the browser runs the update', () => {
+    const { start, runUpdates } = browserWithViewTransitions()
+    render(<RouteProbe />)
+
+    act(() => navigate({ name: 'meds' }))
+
+    expect(location.pathname).toBe('/meds')
+    expect(start).toHaveBeenCalledTimes(1)
+    expect(shownRoute()).toEqual({ name: 'today' }) // the old screen, until the browser has captured it
+    runUpdates()
+    expect(shownRoute()).toEqual({ name: 'meds' })
+  })
+
+  it('do not cross-fade when only the query string changes', () => {
+    history.replaceState(null, '', '/history/report?range=7')
+    const { start } = browserWithViewTransitions()
+    render(<SearchProbe />)
+
+    act(() => navigate({ name: 'report' }, { replace: true, search: '?range=30' }))
+
+    expect(start).not.toHaveBeenCalled()
+    expect(screen.getByTestId('search')).toHaveTextContent('?range=30')
+  })
+
+  it('cross-fade on browser back or forward', () => {
+    const { start, runUpdates } = browserWithViewTransitions()
+    render(<RouteProbe />)
+    history.pushState(null, '', '/meds') // where the browser has gone by its popstate
+
+    popState()
+
+    expect(start).toHaveBeenCalledTimes(1)
+    runUpdates()
+    expect(shownRoute()).toEqual({ name: 'meds' })
+  })
+
+  it('do not cross-fade a back or forward the browser already animated (a back swipe)', () => {
+    const { start } = browserWithViewTransitions()
+    render(<RouteProbe />)
+    history.pushState(null, '', '/meds')
+
+    popState(true)
+
+    expect(start).not.toHaveBeenCalled()
     expect(shownRoute()).toEqual({ name: 'meds' })
   })
 })

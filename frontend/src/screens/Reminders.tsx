@@ -10,7 +10,7 @@ import { firstSlotAfter, hasSchedule } from '../features/reminders/firstSlot'
 import { InstallGuide } from '../features/reminders/InstallGuide'
 import { reminderStateChanged, useReminderState } from '../features/reminders/useReminderState'
 import { useNotifier, type ReminderState } from '../notify/notifier'
-import { Link, navigate } from '../router'
+import { isAt, Link, navigate } from '../router'
 import { Button } from '../ui/Button'
 import { IconAlert, IconBell } from '../ui/icons'
 import { Page } from '../ui/Page'
@@ -19,6 +19,7 @@ import '../features/reminders/reminders.css'
 
 const r = copy.reminders
 const TODAY = { name: 'today' } as const
+const REMINDERS = { name: 'reminders' } as const
 /** Leaving goes to Today in place of this screen: Back from Today never comes back to the question. */
 const toToday = () => navigate(TODAY, { replace: true })
 
@@ -74,7 +75,9 @@ export function RemindersScreen(): JSX.Element {
       .then((result) => {
         busyRef.current = false
         reminderStateChanged()
-        if (!mounted.current) return // Not now was pressed meanwhile: Settings shows the state
+        // Left meanwhile (Not now, a tab, Back; the address tells, as the screen may still be
+        // showing while the cross-fade starts): no redirect, and Settings shows the state.
+        if (!mounted.current || !isAt(REMINDERS)) return
         setBusy(false)
         if (result === 'on') {
           toast({ message: r.on })

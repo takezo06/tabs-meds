@@ -1,4 +1,7 @@
-import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { CommandMenu } from './features/commands/CommandMenu'
+import { OpenCommandMenu } from './features/commands/openMenu'
+import { useShortcuts } from './features/commands/useShortcuts'
 import { EndedCourses } from './features/doses/EndedCourses'
 import { InAppReminder } from './features/doses/InAppReminder'
 import { MissedRedirect } from './features/doses/MissedRedirect'
@@ -59,7 +62,13 @@ export default function App() {
   const path = pathOf(route)
   const main = useRef<HTMLElement>(null)
   const shownPath = useRef(path)
+  const refusedFocus = useRef<HTMLElement | null>(null)
   const [coursesChecked, setCoursesChecked] = useState(0) // finished ended-course checks
+  const [menuOpen, setMenuOpen] = useState(false)
+  const openMenu = useCallback(() => setMenuOpen(true), [])
+  const closeMenu = useCallback(() => setMenuOpen(false), [])
+  // Ctrl+K (⌘K on a Mac) opens the command menu; G then a letter, and N, go places (features/commands).
+  useShortcuts(openMenu)
 
   // After a navigation to another screen (not on first load, and not when only the
   // query string changes), the new screen starts at the top and its heading takes
@@ -80,6 +89,16 @@ export default function App() {
       }
     }
     target.focus()
+    refusedFocus.current = document.activeElement === target ? null : target
+  }, [path])
+
+  // A sheet that the navigation closed (Export, then Printable report) leaves the page inert
+  // until React Aria's cleanup, an effect that runs after the one above, so the focus was
+  // refused: it is given now, unless something on the new screen has taken focus meanwhile.
+  useEffect(() => {
+    const target = refusedFocus.current
+    refusedFocus.current = null
+    if (target?.isConnected && (document.activeElement === null || document.activeElement === document.body)) target.focus()
   }, [path])
 
   return (
@@ -96,11 +115,16 @@ export default function App() {
           {/* Keyed by path, so a screen starts fresh for each route (e.g. editing another med).
               A screen that fails to render shows a plain screen, never a blank page. */}
           <ScreenErrorBoundary key={path}>
-            <Screen route={route} />
+            {/* Settings' Open command menu button opens it too. */}
+            <OpenCommandMenu.Provider value={openMenu}>
+              <Screen route={route} />
+            </OpenCommandMenu.Provider>
           </ScreenErrorBoundary>
         </main>
         <TabBar />
       </div>
+      {/* Inside the toast's provider: a Take chosen from the menu shows the same Undo toast as the Next card's. */}
+      <CommandMenu isOpen={menuOpen} onClose={closeMenu} />
     </ToastProvider>
   )
 }

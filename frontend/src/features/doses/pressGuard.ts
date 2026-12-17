@@ -9,6 +9,9 @@ export const SETTLE_MS = 600
  */
 export const pressClock = { now: (): number => performance.now() }
 
+/** Wraps a press so it does nothing while the guard is settling; `isSettled` says whether it is now. */
+export type PressGuard = ((press: () => void) => () => void) & { isSettled: () => boolean }
+
 /**
  * R120: the Next card's and the missed-dose screen's buttons act on the dose they show, and once a
  * write shows, the next dose takes its place under the same buttons. The second tap of a double tap
@@ -16,17 +19,27 @@ export const pressClock = { now: (): number => performance.now() }
  * on) changes, a press wrapped by the returned function does nothing. The buttons are neither disabled
  * nor remounted for it, so focus stays where it is. Only a change from one dose to another counts:
  * the first one shown (on mount, or once loaded after a null key) can be acted on at once.
+ *
+ * `fromFirstShow`: the first dose shown counts as a change too (on mount, or once loaded). The command
+ * menu's Take and Snooze use it: they appear a moment after the menu opens, maybe under an Enter
+ * already on its way, and an action the person has not had time to see must not run.
  */
-export function usePressGuard(key: string | null): (press: () => void) => () => void {
-  const shown = useRef(key)
+export function usePressGuard(key: string | null, { fromFirstShow = false }: { fromFirstShow?: boolean } = {}): PressGuard {
+  const shown = useRef(fromFirstShow ? null : key)
   const changedAt = useRef(Number.NEGATIVE_INFINITY)
   useLayoutEffect(() => {
     const before = shown.current
     shown.current = key
-    if (before !== null && key !== null && before !== key) changedAt.current = pressClock.now()
-  }, [key])
-  return (press) => () => {
-    if (pressClock.now() - changedAt.current < SETTLE_MS) return
-    press()
+    if (key !== null && before !== key && (before !== null || fromFirstShow)) changedAt.current = pressClock.now()
+  }, [key, fromFirstShow])
+  function isSettled(): boolean {
+    return pressClock.now() - changedAt.current >= SETTLE_MS
   }
+  function guard(press: () => void): () => void {
+    return () => {
+      if (isSettled()) press()
+    }
+  }
+  guard.isSettled = isSettled
+  return guard
 }

@@ -78,6 +78,10 @@
   --color-med-outline: #4b5563; /* picked: on the badge (surface-muted) 6.87, so a white or yellow pill shows */
   --color-med-neutral: #d1d5db; /* picked: the generic pill when the look is unknown (the outline carries the shape) */
 
+  /* A skeleton block, while a screen loads: decorative (aria-hidden), so no text contrast, but
+     told apart from the card and the page it sits on: 1.39 on surface, 1.33 on bg. */
+  --color-skeleton: #d6dbe1; /* picked */
+
   /* The toast wears the other theme's colors, so it stands out from the page it floats
      over (kit board 8 draws the dark theme's: light, with a teal Undo). Here, picked as
      its mirror: dark slate, with the dark theme's primary as Undo. */
@@ -128,6 +132,8 @@
     --color-med-outline: #b8c0ca; /* picked: on the badge (surface-muted) 7.52 */
     --color-med-neutral: #4b5563; /* picked */
 
+    --color-skeleton: #34444f; /* picked: 1.62 on surface, 1.81 on bg */
+
     --color-toast-bg: #f3f4f6; /* kit board 8 */
     --color-toast-text: #0b1620; /* kit board 8: 16.59 on toast-bg */
     --color-toast-action: #0e6e8c; /* kit board 8: the light primary; 5.26 on toast-bg */
@@ -175,6 +181,8 @@
 
   --color-med-outline: #b8c0ca; /* picked: on the badge (surface-muted) 7.52 */
   --color-med-neutral: #4b5563; /* picked */
+
+  --color-skeleton: #34444f; /* picked: 1.62 on surface, 1.81 on bg */
 
   --color-toast-bg: #f3f4f6; /* kit board 8 */
   --color-toast-text: #0b1620; /* kit board 8: 16.59 on toast-bg */

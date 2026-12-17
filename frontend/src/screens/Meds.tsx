@@ -6,13 +6,16 @@ import type { Undo } from '../data/snoozes'
 import { useSetting } from '../data/settings'
 import { formatAmount, scheduleSummary } from '../domain/format'
 import type { Med } from '../domain/types'
+import { ariaKeyshortcuts, SHORTCUTS } from '../features/commands/keys'
 import { afterWrite, logWriteFailure, undoWith } from '../features/medform/actions'
 import { useNotifier } from '../notify/notifier'
 import { Link, navigate, pathOf } from '../router'
 import { Button } from '../ui/Button'
 import { MedIcon } from '../ui/MedIcon'
 import { Page } from '../ui/Page'
+import { SkeletonBlock, SkeletonGroup } from '../ui/Skeleton'
 import { useToast } from '../ui/Toast'
+import { useDelayed } from '../ui/useDelayed'
 import './meds.css'
 
 const t = copy.meds
@@ -29,6 +32,7 @@ const byName = (a: Med, b: Med) => a.name.localeCompare(b.name)
  */
 export function MedsScreen(): JSX.Element {
   const meds = useMeds()
+  const showSkeleton = useDelayed(meds === undefined)
   const list = useRef<HTMLDivElement>(null)
   // A med just restarted from its row: its Restart is gone, so focus follows the med to Active.
   const restarted = useRef<string | null>(null)
@@ -45,14 +49,14 @@ export function MedsScreen(): JSX.Element {
   }, [meds])
 
   const add = (
-    <Button variant="primary" onPress={() => navigate({ name: 'medNew' })}>
+    <Button variant="primary" onPress={() => navigate({ name: 'medNew' })} keyshortcuts={ariaKeyshortcuts(SHORTCUTS.medNew, false)}>
       {t.addMed}
     </Button>
   )
 
   if (meds !== undefined && meds.length === 0) {
     return (
-      <Page title={t.title}>
+      <Page title={t.title} busy={false}>
         <div className="meds-empty">
           <p>{t.empty}</p>
           {add}
@@ -67,9 +71,13 @@ export function MedsScreen(): JSX.Element {
   const finished = meds?.filter((med) => med.status === 'finished').sort(byName) ?? []
 
   return (
-    <Page title={t.title}>
-      {/* While loading, only the title shows: nothing to add a med beside yet. */}
-      {meds === undefined ? null : (
+    <Page title={t.title} busy={meds === undefined}>
+      {/* While loading, the title shows, and a skeleton of the list after 300 ms: nothing to add a med beside yet. */}
+      {meds === undefined ? (
+        showSkeleton ? (
+          <MedsSkeleton />
+        ) : null
+      ) : (
         <div ref={list}>
           <div className="meds-add">{add}</div>
           <MedSection heading={t.active} meds={scheduled} onRestarted={setRestarted} />
@@ -78,6 +86,43 @@ export function MedsScreen(): JSX.Element {
         </div>
       )}
     </Page>
+  )
+}
+
+/**
+ * The list while it loads, as a typical one: Add a med, then a section of three cards, in the
+ * containers the loaded list uses, so nothing jumps when the meds arrive.
+ */
+export function MedsSkeleton(): JSX.Element {
+  return (
+    <SkeletonGroup>
+      <div className="meds-add">
+        <SkeletonBlock height="var(--target-large)" />
+      </div>
+      <div className="meds-section">
+        {/* An h2 as in the section: meds.css styles the heading by element. Hidden with the rest. */}
+        <h2>
+          <SkeletonBlock width="6rem" />
+        </h2>
+        <div className="meds-list">
+          {Array.from({ length: 3 }, (_, index) => (
+            <div key={index} className="meds-item">
+              <div className="meds-row">
+                <SkeletonBlock width="40px" height="40px" />
+                <span className="meds-row-text">
+                  <span className="meds-row-name">
+                    <SkeletonBlock width="9rem" />
+                  </span>
+                  <span className="meds-row-detail">
+                    <SkeletonBlock width="12rem" />
+                  </span>
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </SkeletonGroup>
   )
 }
 

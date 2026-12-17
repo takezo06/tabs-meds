@@ -11,7 +11,7 @@ import { earliestDate, firstDateOf, historyRows, isAsNeededRow, rowsSince, toCsv
 import { formatAmount, formatFullDate, formatTime } from '../domain/format'
 import type { Dose, DoseLog, LocalDate, Med, Settings } from '../domain/types'
 import type { DoseData } from '../features/doses/actions'
-import { DoseRow } from '../features/doses/DoseRow'
+import { DoseRow, DoseRowSkeleton } from '../features/doses/DoseRow'
 import { LogSheet } from '../features/doses/LogSheet'
 import { navigate } from '../router'
 import { Button } from '../ui/Button'
@@ -19,8 +19,10 @@ import { ChoiceGroup } from '../ui/ChoiceGroup'
 import { MedIcon } from '../ui/MedIcon'
 import { Page } from '../ui/Page'
 import { Sheet } from '../ui/Sheet'
+import { SkeletonBlock, SkeletonGroup } from '../ui/Skeleton'
 import { StatusChip } from '../ui/StatusChip'
 import { useToast } from '../ui/Toast'
+import { useDelayed } from '../ui/useDelayed'
 import '../features/doses/doses.css'
 import './history.css'
 
@@ -167,13 +169,19 @@ export function HistoryScreen(): JSX.Element {
     setPages((count) => count + 1)
   }
 
-  // Nothing drawn while the first days are looked for; then the days, or the line that there are none.
+  // Nothing drawn while the first days are looked for (a skeleton of them, if that takes over 300 ms);
+  // then the days, or the line that there are none.
   const searching = data.loading || (!done && data.days.length === 0)
+  const showSkeleton = useDelayed(searching)
 
   return (
     <div className="history" ref={root}>
-      <Page title={copy.history.title}>
-        {searching ? null : data.days.length === 0 ? (
+      <Page title={copy.history.title} busy={searching}>
+        {searching ? (
+          showSkeleton ? (
+            <HistorySkeleton />
+          ) : null
+        ) : data.days.length === 0 ? (
           <p className="history-empty">{copy.history.empty}</p>
         ) : (
           <>
@@ -198,6 +206,36 @@ export function HistoryScreen(): JSX.Element {
         <ExportSheet isOpen={exporting} onClose={() => setExporting(false)} data={data} />
       </Page>
     </div>
+  )
+}
+
+/**
+ * History while its first days are looked for, as a typical one: Export, then two days, each a heading
+ * line and two dose rows, in the containers the loaded screen uses, so nothing jumps when they arrive.
+ */
+export function HistorySkeleton(): JSX.Element {
+  return (
+    <SkeletonGroup>
+      <div className="history-export">
+        <SkeletonBlock width="6rem" height="var(--target-min)" />
+      </div>
+      {Array.from({ length: 2 }, (_, index) => (
+        <div key={index} className="history-day">
+          <div className="history-day-head">
+            <div className="history-day-title">
+              <SkeletonBlock width="9rem" />
+            </div>
+            <p className="history-day-progress">
+              <SkeletonBlock width="6rem" />
+            </p>
+          </div>
+          <div className="dose-list">
+            <DoseRowSkeleton />
+            <DoseRowSkeleton />
+          </div>
+        </div>
+      ))}
+    </SkeletonGroup>
   )
 }
 

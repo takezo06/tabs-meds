@@ -39,6 +39,7 @@
 .today-quiet {
   margin: 0 0 var(--space-4);
   overflow-wrap: break-word;
+  font-variant-numeric: tabular-nums; /* "...tomorrow at 8:00 AM." */
 }
 
 /* The Next card: edged in primary, as is the reminder banner. */
@@ -49,6 +50,7 @@
   padding: var(--space-4);
   border: 2px solid var(--color-primary);
   border-radius: var(--radius-card);
+  corner-shape: squircle;
   background: var(--color-surface);
 }
 .next-head {
@@ -64,7 +66,7 @@
   font-weight: 700;
   line-height: 1.25;
   font-variant-numeric: tabular-nums;
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 .next-meds {
   display: grid;
@@ -92,12 +94,16 @@
   font-weight: 700;
   line-height: 1.25;
 }
+.next-med-amount {
+  font-variant-numeric: tabular-nums;
+}
 .next-med-note {
   font-weight: 700;
 }
 .next-snoozed {
   margin: 0;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 .next-actions {
   display: grid;
@@ -116,6 +122,7 @@
   padding: var(--space-5) var(--space-4);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
+  corner-shape: squircle;
   background: var(--color-surface);
 }
 .all-done-mark {
@@ -143,7 +150,7 @@
   font-size: var(--text-display);
   font-weight: 800;
   line-height: 1.1;
-  text-wrap: pretty;
+  text-wrap: balance;
   overflow-wrap: break-word;
 }
 .all-done-ingat {
@@ -174,6 +181,7 @@
   margin: 0 0 var(--space-3);
   font-size: var(--text-label);
   font-weight: 700;
+  text-wrap: balance;
 }
 .dose-list,
 .as-needed-list {
@@ -182,6 +190,19 @@
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* The loading skeleton (ui/Skeleton.tsx) stands in for words that wrap. Its blocks have a width
+   of their own, which would stretch these grids' automatic column past the screen at large text:
+   inside a skeleton the column is the grid's own width, and the blocks give way to it. */
+.skeleton-group :is(.next-card, .next-meds, .next-actions, .dose-list, .dose-row-text) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* A skeleton row's chip block sits where the chip does (.dose-row .chip below): at the end of its
+   line, also when large text wraps it under the name. */
+.skeleton-group .dose-row > .button > .skeleton {
+  margin-inline-start: auto;
 }
 
 /* DoseRow: the whole row is one secondary Button, laid out as a list row: icon and words at
@@ -197,6 +218,7 @@
   border-width: 1px;
   border-color: var(--color-border);
   border-radius: var(--radius-card);
+  corner-shape: squircle;
   font-weight: 400;
   text-align: start;
   text-wrap: pretty;
@@ -239,6 +261,7 @@
   padding: var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
+  corner-shape: squircle;
   background: var(--color-surface);
 }
 .as-needed-med {
@@ -261,6 +284,7 @@
 .as-needed-meta,
 .as-needed-last {
   font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
 }
 .as-needed .button {
   margin-inline-start: auto;

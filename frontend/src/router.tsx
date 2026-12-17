@@ -1,5 +1,6 @@
 /* oxlint-disable react/only-export-components -- the router contract keeps Link beside the functions it uses; editing this file reloads the page in development, which suits its module state */
 import { useMemo, useSyncExternalStore, type JSX, type MouseEvent, type ReactNode } from 'react'
+import { runViewTransition } from './ui/viewTransition'
 
 // A small hand-written router on the History API (spec "Routing": no router library).
 
@@ -90,15 +91,29 @@ export function pathOf(route: Route): string {
   }
 }
 
-/** Components showing the current route; told after every navigate(). The browser's back and forward fire popstate. */
+/** Components showing the current route; told after every navigate() and on the browser's back and forward. */
 const listeners = new Set<() => void>()
+
+function notify(): void {
+  for (const listener of listeners) listener()
+}
+
+/**
+ * The browser's back and forward cross-fade like a navigate(), unless the browser has
+ * already animated the change itself (a back swipe on a phone): no second animation.
+ * `hasUAVisualTransition` is missing in some browsers (and older DOM typings).
+ */
+function onPopState(event: PopStateEvent): void {
+  const animated = 'hasUAVisualTransition' in event && event.hasUAVisualTransition === true
+  runViewTransition(notify, { skip: animated })
+}
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
-  window.addEventListener('popstate', listener)
+  window.addEventListener('popstate', onPopState) // adding it again does nothing: one handler for all listeners
   return () => {
     listeners.delete(listener)
-    window.removeEventListener('popstate', listener)
+    if (listeners.size === 0) window.removeEventListener('popstate', onPopState)
   }
 }
 
@@ -114,14 +129,27 @@ export function useRoute(): Route {
 }
 
 /**
+ * Whether the address bar is at `route`'s page ('/' is Today's; the query string aside). Right
+ * after navigate() or the browser's back it already is, while the screen changes a moment later
+ * (the cross-fade): code that has awaited something checks this before it navigates, as being
+ * still mounted does not mean the person is still on its page.
+ */
+export function isAt(route: Route): boolean {
+  return pathOf(parsePath(location.pathname)) === pathOf(route)
+}
+
+/**
  * Goes to a route, adding a history entry unless `replace`. `search` is appended
- * to the path as given, with its "?" (e.g. '?range=30').
+ * to the path as given, with its "?" (e.g. '?range=30'). Another screen cross-fades in
+ * (ui/viewTransition.ts): the listeners hear of it once the browser has captured the
+ * old one. A change of the query string alone is the same screen, and never fades.
  */
 export function navigate(route: Route, opts: { replace?: boolean; search?: string } = {}): void {
+  const samePage = isAt(route)
   const url = pathOf(route) + (opts.search ?? '')
   if (opts.replace) history.replaceState(null, '', url)
   else history.pushState(null, '', url)
-  for (const listener of listeners) listener()
+  runViewTransition(notify, { skip: samePage })
 }
 
 /**
