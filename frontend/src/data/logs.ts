@@ -97,3 +97,8 @@ export async function clearLog(medId: string, slotAt: number): Promise<Undo> {
 export function useLogsBetween(fromMs: number, toMs: number): DoseLog[] | undefined {
   return useLiveQuery(() => db.doseLogs.where('slotAt').between(fromMs, toMs, true, false).toArray(), [fromMs, toMs])
 }
+
+/** Whether any dose was ever logged as taken: the first one gets its own toast. */
+export async function hasTakenLog(): Promise<boolean> {
+  return (await db.doseLogs.filter((log) => log.action === 'taken').first()) !== undefined
+}

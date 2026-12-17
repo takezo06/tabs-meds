@@ -2,7 +2,7 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { db } from '../db/db'
 import { makeLog, makeMed, makeSnooze, resetDb } from '../test/db'
-import { clearLog, logAsNeeded, logDose, useLogsBetween } from './logs'
+import { clearLog, hasTakenLog, logAsNeeded, logDose, useLogsBetween } from './logs'
 import { deleteMed } from './meds'
 import { nothingToUndo } from './snoozes'
 
@@ -272,5 +272,23 @@ describe('useLogsBetween', () => {
     rerender({ from: NEXT_DAY, to: at('2026-12-07T00:00:00+08:00') })
 
     await waitFor(() => expect(result.current).toStrictEqual([tomorrow]))
+  })
+})
+
+describe('hasTakenLog', () => {
+  it('is false with no logs at all', async () => {
+    expect(await hasTakenLog()).toBe(false)
+  })
+
+  it('is false when every log is a skip', async () => {
+    await db.doseLogs.add(makeLog({ action: 'skipped' }))
+
+    expect(await hasTakenLog()).toBe(false)
+  })
+
+  it('is true once any dose was taken', async () => {
+    await db.doseLogs.bulkAdd([makeLog({ action: 'skipped' }), makeLog({ action: 'taken', slotAt: SLOT })])
+
+    expect(await hasTakenLog()).toBe(true)
   })
 })

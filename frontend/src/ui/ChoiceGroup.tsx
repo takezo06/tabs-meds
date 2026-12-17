@@ -1,6 +1,7 @@
 import { useId, type JSX, type ReactNode } from 'react'
 import { FieldError, Label, RadioButton, RadioField, RadioGroup, Text } from 'react-aria-components'
 import { IconAlert, IconCheck } from './icons'
+import { useChangeCount } from './useChangeCount'
 import './ui.css'
 
 /** One option: its value, the words (or a swatch and words) on its card, and an optional line under them. */
@@ -32,6 +33,8 @@ export function ChoiceGroup<T extends string>({
   layout?: 'list' | 'grid'
   errorMessage?: string
 }): JSX.Element {
+  // The newly chosen card's mark animates after a change, never on first render.
+  const changes = useChangeCount(value)
   return (
     <RadioGroup
       className="field choice-group"
@@ -44,7 +47,7 @@ export function ChoiceGroup<T extends string>({
       <Label className="field-label">{label}</Label>
       <div className="choice-options" data-layout={layout}>
         {options.map((option) => (
-          <ChoiceOption key={option.value} {...option} />
+          <ChoiceOption key={option.value} {...option} changes={changes} />
         ))}
       </div>
       <FieldError className="field-error">
@@ -55,7 +58,7 @@ export function ChoiceGroup<T extends string>({
   )
 }
 
-function ChoiceOption({ value, label, description }: Choice<string>): JSX.Element {
+function ChoiceOption({ value, label, description, changes }: Choice<string> & { changes: number }): JSX.Element {
   // The radio is named by its label alone; the description is read after it.
   const labelId = useId()
   return (
@@ -63,7 +66,13 @@ function ChoiceOption({ value, label, description }: Choice<string>): JSX.Elemen
       <RadioButton className="choice">
         {({ isSelected }) => (
           <>
-            <span className="choice-mark">{isSelected ? <IconCheck /> : null}</span>
+            <span
+              key={isSelected && changes > 0 ? changes : 0}
+              className="choice-mark"
+              data-enter={isSelected && changes > 0 ? true : undefined}
+            >
+              {isSelected ? <IconCheck /> : null}
+            </span>
             <span className="choice-text">
               <span id={labelId} className="choice-label">
                 {label}

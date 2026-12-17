@@ -123,6 +123,7 @@ export const copy = {
     ingat: 'Ingat!',
     lastDay: (name: string) => `Last day of ${name}.`,
     logged: (time: string) => `Got it. Logged at ${time}.`,
+    firstLogged: (time: string) => `Got it. Logged at ${time}. Your first dose.`, // the first dose ever taken (PLAN-delight.md)
     timeFor: (name: string, amount: string) => `Time for ${name}, ${amount}.`,
     empty: 'No meds yet. Add your first one, it takes a minute.',
     addFirst: 'Add your first med',
@@ -247,6 +248,7 @@ export const copy = {
     skip: 'Skip', // DRAFT
     save: 'Save', // DRAFT
     added: (name: string) => `${name} added.`, // DRAFT
+    welcome: (name: string) => `${name} added. You're set.`, // the first med (PLAN-delight.md)
     saveFailed: "That didn't save. Please try again.", // DRAFT: any write in this section that fails (R85)
     // Shown next to the field, in words, when Next or Save is pressed.
     errors: {

@@ -46,4 +46,29 @@ describe('StatusChip', () => {
 
     expect(new Set(icons).size).toBe(STATUSES.length)
   })
+
+  it('does not animate on first render', () => {
+    const { container } = render(<StatusChip status="taken" />)
+
+    expect(container.firstElementChild).not.toHaveAttribute('data-enter')
+  })
+
+  it('animates when its status changes, as a fresh element named by the new status', () => {
+    const { container, rerender } = render(<StatusChip status="due" />)
+    const before = container.firstElementChild
+
+    rerender(<StatusChip status="taken" time="8:02 AM" />)
+
+    const after = container.firstElementChild
+    expect(after).toHaveAttribute('data-enter', 'taken')
+    expect(after).not.toBe(before)
+  })
+
+  it('does not animate again when only the time changes', () => {
+    const { container, rerender } = render(<StatusChip status="taken" time="8:02 AM" />)
+
+    rerender(<StatusChip status="taken" time="8:03 AM" />)
+
+    expect(container.firstElementChild).not.toHaveAttribute('data-enter')
+  })
 })

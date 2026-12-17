@@ -84,6 +84,8 @@ export async function inBothThemes(page: Page, check: (colorScheme: 'light' | 'd
         .poll(background, { message: `the dark theme never applied: the page background stayed ${lightBackground}`, timeout: 2_000 })
         .not.toBe(lightBackground)
     }
+    // A chip or mark still fading in (150 ms, PLAN-delight.md) is checked as it settles, not mid-fade.
+    await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => undefined))))
     await check(colorScheme)
   }
   await page.emulateMedia({ colorScheme: 'light' })

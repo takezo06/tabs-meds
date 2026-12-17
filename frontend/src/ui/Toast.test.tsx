@@ -74,6 +74,19 @@ describe('ToastProvider and useToast', () => {
     expect(undoButton()).toBeInTheDocument()
   })
 
+  it('shows a check mark before the words only when asked, hidden from screen readers', () => {
+    renderToasts()
+
+    act(() => show({ message: 'Saved.' }))
+    expect(document.querySelector('.toast-mark')).toBeNull()
+
+    act(() => show({ message: 'Metformin added. You are set.', mark: true }))
+    const mark = document.querySelector('.toast-mark')
+    expect(mark).not.toBeNull()
+    expect(mark).toHaveAttribute('aria-hidden', 'true')
+    expect(region()).toHaveTextContent('Metformin added. You are set.')
+  })
+
   it('Undo calls undo once, stays until undo has finished, then closes and calls onClose once', async () => {
     renderToasts()
     const pending = deferred()

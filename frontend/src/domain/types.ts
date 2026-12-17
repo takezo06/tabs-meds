@@ -1,6 +1,7 @@
 import type { MedSchedule } from '@tabs-meds/shared'
 
 export type { LocalDate, LocalTime, Schedule, MedSchedule } from '@tabs-meds/shared'
+import type { LocalDate } from '@tabs-meds/shared'
 
 export const UNITS = ['tablet', 'capsule', 'ml', 'drop', 'puff', 'injection', 'sachet', 'patch'] as const
 export const SHAPES = ['round', 'oval', 'capsule', 'liquid', 'injection', 'inhaler', 'other'] as const
@@ -60,6 +61,7 @@ export interface Settings {
   device: { deviceId: string; token: string; vapidKey: string } | null // phase 2
   rulesRevision: number // phase 2
   lastTimeZone: string | null // phase 2
+  celebratedOn: LocalDate | null // the last day Today played its "All done" seal on this device (PLAN-delight.md)
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -70,6 +72,7 @@ export const DEFAULT_SETTINGS: Settings = {
   device: null,
   rulesRevision: 0,
   lastTimeZone: null,
+  celebratedOn: null,
 }
 
 // phase 2

@@ -307,3 +307,68 @@
 .reminder {
   margin-bottom: var(--space-4);
 }
+
+/* Day complete, the seal (docs/PLAN-delight.md): Taken chips pulse top to bottom (40 ms
+   apart, --i set on each row), then All done rises, its check draws and one ring goes out.
+   It ends by 900 ms. The keyframes draw, ripple and fade-in are in ui/ui.css. */
+.dose-list > li {
+  --i: 0; /* each row's place in the seal's stagger, set inline by Today */
+}
+.today-illustration {
+  display: block;
+  width: 80px;
+  height: 80px;
+  color: var(--color-primary);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dose-list[data-celebrate] .chip[data-status='taken'] {
+    animation: seal-pulse 320ms var(--ease-out) calc(var(--i, 0) * 40ms) both;
+  }
+  .all-done[data-celebrate] {
+    animation: seal-rise 320ms var(--ease-out) 320ms both;
+  }
+  .all-done[data-celebrate] .all-done-mark {
+    position: relative;
+  }
+  .all-done[data-celebrate] .all-done-mark .icon path {
+    stroke-dasharray: 1;
+    animation: draw var(--dur-check) var(--ease-out) 480ms both;
+  }
+  .all-done[data-celebrate] .all-done-mark::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border: 2px solid var(--color-primary);
+    border-radius: 50%;
+    opacity: 0;
+    pointer-events: none;
+    animation: ripple var(--dur-ripple) var(--ease-out) 540ms both;
+  }
+  .today-illustration path {
+    stroke-dasharray: 1;
+    animation: draw var(--dur-draw) var(--ease-out) both;
+  }
+  .today-illustration path:nth-of-type(2) {
+    animation-delay: 200ms;
+  }
+  .today-illustration path:nth-of-type(3) {
+    animation-delay: 360ms;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .all-done[data-celebrate],
+  .today-illustration {
+    animation: fade-in var(--dur-fade) linear both;
+  }
+}
+@keyframes seal-pulse {
+  50% {
+    transform: scale(1.06);
+  }
+}
+@keyframes seal-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}

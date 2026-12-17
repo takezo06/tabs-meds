@@ -13,6 +13,7 @@ import {
 } from 'react'
 import { copy } from '../copy'
 import { Button } from './Button'
+import { IconCheck } from './icons'
 import './ui.css'
 
 /** What useToast() shows: one short line, and Undo when the action can be taken back. */
@@ -37,6 +38,8 @@ export interface ToastOptions {
   persistent?: boolean
   /** Called once when this toast leaves the screen: it timed out, its Undo finished, it was closed, or a newer toast replaced it. */
   onClose?: () => void
+  /** A check before the words that draws itself with one soft ring: the first med, the first dose. Default false. */
+  mark?: boolean
 }
 
 const DEFAULT_DURATION_MS = 6000
@@ -48,6 +51,7 @@ interface Toast {
   undo?: () => void | Promise<void>
   durationMs: number
   persistent: boolean
+  mark: boolean
   /** Runs onClose, the first time only. */
   close: () => void
 }
@@ -55,7 +59,7 @@ interface Toast {
 /** A toast for the screen, from what useToast() was given. */
 function createToast(
   id: number,
-  { message, undo, durationMs = DEFAULT_DURATION_MS, persistent = false, onClose }: ToastOptions,
+  { message, undo, durationMs = DEFAULT_DURATION_MS, persistent = false, onClose, mark = false }: ToastOptions,
 ): Toast {
   let closed = false
   return {
@@ -64,6 +68,7 @@ function createToast(
     undo,
     durationMs,
     persistent,
+    mark,
     close: () => {
       if (closed) return
       closed = true
@@ -266,7 +271,16 @@ export function ToastProvider({ children }: { children: ReactNode }): JSX.Elemen
             {/* Always on the page, empty between toasts: screen readers announce what changes in it. */}
             <div className="toast-message" role="status" aria-live="polite" aria-atomic="true">
               {/* New words, new node: a toast that repeats the last one's words is still announced. */}
-              {toast && <span key={toast.id}>{toast.message}</span>}
+              {toast && (
+                <span key={toast.id}>
+                  {toast.mark ? (
+                    <span className="toast-mark" aria-hidden="true">
+                      <IconCheck />
+                    </span>
+                  ) : null}
+                  {toast.message}
+                </span>
+              )}
             </div>
             {toast && (toast.undo || toast.persistent) ? (
               <div key={toast.id} className="toast-actions">
