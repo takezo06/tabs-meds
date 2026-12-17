@@ -64,7 +64,8 @@ async function openMenu(options: { withToday?: boolean } = {}) {
   opener.focus()
   fireEvent.click(opener)
   const dialog = await screen.findByRole('dialog', { name: copy.commands.title })
-  const search = await within(dialog).findByRole('searchbox', { name: copy.commands.search })
+  await within(dialog).findByRole('menu') // the search has loaded (until then a field of the menu's own stands in)
+  const search = within(dialog).getByRole('searchbox', { name: copy.commands.search })
   return { opener, dialog, search }
 }
 
@@ -157,6 +158,16 @@ describe('CommandMenu', () => {
     await waitFor(() => expect(location.pathname).toBe('/meds/new'))
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(location.pathname).toBe('/meds/new')
+  })
+
+  it('does nothing on Enter in an empty search: no top match, the menu stays open', async () => {
+    const { search } = await openMenu()
+    expect(search).toHaveValue('')
+    expect(search).not.toHaveAttribute('aria-activedescendant') // nothing highlighted
+    press(search, 'Enter')
+    await aMoment()
+    expect(screen.getByRole('dialog', { name: copy.commands.title })).toBeInTheDocument()
+    expect(location.pathname).toBe('/')
   })
 
   it('does nothing on Enter when nothing matches', async () => {

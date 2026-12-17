@@ -265,3 +265,42 @@ test.describe('with a mouse and a wide screen', () => {
     await expect(button).toBeFocused()
   })
 })
+
+test.describe('while the search is still loading', () => {
+  // The service worker would serve the search's chunk from its cache, past page.route.
+  test.use({ serviceWorkers: 'block' })
+
+  test('keys typed are kept: the field holds them, and the search starts from them, focused, caret at the end, the same size', async ({
+    page,
+  }) => {
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route(/\/assets\/CommandSearch-[^/]*\.js$/, async (route) => {
+      await held
+      await route.continue()
+    })
+    await start(page)
+    await page.keyboard.press('Control+K')
+    const search = menu(page).getByRole('searchbox', { name: c.search })
+    await expect(search).toBeFocused()
+    await expect(menu(page).getByRole('menu')).toHaveCount(0) // still loading
+    const waitingBox = (await search.boundingBox())!
+    await expectA11yBothThemes(page)
+    await page.keyboard.type('his')
+    await page.keyboard.press('Enter') // nothing to choose yet: nothing happens
+    await expect(search).toHaveValue('his')
+    await expect(menu(page)).toBeVisible()
+
+    release()
+    await expect(menu(page).getByRole('menu')).toBeVisible()
+    await expect(search).toHaveValue('his')
+    await expect(search).toBeFocused()
+    expect(await search.evaluate((input: HTMLInputElement) => [input.selectionStart, input.selectionEnd])).toEqual([3, 3])
+    expect(await search.boundingBox(), 'the field where and as big as it was').toEqual(waitingBox)
+    await expect(menu(page).getByRole('menuitem')).toHaveText(['History'])
+    await page.keyboard.type('t') // the next key adds to the end
+    await expect(search).toHaveValue('hist')
+    await page.keyboard.press('Enter')
+    await expect(heading(page)).toHaveText(copy.history.title)
+  })
+})

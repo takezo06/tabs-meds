@@ -72,18 +72,20 @@ describe('CommandMenu: the search arriving while the menu is open', () => {
     chunk.fail = false
     vi.resetModules() // a fresh CommandMenu, whose search has not loaded yet
     const { CommandMenu: FreshMenu } = await import('./CommandMenu')
+    const { ToastProvider: FreshToastProvider } = await import('../../ui/Toast') // the toast the fresh search uses
     function Parent({ tick }: { tick: number }) {
       return (
-        <ToastProvider>
+        <FreshToastProvider>
           <main data-tick={tick}>
             <h1>Today screen</h1>
           </main>
           <FreshMenu isOpen onClose={() => {}} />
-        </ToastProvider>
+        </FreshToastProvider>
       )
     }
     const view = render(<Parent tick={0} />)
-    const search = await screen.findByRole('searchbox', { name: copy.commands.search })
+    await screen.findByRole('menu') // the search itself, not the field that stands in while it loads
+    const search = screen.getByRole('searchbox', { name: copy.commands.search })
     fireEvent.change(search, { target: { value: 'his' } })
     view.rerender(<Parent tick={1} />) // the chunk has loaded by now: a fresh pick would swap the search
     expect(screen.getByRole('searchbox', { name: copy.commands.search })).toBe(search)

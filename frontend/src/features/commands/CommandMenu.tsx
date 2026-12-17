@@ -1,17 +1,18 @@
 import { Component, lazy, Suspense, useEffect, useRef, useState, type ComponentType, type JSX, type ReactNode } from 'react'
-import { Dialog, Modal, ModalOverlay } from 'react-aria-components'
+import { Dialog, Input, Modal, ModalOverlay, SearchField } from 'react-aria-components'
 import { copy } from '../../copy'
 import { Button } from '../../ui/Button'
 import { sheetFocusReturn } from '../../ui/sheetFocus'
 import type { Command } from './commands'
 import './commands.css'
 
-type SearchProps = { onChoose: (command: Command) => void }
+type SearchProps = { onChoose: (command: Command) => void; initialQuery?: string }
 
 // The search and its list are a chunk of their own (some 20 kB), kept out of what the app needs
 // to start: most people, on a phone, never open the menu. It loads once the app is idle, from
-// the offline cache, so the menu opens with its search ready and no key typed into it is lost;
-// opened sooner than that, the menu waits for it (Suspense).
+// the offline cache, so the menu usually opens with its search ready. Opened sooner than that,
+// the menu shows a search field of its own until it comes (Suspense), and what is typed there
+// carries over: no key typed into the menu is lost.
 let searchModule: typeof import('./CommandSearch') | null = null
 const loadSearch = () =>
   import('./CommandSearch').then((module) => {
@@ -113,17 +114,31 @@ export function CommandMenu({ isOpen, onClose }: { isOpen: boolean; onClose: () 
 
 /**
  * The menu's content for one open. Which search it shows is fixed for the open (state), so the
- * chunk arriving while the menu is open never swaps the search for another mid-use. A chunk that
- * fails to load shows a line and a Close, inside the menu; the app around it stays.
+ * chunk arriving while the menu is open never swaps the search for another mid-use. Until the
+ * search has loaded, a field just like its own takes what is typed, and the search starts from
+ * that. A chunk that fails to load shows a line and a Close, inside the menu; the app around it stays.
  */
-function MenuBody({ onChoose, onClose }: SearchProps & { onClose: () => void }): JSX.Element {
+function MenuBody({ onChoose, onClose }: Omit<SearchProps, 'initialQuery'> & { onClose: () => void }): JSX.Element {
   const [Search] = useState(searchForThisOpen)
+  const [typed, setTyped] = useState('')
   return (
     <LoadFailed onClose={onClose}>
-      <Suspense fallback={null}>
-        <Search onChoose={onChoose} />
+      <Suspense fallback={<WaitingSearch value={typed} onChange={setTyped} />}>
+        <Search onChoose={onChoose} initialQuery={typed} />
       </Suspense>
     </LoadFailed>
+  )
+}
+
+/**
+ * The search field while the search loads: the same field, label and place as the real one,
+ * focused, keeping what is typed. It has nothing to choose yet, so Enter does nothing.
+ */
+function WaitingSearch({ value, onChange }: { value: string; onChange: (value: string) => void }): JSX.Element {
+  return (
+    <SearchField className="command-search" aria-label={copy.commands.search} autoFocus value={value} onChange={onChange}>
+      <Input className="command-input" placeholder={copy.commands.placeholder} />
+    </SearchField>
   )
 }
 
