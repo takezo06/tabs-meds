@@ -34,6 +34,27 @@
 
   --target-min: 48px; /* every button and link, at least */
   --target-large: 56px; /* the large, full-width button (the kit's Take) */
+
+  /* Motion (DESIGN.md 9.2, PLAN-delight.md). In ms, so it lasts as long at any refresh rate.
+     Only transform and opacity animate; everything sits behind prefers-reduced-motion. */
+  --dur-press-in: 90ms;
+  --dur-press-out: 160ms;
+  --dur-fade: 150ms;
+  --dur-settle: 180ms;
+  --dur-check: 240ms;
+  --dur-pop: 260ms;
+  --dur-nudge: 300ms;
+  --dur-ripple: 360ms;
+  --dur-draw: 600ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: var(--ease-out);
+}
+
+/* A damped spring, about 8% overshoot, where linear() easing exists. */
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --ease-spring: linear(0, 0.063, 0.21, 0.393, 0.576, 0.739, 0.869, 0.965, 1.028, 1.064, 1.079, 1.079, 1.07, 1.056, 1.041, 1.027, 1.015, 1.006, 1, 0.996, 0.994, 0.994, 1);
+  }
 }
 
 /* Light: the default, and the Light setting on <html>. The attribute works on any

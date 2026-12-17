@@ -27,7 +27,7 @@ function Icon({ children }: { children: ReactNode }): JSX.Element {
 export function IconCheck(): JSX.Element {
   return (
     <Icon>
-      <path d="M20 6 9 17l-5-5" />
+      <path d="M20 6 9 17l-5-5" pathLength={1} />
     </Icon>
   )
 }

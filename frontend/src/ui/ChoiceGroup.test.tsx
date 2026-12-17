@@ -50,6 +50,21 @@ describe('ChoiceGroup', () => {
     expect(radio('Light').closest('label')!.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
   })
 
+  it('does not animate the mark of the option chosen at first', () => {
+    render(<ThemeChoice initial="light" />)
+
+    expect(radio('Light').closest('label')!.querySelector('.choice-mark')).not.toHaveAttribute('data-enter')
+  })
+
+  it('animates the mark of a newly chosen option', () => {
+    render(<ThemeChoice initial="light" />)
+
+    fireEvent.click(radio('Dark'))
+
+    expect(radio('Dark').closest('label')!.querySelector('.choice-mark')).toHaveAttribute('data-enter')
+    expect(radio('Light').closest('label')!.querySelector('.choice-mark')).not.toHaveAttribute('data-enter')
+  })
+
   it("calls onChange with the option's value when an option is tapped", () => {
     const onChange = vi.fn()
     render(<ThemeChoice onChange={onChange} />)
