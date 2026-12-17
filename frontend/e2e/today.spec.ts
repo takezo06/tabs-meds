@@ -133,16 +133,36 @@ test('a log sheet opened while the last one still leaves takes focus, closes on 
   const sheets = page.getByRole('dialog')
   const focusIn = (sheet: Locator) => sheet.evaluate((dialog) => dialog.contains(document.activeElement))
 
-  /** Opens `from`'s sheet, closes it on Esc and, as it leaves, opens `to`'s. */
+  /**
+   * Opens `from`'s sheet, closes it on Esc and, as it leaves, opens `to`'s. Esc and the reopening
+   * happen in the page, a frame apart, so both land inside the fall however slow the machine is
+   * (three round trips from the test could miss it).
+   */
   async function reopen(from: Locator, to: Locator, name: RegExp) {
     await from.focus()
     await page.keyboard.press('Enter')
     await expect(sheets).toHaveCount(1)
-    await page.keyboard.press('Escape') // the first sheet starts to leave
-    await to.focus()
-    await page.keyboard.press('Enter') // and the second opens as it does
+    await expect.poll(() => focusIn(sheets), { message: 'focus in the first sheet' }).toBe(true)
+    const dialogs = await to.evaluate(
+      (row) =>
+        new Promise<{ leaving: number; both: number }>((resolve) => {
+          const key = (target: Element, type: 'keydown' | 'keyup', name: string) =>
+            target.dispatchEvent(new KeyboardEvent(type, { key: name, code: name, bubbles: true, cancelable: true, composed: true }))
+          const count = () => document.querySelectorAll('[role="dialog"]').length
+          key(document.activeElement!, 'keydown', 'Escape') // the first sheet starts to leave
+          key(document.activeElement!, 'keyup', 'Escape')
+          requestAnimationFrame(() => {
+            const leaving = count() // the first sheet, still there as it falls
+            ;(row as HTMLElement).focus()
+            key(row, 'keydown', 'Enter') // and the second opens as it does
+            key(row, 'keyup', 'Enter')
+            requestAnimationFrame(() => resolve({ leaving, both: count() }))
+          })
+        }),
+    )
+    expect(dialogs.leaving, 'the first sheet still there when the second opened').toBe(1)
+    expect(dialogs.both, 'the first sheet still leaving as the second opened').toBe(2)
     const sheet = page.getByRole('dialog', { name })
-    await expect(sheets, 'the first sheet still leaving').toHaveCount(2)
     await expect.poll(() => focusIn(sheet), { message: 'focus in the new sheet' }).toBe(true)
     return sheet
   }
