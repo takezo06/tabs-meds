@@ -163,7 +163,7 @@ describe('Add a med', () => {
       NOW,
     )
     expect(syncSchedule).toHaveBeenCalledTimes(1)
-    expect(screen.getByText(t.added('Metformin'))).toBeInTheDocument()
+    expect(screen.getByText(t.welcome('Metformin'))).toBeInTheDocument()
     expect(await db.meds.count()).toBe(1)
   })
 
@@ -176,7 +176,7 @@ describe('Add a med', () => {
     pressKey(button(t.save))
 
     await waitFor(() => expect(location.pathname).toBe('/today'))
-    expect(screen.getByText(t.added('Metformin'))).toBeInTheDocument()
+    expect(screen.getByText(t.welcome('Metformin'))).toBeInTheDocument()
     expect(syncSchedule).toHaveBeenCalledTimes(1)
     expect(await db.meds.count()).toBe(1)
   })

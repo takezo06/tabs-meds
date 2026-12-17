@@ -20,6 +20,7 @@ const CHANGED: Settings = {
   device: { deviceId: 'device-1', token: 'token-1', vapidKey: 'vapid-1' },
   rulesRevision: 7,
   lastTimeZone: 'Asia/Manila',
+  celebratedOn: '2026-12-05',
 }
 
 describe('getSetting', () => {

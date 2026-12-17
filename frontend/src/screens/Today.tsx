@@ -1,11 +1,12 @@
 import { addDays } from '@tabs-meds/shared'
-import { useId, useState, type JSX } from 'react'
+import { useId, useState, type CSSProperties, type JSX } from 'react'
 import { copy } from '../copy'
 import { dayProgress, dosesOnDate, lastDayOfCourse, nextGroup } from '../domain/doses'
 import { formatFullDate, formatTime } from '../domain/format'
 import type { Dose } from '../domain/types'
 import { useDoseActions } from '../features/doses/actions'
 import { AsNeeded } from '../features/doses/AsNeeded'
+import { useDayCelebration } from '../features/doses/celebration'
 import { DoseRow, DoseRowSkeleton } from '../features/doses/DoseRow'
 import { LogSheet } from '../features/doses/LogSheet'
 import { NextCard, NextCardSkeleton } from '../features/doses/NextCard'
@@ -14,6 +15,7 @@ import { RemindersOff } from '../features/reminders/RemindersOff'
 import { navigate } from '../router'
 import { Button } from '../ui/Button'
 import { IconCheck } from '../ui/icons'
+import { IllustrationEmpty } from '../ui/illustrations'
 import { Page } from '../ui/Page'
 import { SkeletonBlock, SkeletonGroup } from '../ui/Skeleton'
 import { useDelayed } from '../ui/useDelayed'
@@ -30,6 +32,9 @@ export function TodayScreen(): JSX.Element {
   const listTitleId = useId()
   const eyebrow = formatFullDate(day.today, day.today)
   const showSkeleton = useDelayed(day.loading)
+  // Hooks before the early returns: while loading there are no doses, so nothing is all done.
+  const progress = dayProgress(day.todayDoses)
+  const celebrating = useDayCelebration(day.today, progress)
 
   // The heading is there from the first render (App focuses it after a navigation); the page's
   // content is busy until the data is in, and a skeleton of it shows if that takes over 300 ms.
@@ -45,6 +50,7 @@ export function TodayScreen(): JSX.Element {
     return (
       <Page title={copy.today.title} eyebrow={eyebrow} busy={false}>
         <div className="today-empty">
+          <IllustrationEmpty />
           <p className="today-empty-text">{copy.today.empty}</p>
           <Button variant="primary" size="large" onPress={() => navigate({ name: 'medNew' })}>
             {copy.today.addFirst}
@@ -54,7 +60,6 @@ export function TodayScreen(): JSX.Element {
     )
   }
 
-  const progress = dayProgress(day.todayDoses)
   const group = nextGroup(day.ahead)
   const lastDays = day.meds.filter((med) => med.status === 'active' && lastDayOfCourse(med, day.today))
 
@@ -71,7 +76,7 @@ export function TodayScreen(): JSX.Element {
       {group !== null ? (
         <NextCard group={group} day={day} actions={actions} />
       ) : progress.allDone ? (
-        <AllDone />
+        <AllDone celebrate={celebrating} />
       ) : day.todayDoses.length === 0 ? (
         <p className="today-quiet">{nothingTodayText(day)}</p>
       ) : null}
@@ -81,10 +86,10 @@ export function TodayScreen(): JSX.Element {
           <h2 id={listTitleId} className="today-section-title">
             {copy.today.allDoses}
           </h2>
-          <ul className="dose-list">
-            {day.todayDoses.map((dose) => (
-              <li key={`${dose.med.id}|${dose.slotAt}`}>
-                <DoseRow dose={dose} tz={day.tz} onPress={() => setSheetDose(dose)} />
+          <ul className="dose-list" data-celebrate={celebrating || undefined}>
+            {day.todayDoses.map((dose, index) => (
+              <li key={`${dose.med.id}|${dose.slotAt}`} style={{ '--i': Math.min(index, 7) } as CSSProperties}>
+                <DoseRow dose={dose} tz={day.tz} onPress={setSheetDose} />
               </li>
             ))}
           </ul>
@@ -155,10 +160,13 @@ export function TodaySkeleton(): JSX.Element {
   )
 }
 
-/** In place of the Next card once every dose of the day is taken or skipped (kit "All done"). */
-function AllDone(): JSX.Element {
+/**
+ * In place of the Next card once every dose of the day is taken or skipped (kit "All done").
+ * `celebrate`: the once-a-day seal plays (features/doses/celebration.ts, doses.css).
+ */
+function AllDone({ celebrate }: { celebrate: boolean }): JSX.Element {
   return (
-    <div className="all-done">
+    <div className="all-done" data-celebrate={celebrate || undefined}>
       <span className="all-done-mark">
         <IconCheck />
       </span>

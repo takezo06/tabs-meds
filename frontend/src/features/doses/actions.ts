@@ -1,13 +1,14 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { nowForEvent } from '../../clock'
 import { copy } from '../../copy'
-import { clearLog, logAsNeeded, logDose } from '../../data/logs'
+import { clearLog, hasTakenLog, logAsNeeded, logDose } from '../../data/logs'
 import { finishMed } from '../../data/meds'
 import { deleteSnooze, nothingToUndo, snoozeDose, type Undo } from '../../data/snoozes'
 import { lastDayOfCourse, todayDate } from '../../domain/doses'
 import { formatTime } from '../../domain/format'
 import type { Dose, DoseLog, LocalDate, Med, Settings, Snooze } from '../../domain/types'
 import { useNotifier, type Notifier } from '../../notify/notifier'
+import { haptic } from '../../ui/haptics'
 import { useToast } from '../../ui/Toast'
 
 /**
@@ -198,10 +199,11 @@ export function useDoseActions(day: DoseData) {
    * re-thrown (R86): the Toast, which awaits it, then shows the kit's "Couldn't undo that." (persistent
    * when its toast was). The notifier still hears of the steps done before it failed (F), and of no other.
    */
-  function toastThenNotify(message: string, calls: NotifierCall[], undo: (after: NotifierCall[]) => Promise<void>): void {
+  function toastThenNotify(message: string, calls: NotifierCall[], undo: (after: NotifierCall[]) => Promise<void>, mark = false): void {
     let chain = Promise.resolve()
     toast({
       message,
+      mark,
       undo: async () => {
         const after: NotifierCall[] = []
         try {
@@ -233,6 +235,8 @@ export function useDoseActions(day: DoseData) {
 
   /** Logs each dose, finishes a course whose last dose of the day this was, and toasts once with one Undo. */
   async function logAll(doses: Dose[], action: 'taken' | 'skipped', at: number, message: string): Promise<Map<string, Pending>> {
+    // The first dose ever taken gets its own line and mark (PLAN-delight.md). A failed read means not first.
+    const firstTaken = action === 'taken' && !(await hasTakenLog().catch(() => true))
     const undos: Undo[] = []
     const finished: { name: string; undo: Undo }[] = []
     const calls: NotifierCall[] = []
@@ -260,9 +264,12 @@ export function useDoseActions(day: DoseData) {
       await rollBack(done)
       throw error
     }
+    if (action === 'taken') haptic('take')
+    const firstMark = firstTaken && finished.length === 0
     const names = listOfNames.format(finished.map((finish) => finish.name))
     const courseLine = action === 'taken' ? copy.today.courseDone : copy.today.courseEnded
-    toastThenNotify(finished.length > 0 ? courseLine(names) : message, calls, async (after) => {
+    const line = finished.length > 0 ? courseLine(names) : firstMark ? copy.today.firstLogged(time(at)) : message
+    toastThenNotify(line, calls, async (after) => {
       forget([...shows.keys()])
       let courseBack = false
       try {
@@ -275,7 +282,7 @@ export function useDoseActions(day: DoseData) {
         // A course brought back has doses again: the schedule goes to the notifier, even when a later step failed (F).
         if (courseBack) after.push(syncCall)
       }
-    })
+    }, firstMark)
     return shows
   }
 

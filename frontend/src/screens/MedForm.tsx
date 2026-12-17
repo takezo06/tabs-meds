@@ -23,6 +23,7 @@ import { validateMedInput, type MedErrors } from '../features/medform/validate'
 import { useNotifier } from '../notify/notifier'
 import { isAt, Link, navigate } from '../router'
 import { Button } from '../ui/Button'
+import { haptic } from '../ui/haptics'
 import { Page } from '../ui/Page'
 import { useToast } from '../ui/Toast'
 import '../features/medform/medform.css'
@@ -155,7 +156,13 @@ function AddMed(): JSX.Element {
       toast({ message: copy.meds.saveFailed })
       return
     }
-    toast({ message: copy.meds.added(result.input.name) })
+    if (firstMed) {
+      // The very first med: a warm line with a check that draws itself, and a soft double pulse.
+      toast({ message: copy.meds.welcome(result.input.name), mark: true })
+      haptic('done')
+    } else {
+      toast({ message: copy.meds.added(result.input.name) })
+    }
     // R113: after the first med with a time, offer reminders when they are off (the
     // toast still shows). The notifier gets a second at most; then Today, as always.
     // Someone who left during that second (a tab, Back) stays where they went: the address

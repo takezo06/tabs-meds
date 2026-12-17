@@ -116,7 +116,7 @@ describe('the first save', () => {
     await waitFor(() => expect(location.pathname).toBe('/reminders'))
     const [med] = await db.meds.toArray()
     expect(location.search).toBe(`?med=${med.id}`)
-    expect(screen.getByText(m.added('Metformin'))).toBeInTheDocument()
+    expect(screen.getByText(m.welcome('Metformin'))).toBeInTheDocument()
     // afterWrite runs after the redirect and queues the notifier call (R81): it lands a moment later.
     await waitFor(() => expect(notifier.syncSchedule).toHaveBeenCalled())
   })
@@ -127,7 +127,7 @@ describe('the first save', () => {
     await addMetformin()
 
     await waitFor(() => expect(location.pathname).toBe('/today'))
-    expect(screen.getByText(m.added('Metformin'))).toBeInTheDocument()
+    expect(screen.getByText(m.welcome('Metformin'))).toBeInTheDocument()
   })
 
   it('goes to Today after the second med', async () => {
@@ -160,7 +160,7 @@ describe('the first save', () => {
     notifier.state.mockReturnValue(answer.promise)
 
     const view = await addMetformin()
-    await screen.findByText(m.added('Metformin'))
+    await screen.findByText(m.welcome('Metformin'))
     act(() => navigate({ name: 'meds' })) // the Meds tab, or Back
     view.unmount()
     await act(async () => answer.resolve('off'))
@@ -175,7 +175,7 @@ describe('the first save', () => {
     notifier.state.mockReturnValue(answer.promise)
 
     await addMetformin()
-    await screen.findByText(m.added('Metformin'))
+    await screen.findByText(m.welcome('Metformin'))
     // The Meds tab: the address changes at once, the screen a moment later (the form stays mounted here).
     act(() => navigate({ name: 'meds' }))
     await act(async () => answer.resolve('off'))
