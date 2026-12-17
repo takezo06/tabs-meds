@@ -76,7 +76,7 @@ Write in plain words with short sentences. Say what to do, not how the user feel
 - Name the med and the amount: "Time for Metformin, 1 tablet."
 - Tie doses to everyday moments when helpful: "after breakfast," "before bed."
 - After a missed dose, be neutral and helpful, with no shame: "You missed your 8 AM dose. Take it now or skip it?"
-- Celebrate lightly, if at all: "All done for today."
+- Celebrate briefly: a check that draws itself and a soft ripple when a dose is taken, a calm "All done for today." when the day is done. Never confetti, streaks or guilt.
 - Avoid medical jargon, exclamation marks everywhere, and emoji-heavy copy.
 - Never give medical advice. For anything about dosing changes, point to a doctor or pharmacist.
 

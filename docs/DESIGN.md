@@ -228,7 +228,8 @@ Plan and per-task decisions: [PLAN-ux.md](./PLAN-ux.md). The owner's 20 details 
 
 ### 9.2 Motion rules
 
-- Every animation is off under `prefers-reduced-motion: reduce`. No animation blocks input.
+- Under `prefers-reduced-motion: reduce` nothing moves: the screen cross-fade, the sheets' slide and the toast's rise are off, and the delight animations (9.6) become a 150 ms fade. No animation blocks input or delays a write, a toast or a navigation.
+- Only `transform` and `opacity` animate, plus the stroke of a small check. Durations and easings are tokens in `styles/tokens.css` (`--dur-*`, `--ease-out`, `--ease-spring`, a damped spring by `linear()`), in ms, so they last as long at 30, 60 or 120 Hz.
 - **Screen cross-fade:** 200 ms, by the View Transitions API, on a change of screen (not on a query-only change such as the Report range, and not when the browser already shows its own back/forward transition). The tab bar and a showing toast stay still when they are on both screens. Without the API, or under reduced motion, the screen changes at once.
 - **A tap during the fade:** a touch tap skips the fade and reaches the new screen. A mouse click inside the 200 ms is dropped, never sent to the wrong control (Chromium sends presses made during a transition to the page snapshot, so a click can't be redirected safely).
 - **Toast:** rises with a 200 ms CSS transition (opacity and transform), not keyframes, so it can reverse mid-way.
@@ -282,3 +283,15 @@ The frontend rule is no new runtime libraries. The owner allowed one exception (
 | 18 | Continuous corners | Built | `corner-shape: squircle`, Chromium only |
 | 19 | Idempotency keys | Already done | Client UUIDs for every record; snoozes dedupe by id and rules by revision; registering again replaces any device with the same push endpoint (`endpoint UNIQUE`, delete then insert); Turn on is disabled while it runs. No header or migration needed |
 | 20 | Safe triangle | Skipped | No hover menus |
+
+### 9.6 Delight
+
+Agreed with the owner on 2026-12-17 ([PLAN-delight.md](./PLAN-delight.md)). Calm, never loud: no confetti, particles, streaks, counters or sound.
+
+- **A change, not a mount.** A chip or a mark animates when its state changes (`ui/useChangeCount.ts`), never on first render or on a revisit.
+- **Take:** the Taken chip pops in, its check draws itself and one soft ring goes out in the chip's own color; a 10 ms vibration where the phone has one. **Snooze:** the chip slides in and its clock nudges. **Skip** and **Undo:** a neutral 4 px settle, nothing sad.
+- **Press:** every button scales to 0.97 while pressed and springs back. A newly chosen card's check pops in and draws.
+- **The seal:** the first time in a day that every scheduled dose is taken or skipped, with at least one taken, the Taken chips pulse top to bottom, then All done rises, its check draws and one ring goes out, with a soft double vibration. Once a day per device (`celebratedOn`); not after a reload, not after Undo and Take again, not for a day of skips.
+- **Firsts:** the first med saved says "{name} added. You're set." and the first dose ever taken "Got it. Logged at {time}. Your first dose.", each with a check mark that draws itself. Today with no meds shows a line drawing that draws itself once.
+- **Speed:** a dose row renders again only when its own dose changes (`DoseRow` is memoised), so opening a sheet or taking a dose doesn't redraw every row.
+
