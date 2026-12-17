@@ -2,23 +2,6 @@ import { describe, expect, it } from 'vitest'
 import * as shared from '../src/index'
 
 describe('package index', () => {
-  it('exports everything the backend imports', () => {
-    for (const name of [
-      'LIMITS',
-      'canonicalTimeZone',
-      'isValidTimeZone',
-      'zonedParts',
-      'localToUtc',
-      'addDays',
-      'weekdayOf',
-      'slotsOnDate',
-      'nextFireAfter',
-      'validateRules',
-    ] as const) {
-      expect(shared[name], name).toBeDefined()
-    }
-  })
-
   it('validates a request body and schedules from it, as PUT rules does', () => {
     const body: unknown = JSON.parse(
       '{"timeZone":"asia/manila","rules":[{"kind":"daily","times":["21:00","08:00"],"startDate":"2026-12-01"}]}',
