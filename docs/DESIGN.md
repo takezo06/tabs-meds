@@ -29,7 +29,7 @@ A medication reminder whose core promise is **certainty**: every screen answers 
 | **M2a** Push backend | Cloudflare Worker + Cron + D1 sending content-free pings (section 6). | **Done** |
 | **M2b** Push client | Service worker that turns pings into notifications, outbox, subscription flow. | **Done, pending owner deploy** (frontend/README.md "Deploy") |
 | **M2c** Android native | Capacitor build with true offline local alarms. How it's distributed (APK, F-Droid, Play Store) is decided at launch. | Later |
-| **M3** Account and sync | Optional E2EE backup and multi-device sync. | **Separate session** |
+| **M3** Account, sync and caretakers | Optional E2EE backup, multi-device sync, caretakers and "hasn't logged" alerts (sections 6.10 and 6.11). | **Built, pending owner deploy** |
 
 ## 3. Stack
 
@@ -87,6 +87,8 @@ A medication reminder whose core promise is **certainty**: every screen answers 
 ### 6.1 Privacy model
 
 The server stores, per phone: an anonymous ID, a token hash, the push subscription, the IANA time zone, and **time rules with no med identity**. If two meds share 8:00, the server knows only "ping at 8:00". Pings carry **no payload**; the service worker reads local data to build "Time for Metformin, 1 tablet." The server cannot tell what or how many meds someone takes.
+
+This is all the server holds for someone without an account. Section 6.10 lists what an account adds.
 
 The server must not log endpoints, time zones, rules or tokens. Logs may contain counts and error classes only.
 
@@ -200,6 +202,24 @@ CREATE INDEX snoozes_fire ON snoozes(fire_at);
 4. On `push`: the service worker finds the doses due within ±2 minutes in local data and shows them (one notification, several meds listed). If nothing matches (the data changed), it shows "Time to check your meds." because iOS requires a visible notification for every push.
 5. `pushsubscriptionchange` → queue `PUT subscription`. A device time zone change → queue `PUT rules` with the new `timeZone`.
 
+### 6.10 Accounts, sync and caretakers (M3)
+
+The full contract, with every route, table and key, is `plans/accounts/contract.md`. In short:
+
+- **Optional.** Without an account the app sends nothing new.
+- **Keys.** The password is stretched on the phone into two keys. One signs in, and the server stores only its hash. The other unlocks the account key and never leaves the phone. The recovery code unlocks the same account key.
+- **Data.** One encrypted piece for all meds and one per UTC day of doses. Each is versioned: a change made on an old copy is refused, merged on the phone and sent again. The doses of a deleted med stay online, encrypted and not shown, in case another device brings that med back.
+- **Caretakers.** The person being cared for approves, and seals their data key so that only that caretaker can open it. Removing a caretaker starts a new key and cuts access on the server at once. What the caretaker already saw can't be taken back.
+- **What the server can see:** usernames, who is linked to whom, when devices sync, which days have entries, and sizes.
+- **What a dishonest server could still do:** hold changes back, or show an old copy to a new device. Finding someone by username trusts the server for their key, so the two can compare a safety code. A personal link or QR code carries the key's fingerprint and is checked by the app.
+
+### 6.11 "Hasn't logged" alerts (M3)
+
+- Off by default. The person being cared for turns them on for each caretaker.
+- With alerts on, the server also learns that person's reminder times and which of them are logged. Never a med, a name or an amount.
+- A cron every 5 minutes looks an hour after each time. A snoozed dose waits. Only a device that has pulled the newest changes may say what is logged. If it isn't logged, the caretaker's phone gets an empty push and fetches what it is about.
+- The wording is "hasn't logged", never "missed": the phone may only be offline.
+
 ## 7. Builder's calls (made by Claude, open to change)
 
 - `shared/` holds only server-facing pieces in M2a (`TimeRule`, `nextFireAfter`, `validateRules`, API types). The med-to-rules converter and moving the frontend's domain types come with the frontend work (PLAN-frontend.md).
@@ -212,7 +232,7 @@ CREATE INDEX snoozes_fire ON snoozes(fire_at);
 - Final copy for onboarding, the permission screen, the account offer and recovery.
 
 - Launch decisions (not now): domain, app stores, trademark filing.
-- M3 E2EE design: a separate session.
+- Password reset by email: waits for a domain. Until then the recovery code or a signed-in device.
 
 ## 9. UX details (the UX pass, 2026-12-17)
 
