@@ -1,0 +1,69 @@
+---
+title: "Accounts, encrypted backup and caretakers"
+kind: plan
+localOnly: true
+---
+
+Someone who takes meds can create an optional account, keep an encrypted copy of their meds and history, and let a person they trust check on them. The caretaker sees today with yesterday right below it, the way someone checks a pill pack in person, then older days. Everyone keeps their own meds, and caring for someone shares nothing of yours.
+
+**Done means:** two people on two phones can go from no account to one checking on the other; a dose logged on one shows on the other within a minute; the server's database contains no readable med; and the app without an account behaves exactly as it does today.
+
+### In this version
+
+- Username and password, with a recovery code. Several devices per account.
+- A People tab: exact username search, personal link and QR code, approval, caretaker history with Load more.
+- Opt-in "hasn't logged" alerts to caretakers.
+
+### Not in this version
+
+- Email and password reset by email. It needs a domain, and it could never unlock encrypted data.
+- Logging or editing for someone else, hiding single meds from a caretaker, feeds, public profiles, chat.
+- The Android app, refills and photo identification.
+
+## How the privacy promise holds
+
+<Diagram id="privacy-diagram" data={{"html": "<div style=\"display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px\">\n<div class=\"diagram-panel\" style=\"padding:16px;display:flex;flex-direction:column;gap:10px\"><strong>Ana's phone</strong><div class=\"diagram-node\">Meds and doses, readable</div><div class=\"diagram-node\">Account key</div><div class=\"diagram-node\">Data key</div><small class=\"diagram-muted\">Encrypts before anything leaves</small></div>\n<div class=\"diagram-panel\" style=\"padding:16px;display:flex;flex-direction:column;gap:10px\"><strong>Server</strong><div class=\"diagram-box\">One locked piece for meds</div><div class=\"diagram-box\">One locked piece per day</div><div class=\"diagram-box\">Data key, locked for Ben</div><small class=\"diagram-muted\">Checks who may fetch. Can't open any of it.</small></div>\n<div class=\"diagram-panel\" style=\"padding:16px;display:flex;flex-direction:column;gap:10px\"><strong>Ben's phone</strong><div class=\"diagram-node\">Unlocks the data key</div><div class=\"diagram-node\">Opens 7 days, then more on request</div><small class=\"diagram-muted\">Kept in memory only, gone when access ends</small></div>\n</div>", "caption": "The server stores and hands out locked pieces. Only Ana and the people Ana approves hold a key.", "frame": "show"}} />
+
+<Callout id="server-sees" tone="risk">
+
+The server still learns some things: usernames, who cares for whom, when devices sync, and which dates have entries. With alerts on, it also learns reminder times and whether each time slot was logged. It never learns a med, an amount or a count. The app says this in plain words.
+
+</Callout>
+
+## Approaches considered
+
+<Table id="approaches" columns={["Approach", "What it trades", "Decision"]} rows={[["One encrypted piece per day, one for the meds", "More pieces to keep in step, but a caretaker downloads only the days they look at", "Chosen"], ["One encrypted file for everything", "Simplest, but Load more would download all of it, and two devices would overwrite each other", "Rejected"], ["A ready-made sync library", "Less code of ours, but a large dependency that still needs our caretaker and key rules on top", "Rejected"], ["Data readable by the server", "Easy resets, but breaks the promise the live app makes", "Rejected by the owner"]]} />
+
+## Decisions that are hard to undo
+
+- **Sealed format and contexts.** Every value is AES-256-GCM, versioned, and tied to its owner and place, so a piece can't be swapped for another.
+- **Usernames never change.** They are part of the encryption.
+- **Day pieces use UTC dates,** so travelling never moves an entry.
+- **One link per direction.** A caretaker link becomes active only with a key sealed by the person being watched.
+- **Sync leaves today's data code alone.** It compares the tables with what both sides last agreed on and merges three ways. If two devices disagree about one dose, Taken wins.
+
+## Limits worth knowing
+
+- Someone who loses the password, the code and every signed-in device loses the online copy.
+- Removing a caretaker stops all new access. It can't erase what they already saw.
+- A dishonest server could hold back updates or show a caretaker an old copy. It can't change a dose or pass an old copy off as a new one.
+- Finding someone by username trusts the server to give the right key. The link and QR code check it automatically, and a safety code lets two people check by hand.
+- On an iPhone, a shared link opens in Safari, not in the installed app. The screen tells the person to search for the username in the app.
+- An alert can go out for a dose that was logged on a phone without signal. That is why it says "hasn't logged".
+- On the free plan this uses three of the five scheduled triggers, and alerts reach 40 devices every five minutes.
+
+## The swarm
+
+<Diagram id="swarm-diagram" data={{"html": "<div style=\"display:flex;flex-direction:column;gap:14px\">\n<div class=\"diagram-panel\" style=\"padding:14px\"><strong>Lead, first</strong><br/><small class=\"diagram-muted\">Contract, database tables, API client, wording, routes, test fakes, a stub for every file</small></div>\n<div style=\"display:grid;grid-template-columns:repeat(4,1fr);gap:10px\">\n<div class=\"diagram-node\">1 Encryption<br/><small>Opus</small></div><div class=\"diagram-node\">2 Server accounts<br/><small>Opus</small></div><div class=\"diagram-node\">3 Server data and links<br/><small>Opus</small></div><div class=\"diagram-node\">4 Phone sync<br/><small>Opus</small></div>\n<div class=\"diagram-node\">5 Account screens<br/><small>Sonnet</small></div><div class=\"diagram-node\">6 People screens<br/><small>Sonnet</small></div><div class=\"diagram-node\">7 Alerts<br/><small>Sonnet</small></div><div class=\"diagram-box\"><small class=\"diagram-muted\">All seven run at once, no shared files</small></div></div>\n<div class=\"diagram-panel\" style=\"padding:14px\"><strong>Lead, last</strong><br/><small class=\"diagram-muted\">Real two-person journey against the real server, full checks, then 8 Fresh security review (Opus)</small></div></div>", "caption": "The contract is what makes the seven independent: every import already exists before they start.", "frame": "show"}} />
+
+<Table id="orders" columns={["Order", "Owns", "Hardest thing it must prove"]} rows={[["1 Encryption", "`frontend/src/crypto/`, `account/keyring.ts`", "A changed bit, context or key never opens"], ["2 Server accounts", "`routes/accounts.ts`, `db/accounts.ts`", "Two sign-ups at once can't both get a username"], ["3 Server data and links", "`routes/{sync,links,people}.ts`, `db/{pieces,links}.ts`", "Strangers, pending and removed caretakers read nothing"], ["4 Phone sync", "`sync/accountSync.ts`, `sync/merge.ts`", "200 random two-device histories end equal, with nothing lost"], ["5 Account screens", "`account/session.ts`, `features/account/`, `screens/Account.tsx`", "No account without a confirmed code"], ["6 People screens", "`people/`, `features/people/`, `screens/{People,Person,AddPerson}.tsx`", "No older day is fetched before it is asked for"], ["7 Alerts", "`routes/alerts.ts`, `cron/alerts.ts`, `push/alerts.ts`, `account/alertState.ts`", "One alert per slot, never after access ends"], ["8 Review", "Nothing, read only", "Tries to read someone else's meds"]]} />
+
+Each agent receives two files: `contract.md` and its own order. No agent waits for another, edits a file another one owns, or runs git, installs or full builds. Each reports in at most 150 words. Orders 5 and 6 load `apple-design` and `no-ai-slop`, with the brand kit deciding where they disagree.
+
+## Verification
+
+<Checklist id="verification" items={[{"id": "v1", "label": "Lint, types, unit tests, all existing browser tests, production build and Worker bundle pass"}, {"id": "v2", "label": "The two-person journey passes against the real Worker on a local database"}, {"id": "v3", "label": "A med name from that journey appears nowhere in the server database"}, {"id": "v4", "label": "The fresh security review has no open finding"}, {"id": "v5", "label": "Every new screen checked at 390 px, light and dark, at 200 % text"}, {"id": "v6", "label": "Owner: real Android and iPhone test, which also covers the open push test from the live push plan"}]} />
+
+## Rollout
+
+The database change and the Worker go first, then the app. Old app versions keep working with the new Worker. Every order gets its own pull request into `features/accounts`, and one last pull request takes that branch to `main`. Merging and deploying stay with the owner.
