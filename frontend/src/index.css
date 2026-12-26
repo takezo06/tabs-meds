@@ -57,6 +57,15 @@ a, button, input, select, textarea, label { touch-action: manipulation; }
 @container tabbar (width < 18em) or (width < 288px) {
   .tabbar-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* Five while signed in (People). When they no longer fit, three and two: 22.5em and 360px are
+   five of the measures above. At very large text three don't fit either, so two in a row. */
+.tabbar-tabs[data-tabs='5'] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@container tabbar (width < 22.5em) or (width < 360px) {
+  .tabbar-tabs[data-tabs='5'] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container tabbar (width < 13.5em) {
+  .tabbar-tabs[data-tabs='5'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .tabbar a {
   min-height: calc(var(--target-min) + 16px);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1);

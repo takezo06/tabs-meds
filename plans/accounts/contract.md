@@ -272,7 +272,7 @@ Frontend, finished: `sync/pieces.ts`; `account/api.ts` (one typed function per r
 Frontend, stubs that builders fill: every file listed under "Owns" in the orders, exporting the signatures below with `throw new Error('stub')` or `return null` bodies.
 
 ```ts
-// account/store.ts (lead, finished)
+// account/store.ts (lead, finished; the types live there)
 export interface AccountRow {
   key: 'me'; accountId: string; username: string; token: string
   accountKey: string; publicKey: string; privateKey: string
@@ -294,6 +294,14 @@ export function clearAccount(): Promise<void>                                 //
 
 // db/db.ts version 3 adds
 //   account: 'key', syncPieces: 'id', links: 'linkId', contacts: 'accountId'
+// account/returnTo.ts (lead, finished): someone who opens a personal link signed out comes back to it after signing in
+export function personToAdd(): { username: string; fingerprint?: string } | null
+export function openAccount(mode: 'create' | 'signin' | 'recover', person?: { username; fingerprint? } | null): void   // every link or button to an account screen
+export function leaveAccount(): void                                          // after success: the person, else Settings
+
+// text/ago.ts (lead, finished)
+export function formatAgo(at: number, now: number): string                   // 'just now', '5 min ago', '2 hours ago'
+
 // Settings gains accountOffered: boolean (default false) and sessionToEnd: string | null (default null)
 
 // account/api.ts (lead, finished): all return Promise<ApiResult<T>> and take (…, f?: FetchFn) last
@@ -342,6 +350,7 @@ export function syncNow(now: number): Promise<SyncResult>                   // '
 
 // account/session.ts (agent 5)
 export type AuthFailure = 'taken' | 'wrong' | 'offline' | 'busy' | 'failed'
+export interface SignUpDraft { username: string; code: string }              // agent 5 adds the fields it needs
 export function prepareSignUp(username: string, password: string): Promise<SignUpDraft>   // makes keys and the code, sends nothing
 export function finishSignUp(draft: SignUpDraft, now: number): Promise<{ ok: true } | { ok: false; reason: AuthFailure }>
 export function signInWith(username: string, password: string, now: number): Promise<{ ok: true } | { ok: false; reason: AuthFailure }>
@@ -367,7 +376,8 @@ export type LinkOutcome = { ok: true } | { ok: false; reason: LinkFailure }
 export function linkDevice(): Promise<void>
 export function reportAlerts(now: number): Promise<void>
 // push/alerts.ts (agent 7)
-export function takeAlertNotes(now: number): Promise<{ title: string; body: string; tag: string; url: string }[]>
+export interface AlertNote { title: string; body: string; tag: string; url: `/people/${string}` }
+export function takeAlertNotes(now: number): Promise<AlertNote[]>
 
 // Components mounted by the lead
 features/account/AccountOffer.tsx      export function AccountOffer(): JSX.Element | null     (agent 5)
@@ -378,12 +388,13 @@ screens/Person.tsx                     export function PersonScreen({ linkId }: 
 screens/AddPerson.tsx                  export function AddPersonScreen({ username }: { username: string }): JSX.Element  (agent 6)
 ```
 
-`frontend/src/test/account.ts` (**lead**): `seedAccount(overrides?)` writes a signed-in row, `makeLinkView(overrides?)`, and `fakeCrypto`, a drop-in for `vi.mock('../crypto')` that seals by JSON so tests run fast and can assert contents.
+`frontend/src/test/account.ts` (**lead**): `seedAccount(overrides?)` writes a signed-in row, `makeLinkView(overrides?)`, `fakeCrypto` and `fakeKeyring`, drop-ins for `crypto/` and `account/keyring.ts` that seal as readable text, and `textOf(sealed)` to read it. **Agents 4 to 7 mock both in their tests**, as the comment at the top of that file shows: the real ones are being written at the same time. A test that needs accounts on calls `vi.stubEnv('VITE_API_BASE', 'https://api.test')`; the default test and e2e builds have no server. An e2e spec sets `localStorage['tabs-e2e-api-base']` in `page.addInitScript`, as `e2e/reminders.spec.ts` does, and mocks the API with `page.route`. The `seed` helper marks the offer as already shown unless told otherwise.
 
 ## 8. Rules for every builder
 
-- Work in the shared worktree on `features/accounts`. Edit only the files under "Owns". Never run `git commit`, `git stash`, `git checkout`, `npm install`, a build, or e2e. The lead does those.
+- Work in the shared worktree on `features/accounts`; the lead turns each order into its own branch and pull request. Edit only the files under "Owns". Never run `git commit`, `git stash`, `git checkout`, `npm install`, a build, or e2e. The lead does those.
 - Test first, then code. Run only your own test files: `npx vitest run <files>` in the package you work in. Before reporting, run `npx tsc -b` (frontend) or `npx tsc --noEmit -p .` (backend, shared) and fix errors **in your files**; ignore errors in files you don't own, others are mid-edit. Frontend: `npx oxlint <your files>`.
+- Seven agents share this machine: run only your own test files, one run at a time, never the whole suite and never watch mode.
 - TypeScript strict, no `any`, no new dependency. Match the comment style of the neighbouring files: say why, not what.
 - Time comes from arguments, `useNow()` or `nowForEvent()`. Never `Date.now()` in a component.
 - Never log a username, med, id, key, token or body. Log `errorKind(error)` only.

@@ -7,10 +7,10 @@ describe('db', () => {
     await resetDb()
   })
 
-  it('is Dexie version 2 with the contract tables and indexes', async () => {
+  it('is Dexie version 3 with the contract tables and indexes', async () => {
     await db.open()
 
-    expect(db.verno).toBe(2)
+    expect(db.verno).toBe(3)
     const schema = Object.fromEntries(
       db.tables.map((table) => [
         table.name,
@@ -23,6 +23,10 @@ describe('db', () => {
       snoozes: 'id, medId, fireAt',
       settings: 'key',
       outbox: '++id, kind, nextAttemptAt',
+      account: 'key',
+      syncPieces: 'id',
+      links: 'linkId',
+      contacts: 'accountId',
     })
   })
 

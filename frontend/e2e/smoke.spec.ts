@@ -437,6 +437,7 @@ test('seed writes rows straight into the app database', async ({ page }) => {
     doseLogs: [log],
     snoozes: [snooze],
     settings: [
+      { key: 'accountOffered', value: true }, // seed's own default: no offer over the screen under test
       { key: 'theme', value: 'dark' },
       { key: 'timeFormat', value: '24h' },
     ],

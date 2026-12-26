@@ -1,8 +1,10 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useAccount } from './account/store'
 import { copy } from './copy'
 import { Link, useRoute, type Route } from './router'
 
-// The four bottom tabs, icon and word (DESIGN.md §4, kit board 6). They show on these four screens only.
+// The bottom tabs, icon and word (DESIGN.md §4, kit board 6). They show on these screens only.
+// People shows only while an account is on this device.
 // Lucide icons (lucide.dev): ISC © Lucide Icons and Contributors; calendar also MIT © Cole Bemis (Feather).
 const TABS = [
   {
@@ -42,6 +44,19 @@ const TABS = [
     ),
   },
   {
+    route: { name: 'people' },
+    label: copy.nav.people,
+    icon: (
+      // users
+      <>
+        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+        <path d="M16 3.128a4 4 0 0 1 0 7.744" />
+        <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+        <circle cx="9" cy="7" r="4" />
+      </>
+    ),
+  },
+  {
     route: { name: 'settings' },
     label: copy.nav.settings,
     icon: (
@@ -55,13 +70,16 @@ const TABS = [
 ] as const satisfies readonly { route: Route; label: string; icon: ReactNode }[]
 
 /**
- * The bottom tab bar, on the four tab screens only. It publishes its height as
+ * The bottom tab bar, on the tab screens only. It publishes its height as
  * --tabbar-height on <html> (0px on screens without it): main's bottom room, focus
  * scrolling and toasts all clear it, at any text size. ResizeObserver keeps it
  * current; where it's missing, the bar is measured once.
  */
 export function TabBar() {
   const route = useRoute()
+  const signedIn = Boolean(useAccount())
+  const tabs = TABS.filter((tab) => signedIn || tab.route.name !== 'people')
+  // By every tab, so the bar stays put on People while the account is still being read.
   const shown = TABS.some((tab) => tab.route.name === route.name)
   const bar = useRef<HTMLElement>(null)
 
@@ -85,8 +103,8 @@ export function TabBar() {
   return (
     <nav ref={bar} className="tabbar" aria-label={copy.nav.label}>
       {/* The grid lives inside the bar, so it can follow the bar's own width and text size (index.css). */}
-      <div className="tabbar-tabs">
-        {TABS.map((tab) => (
+      <div className="tabbar-tabs" data-tabs={tabs.length}>
+        {tabs.map((tab) => (
           <Link key={tab.route.name} to={tab.route}>
             {/* On the current tab the icon sits in a filled pill: a cue beyond color. */}
             <span className="tabbar-icon">

@@ -13,7 +13,7 @@ export function hasOnlyKeys(value: Record<string, unknown>, allowed: readonly st
 /**
  * Reads the request body as a JSON object whose top-level keys are all in `allowedKeys`.
  * Returns the 400 `invalid_body` response when the body is not JSON, not an object, or has an
- * unknown key. Callers still validate the values and any nested objects. The 16 KB limit is
+ * unknown key. Callers still validate the values and any nested objects. The size limit is
  * enforced earlier, by the body-limit middleware in `app.ts`.
  */
 export async function readJson<T>(c: Context, allowedKeys: string[]): Promise<T | Response> {

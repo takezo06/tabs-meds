@@ -3,6 +3,7 @@ import type { MockInstance } from 'vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runPurge } from '../../src/cron/purge'
 import worker from '../../src/index'
+import { makeAccount } from '../helpers/account'
 import { testVapid } from '../helpers/keys'
 
 const DAY = 86_400_000
@@ -83,7 +84,17 @@ describe('runPurge', () => {
 
     await runPurge(env, NOW)
 
-    expect(logSpy.mock.calls).toEqual([['{"purge":{"removed":1}}']])
+    expect(logSpy.mock.calls).toEqual([['{"purge":{"removed":1,"sessions":0}}']])
+  })
+
+  it('ends account sessions unseen for over 180 days, and keeps the account', async () => {
+    const { id } = await makeAccount()
+    await env.DB.prepare('UPDATE sessions SET last_seen_at = ? WHERE account_id = ?').bind(NOW - 181 * DAY, id).run()
+
+    await runPurge(env, NOW)
+
+    expect(await env.DB.prepare('SELECT 1 FROM sessions WHERE account_id = ?').bind(id).first()).toBeNull()
+    expect(await env.DB.prepare('SELECT 1 FROM accounts WHERE id = ?').bind(id).first()).not.toBeNull()
   })
 
   it('returns 0 when nothing is old enough', async () => {
@@ -116,7 +127,7 @@ describe('scheduled', () => {
   it('an unknown cron string does nothing and does not throw', async () => {
     await insertDevice('old', NOW - 200 * DAY)
 
-    await fire('*/5 * * * *', NOW)
+    await fire('*/7 * * * *', NOW)
 
     expect(await ids('devices')).toEqual(['old'])
     expect(logSpy).not.toHaveBeenCalled()

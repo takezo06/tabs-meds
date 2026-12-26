@@ -4,6 +4,8 @@
 **Skills:** load `apple-design` and `no-ai-slop`. The brand kit wins over both where they disagree (font, colors, radius).
 **Owns:** `frontend/src/account/session.ts` + test, `frontend/src/features/account/{AccountOffer,AccountSetting,RecoveryCode,PasswordField}.tsx` + tests, `frontend/src/features/account/account.css`, `frontend/src/screens/Account.tsx` + test, `frontend/e2e/account.spec.ts` (write it; the lead runs it).
 
+**Moving between screens:** `openAccount` and `leaveAccount` from `account/returnTo.ts`, never `navigate` or a bare link to an account route: they keep the way back to a person's link.
+
 **`session.ts`**
 - `prepareSignUp` makes everything on the device and sends nothing. The account is created by `finishSignUp`, only after the person confirmed the code, so nobody has an account without having seen it. A lost answer after creation shows as `taken`: then try `signIn` once with the same key before reporting it.
 - After any success: open the account key, the private key and the keyring, write the `AccountRow` in one transaction with an empty cursor, `deviceLinked` and `alertsSent` null. The same transaction clears `syncPieces`, `links` and `contacts` unless the row it replaces has the same `accountId`: another account's bases would read as deletions. Then start `runAccountTick(now)` without awaiting it, and call `navigator.storage?.persist?.()` without awaiting it.

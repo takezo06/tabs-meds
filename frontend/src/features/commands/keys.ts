@@ -16,6 +16,7 @@ export const SHORTCUTS = {
   today: { keys: ['G', 'T'] },
   meds: { keys: ['G', 'M'] },
   history: { keys: ['G', 'H'] },
+  people: { keys: ['G', 'P'] }, // only while signed in
   settings: { keys: ['G', 'S'] },
   medNew: { keys: ['N'] },
 } as const satisfies Record<string, Shortcut>

@@ -1,10 +1,13 @@
 import { errorKind } from '@tabs-meds/shared'
 import { cleanupOutdatedCaches, matchPrecache, precacheAndRoute } from 'workbox-precaching'
+import { runAccountTick } from './account/tick'
 import { deviceTimeZone } from './clock'
 import { copy } from './copy'
 import { getSetting } from './data/settings'
+import { takeAlertNotes, type AlertNote } from './push/alerts'
 import { followTimeZone, noteData, renewSubscription, snoozeDoses, takeDoses, type NoteData } from './push/handlers'
 import { buildReminder, plainReminder, type ReminderNote } from './push/reminder'
+import { flushOutbox } from './sync/outbox'
 
 // The service worker (vite-plugin-pwa, injectManifest). It keeps the app working offline, shows
 // the reminder a push asks for, and acts on the reminder's buttons. The server's push carries
@@ -14,6 +17,9 @@ import { buildReminder, plainReminder, type ReminderNote } from './push/reminder
 // down. Logs name the event and the error's kind only, never med names.
 
 declare const self: ServiceWorkerGlobalScope
+
+/** How long a push waits for the account to sync before the reminder shows with what this phone knows. */
+const SYNC_FIRST_MS = 4_000
 
 /** NotificationOptions as Chrome and Firefox take them: TypeScript's DOM types leave these two out. */
 interface ReminderOptions extends NotificationOptions {
@@ -43,8 +49,13 @@ precacheAndRoute(self.__WB_MANIFEST)
 
 self.addEventListener('push', (event) => {
   const now = Date.now()
+  // Synced first, so a dose already taken on another device is not asked for again. It never
+  // rejects, and goes on after the wait when it is slow. Without an account it ends at once.
+  const synced = keepInStep(now)
+  event.waitUntil(synced)
   event.waitUntil(
-    showReminder(now)
+    Promise.race([synced, new Promise<void>((resolve) => setTimeout(resolve, SYNC_FIRST_MS))])
+      .then(() => showNotes(now))
       .catch((error: unknown) => {
         logFailure('push', error) // e.g. showNotification refused: the permission was taken back
       })
@@ -80,8 +91,51 @@ async function appShell(request: Request): Promise<Response> {
   return (await matchPrecache('index.html')) ?? fetch(request)
 }
 
-/** Shows the reminder for a push at `now`. Always shows one (userVisibleOnly): if building it fails, the plain one. */
-async function showReminder(now: number): Promise<void> {
+/**
+ * One account round, then the outbox: its own triggers live in the page, and a med that arrived
+ * while the app is closed needs its reminder. Never rejects.
+ */
+async function keepInStep(now: number): Promise<void> {
+  try {
+    await runAccountTick(now)
+    await flushOutbox(now)
+  } catch (error) {
+    logFailure('sync', error)
+  }
+}
+
+/**
+ * Shows what a push at `now` is for: a caretaker's alerts, then the person's own reminder. The push
+ * itself says nothing, so both are looked for. With an alert to show and no dose of their own due,
+ * the plain "check your meds" is left out; otherwise a reminder always shows (userVisibleOnly).
+ */
+async function showNotes(now: number): Promise<void> {
+  let alerts: AlertNote[] = []
+  try {
+    alerts = await takeAlertNotes(now)
+  } catch (error) {
+    logFailure('push (alerts)', error)
+  }
+  let shown = 0
+  for (const alert of alerts) {
+    try {
+      await showAlert(alert)
+      shown++
+    } catch (error) {
+      logFailure('push (showing an alert)', error)
+    }
+  }
+  await showReminder(now, shown > 0)
+}
+
+async function showAlert({ title, body, tag, url }: AlertNote): Promise<void> {
+  const data: NoteData = { doses: [], url }
+  const options: ReminderOptions = { body, tag, renotify: true, icon: '/icon.svg', data, actions: [] }
+  await self.registration.showNotification(title, options)
+}
+
+/** Shows the reminder for a push at `now`; if building it fails, the plain one. `onlyIfDue`: nothing when no dose is due. */
+async function showReminder(now: number, onlyIfDue: boolean): Promise<void> {
   let note: ReminderNote
   try {
     note = await buildReminder(now, deviceTimeZone(), await getSetting('timeFormat'))
@@ -89,6 +143,7 @@ async function showReminder(now: number): Promise<void> {
     logFailure('push (building the reminder)', error)
     note = plainReminder()
   }
+  if (onlyIfDue && note.doses.length === 0) return
   const data: NoteData = { doses: note.doses, url: note.url }
   const options: ReminderOptions = {
     body: note.body,
@@ -111,7 +166,8 @@ async function onClick(action: string, data: NoteData, now: number): Promise<voi
   try {
     if (action === 'taken') await takeDoses(data.doses, now)
     else if (action === 'snooze') await snoozeDoses(data.doses, now)
-    else await openApp(data.url)
+    else return await openApp(data.url)
+    await keepInStep(now) // a caretaker sees it, and no alert goes out for it
   } catch (error) {
     logFailure(`notificationclick ${action === 'taken' || action === 'snooze' ? action : 'open'}`, error)
   }

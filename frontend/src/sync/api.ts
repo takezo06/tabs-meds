@@ -17,11 +17,12 @@ export type FetchFn = (input: string, init: RequestInit) => Promise<Response>
 
 /**
  * network: fetch threw (or there is no API base); retry: 429/5xx; gone: 401/404 (the server
- * no longer knows this phone or its token); rejected: any other 4xx.
+ * no longer knows this phone or its token); rejected: any other 4xx. `code` is the server's
+ * ErrorCode when its answer carried one.
  */
 export type ApiResult<T> =
   | { ok: true; data: T }
-  | { ok: false; kind: 'network' | 'retry' | 'gone' | 'rejected'; status?: number }
+  | { ok: false; kind: 'network' | 'retry' | 'gone' | 'rejected'; status?: number; code?: string }
 
 type Device = NonNullable<Settings['device']>
 
@@ -29,7 +30,7 @@ type Device = NonNullable<Settings['device']>
 const REQUEST_TIMEOUT_MS = 30_000
 
 /** The global fetch, looked up at call time. */
-const globalFetch: FetchFn = (input, init) => fetch(input, init)
+export const globalFetch: FetchFn = (input, init) => fetch(input, init)
 
 /** The e2e build's per-test API base (R94): a spec sets it with page.addInitScript. */
 const E2E_API_BASE_KEY = 'tabs-e2e-api-base'
@@ -91,7 +92,7 @@ interface RequestOptions {
   parse: boolean
 }
 
-async function request<T>(f: FetchFn, method: string, path: string, options: RequestOptions): Promise<ApiResult<T>> {
+export async function request<T>(f: FetchFn, method: string, path: string, options: RequestOptions): Promise<ApiResult<T>> {
   const base = apiBase()
   if (base === '') return { ok: false, kind: 'network' }
 
@@ -119,7 +120,18 @@ async function request<T>(f: FetchFn, method: string, path: string, options: Req
       return { ok: false, kind: 'retry', status } // a body the type expects did not come: try again later
     }
   }
-  if (status === 401 || status === 404) return { ok: false, kind: 'gone', status }
-  if (status >= 400 && status < 500 && status !== 429) return { ok: false, kind: 'rejected', status }
-  return { ok: false, kind: 'retry', status } // 429, 5xx, and anything else unexpected
+  const failure = { status, ...(await errorCode(response)) }
+  if (status === 401 || status === 404) return { ok: false, kind: 'gone', ...failure }
+  if (status >= 400 && status < 500 && status !== 429) return { ok: false, kind: 'rejected', ...failure }
+  return { ok: false, kind: 'retry', ...failure } // 429, 5xx, and anything else unexpected
+}
+
+/** The ErrorCode in an error answer (shared ApiError), or nothing when it has none. */
+async function errorCode(response: Response): Promise<{ code?: string }> {
+  try {
+    const code = ((await response.json()) as { error?: { code?: unknown } } | null)?.error?.code
+    return typeof code === 'string' ? { code } : {}
+  } catch {
+    return {}
+  }
 }
