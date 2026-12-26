@@ -41,6 +41,8 @@ WebCrypto only. No crypto dependency. Every binary value travels as base64url wi
 
 Username in every salt and context is the lowercase username. Usernames never change.
 
+A password is normalized to Unicode NFC before it is stretched, so an accent typed on another keyboard still signs in. HKDF has an empty salt wherever the table names none. Both are fixed for good at release: changing either locks existing accounts out.
+
 **Sealed format:** `1.<epoch>.<iv>.<ciphertext>`. AES-256-GCM, fresh random 12-byte IV per seal, 16-byte tag at the end of the ciphertext. Epoch is `0` for anything not sealed with a data key. The additional data is UTF-8 `1.<epoch>.<context>`, so a sealed value moved to another place fails to open.
 
 | Sealed thing | Context |
