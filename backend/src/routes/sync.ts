@@ -53,7 +53,7 @@ sync.put('/pieces', async (c) => {
   const puts = parsePuts(body.puts)
   if (typeof puts === 'string') return apiError(c, 400, 'invalid_body', puts)
 
-  const results = await putPieces(c.env.DB, c.var.account.id, puts, Date.now())
-  if (results === 'limit') return apiError(c, 409, 'limit', 'This account is full.')
-  return c.json({ results } satisfies PutPiecesResponse)
+  const stored = await putPieces(c.env.DB, c.var.account.id, puts, Date.now())
+  if (stored === 'limit') return apiError(c, 409, 'limit', 'This account is full.')
+  return c.json(stored satisfies PutPiecesResponse)
 })

@@ -52,14 +52,14 @@ class Server {
       const early = await this.before('put', puts)
       if (early instanceof Response) return early
       this.requests.push(puts)
-      this.seq++
+      if (puts.length > 0) this.seq++
       const results = puts.map(({ id, baseVersion, sealed }) => {
         if ((this.pieces.get(id)?.version ?? 0) !== baseVersion) return { id, ok: false }
         this.store(id, baseVersion + 1, sealed)
         return { id, ok: true, version: baseVersion + 1 }
       })
       await this.after(puts)
-      return Response.json({ results })
+      return Response.json({ results, seq: this.seq })
     }
     return new Response(null, { status: 404 })
   }
@@ -106,6 +106,7 @@ class Server {
       cursor: last ? `${last.seq}:${last.id}` : cursor,
       more: left.length > page.length,
       keyringVersion: this.keyringVersion,
+      seq: this.seq,
     }
   }
 }
@@ -387,15 +388,16 @@ describe('two devices', () => {
     }
   })
 
-  it('remove the logs of a deleted med online too', async () => {
+  it('take a deleted med from the online meds, and leave its doses there unseen', async () => {
     await seedAccount()
     const med = await addMed(input('Metformin'), SLOT)
     await logDose(med.id, SLOT, 'taken', NOW)
     await sync()
     await deleteMed(med.id)
     await sync()
-    expect(server.logs()).toEqual([])
     expect(server.meds()).toEqual([])
+    expect(server.logs()).toHaveLength(1)
+    expect((await tables()).logs).toEqual([])
   })
 
   it('drop a snooze whose dose was logged on the other one', async () => {
@@ -406,6 +408,91 @@ describe('two devices', () => {
     await sync()
     expect((await tables()).snoozes).toEqual([])
     expect(decodeDay(server.text(DAY))?.snoozes).toEqual([])
+  })
+})
+
+describe('a dose that was taken never reads as due', () => {
+  /** Metformin, with today's dose taken, on both devices. */
+  async function both() {
+    const on = await twoDevices()
+    const med = await on('a', async () => {
+      const added = await addMed(input('Metformin'), SLOT)
+      await logDose(added.id, SLOT, 'taken', NOW)
+      await sync()
+      return added
+    })
+    await on('b', () => sync())
+    return { on, med }
+  }
+
+  it('when another device brings a med back while this one is still deleting it', async () => {
+    const { on, med } = await both()
+    await on('b', () => updateMed(med.id, input('Metformin XR'), NOW))
+    let done = false
+    server.after = async (puts) => {
+      if (done || !puts.some((put) => put.id === MEDS_PIECE)) return
+      done = true
+      const middle = await save()
+      await on('b', () => sync())
+      await load(middle)
+    }
+    await on('a', async () => {
+      await deleteMed(med.id)
+      await sync()
+    })
+    for (const name of ['b', 'a', 'b', 'a'] as const) await on(name, () => sync())
+    for (const name of ['a', 'b'] as const) {
+      const { meds, logs } = await on(name, tables)
+      expect(meds).toMatchObject([{ name: 'Metformin XR' }])
+      expect(logs).toHaveLength(1)
+    }
+  })
+
+  it('when a med is replaced and the signal goes right after the meds', async () => {
+    const { on, med } = await both()
+    await on('a', async () => {
+      await deleteMed(med.id)
+      const fresh = await addMed(input('Metformin 500'), SLOT)
+      await logDose(fresh.id, SLOT, 'taken', NOW)
+      server.after = (puts) => {
+        if (!puts.some((put) => put.id === MEDS_PIECE)) return
+        server.before = () => {
+          throw new TypeError('offline')
+        }
+      }
+      await sync()
+    })
+    server.before = () => undefined
+    await on('b', async () => {
+      await sync()
+      const { meds, logs } = await tables()
+      expect(meds).toMatchObject([{ name: 'Metformin 500' }])
+      expect(logs).toHaveLength(1)
+    })
+  })
+
+  it('when a restore is undone after another device logged a dose', async () => {
+    const { on, med } = await both()
+    let undo = async () => {}
+    await on('a', async () => {
+      const { meds, logs } = await tables()
+      const settings = { theme: 'light' as const, timeFormat: 'device' as const }
+      undo = await replaceAllData({ app: 'tabs-meds', version: 1, exportedAt: 0, meds, doseLogs: logs, snoozes: [], settings })
+      await sync()
+    })
+    await on('b', async () => {
+      await logDose(med.id, SLOT + DAY_MS, 'taken', NOW + DAY_MS)
+      await sync()
+    })
+    await on('a', async () => {
+      await sync()
+      await undo()
+      await sync()
+    })
+    await on('b', async () => {
+      await sync()
+      expect((await tables()).logs).toHaveLength(2)
+    })
   })
 })
 
@@ -729,6 +816,46 @@ describe('what the screens and the reminders see', () => {
   })
 })
 
+describe('two phones in two time zones', () => {
+  it('settle on one zone instead of overwriting each other', async () => {
+    const on = await twoDevices()
+    const phoneIn = { a: 'Asia/Manila', b: 'Europe/Paris' }
+    for (const name of ['a', 'b'] as const) await on(name, () => setSetting('device', { deviceId: name, token: 't', vapidKey: 'v' }))
+    await on('a', async () => {
+      await addMed(input('Metformin'), SLOT)
+      await sync()
+    })
+    const versions: number[] = []
+    for (const name of ['b', 'a', 'b', 'a', 'b', 'a'] as const) {
+      vi.stubEnv('TZ', phoneIn[name])
+      await on(name, () => sync())
+      versions.push(server.pieces.get(MEDS_PIECE)!.version)
+    }
+    expect(versions.at(-1)).toBeLessThanOrEqual(3)
+    expect(new Set(versions.slice(2)).size).toBe(1)
+  })
+})
+
+describe('what the server has seen', () => {
+  it('is known after a sync, and stays behind when another device wrote in between', async () => {
+    await seedAccount({ seen: undefined })
+    await addMed(input('Metformin'), SLOT)
+    await sync()
+    expect((await getAccount())?.seen).toBe(server.seq)
+    await addMed(input('Vitamin D'), SLOT)
+    let done = false
+    server.before = async (kind) => {
+      if (kind !== 'put' || done) return
+      done = true
+      await server.write('day-2026-11-01', day([]))
+    }
+    await sync()
+    expect((await getAccount())!.seen!).toBeLessThan(server.seq)
+    await sync()
+    expect((await getAccount())?.seen).toBe(server.seq)
+  })
+})
+
 describe('requests', () => {
   it('sends at most 20 days at a time, then the meds alone', async () => {
     await seedAccount()
@@ -761,24 +888,6 @@ describe('requests', () => {
       expect((await tables()).meds).toHaveLength(1)
       expect((await tables()).logs).toHaveLength(1)
     })
-  })
-
-  it('sends no day that lost a deleted med while the meds are not accepted', async () => {
-    await seedAccount()
-    const med = await addMed(input('Metformin'), SLOT)
-    await logDose(med.id, SLOT, 'taken', NOW)
-    await sync()
-    await deleteMed(med.id)
-    server.pulls = 0
-    const sent: string[] = []
-    server.before = (kind, puts) => {
-      if (kind !== 'put') return
-      sent.push(...puts.map((put) => put.id))
-      return Response.json({ results: puts.map(({ id }) => ({ id, ok: false })) })
-    }
-    expect(await sync()).toBe('failed')
-    expect(server.pulls).toBe(5)
-    expect(new Set(sent)).toEqual(new Set([MEDS_PIECE]))
   })
 
   it('checks in with an empty put about every 10 minutes while nothing changes', async () => {

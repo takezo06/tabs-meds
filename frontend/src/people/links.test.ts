@@ -80,6 +80,12 @@ describe('asking', () => {
     expect(await askToCareFor(mom)).toEqual({ ok: true })
   })
 
+  it('refuses a link that comes back with another key than the one checked, and keeps the checked one', async () => {
+    vi.mocked(api.createLink).mockResolvedValue({ ok: true, data: makeLinkView({ status: 'pending', publicKey: 'pub:evil' }) })
+    expect(await askToCareFor(mom)).toEqual({ ok: false, reason: 'keyMismatch' })
+    expect((await db.contacts.get('account-mom'))?.publicKey).toBe('pub:mom')
+  })
+
   it('stops at a fingerprint that does not match', async () => {
     vi.mocked(api.searchPerson).mockResolvedValue({ ok: true, data: mom })
     expect(await findPerson('mom', 'fp-someone')).toEqual({ ok: false, reason: 'keyMismatch' })

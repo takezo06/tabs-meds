@@ -57,8 +57,11 @@ export async function refreshKeyring(): Promise<AccountRow | null> {
     throw error
   }
   // An answer older than what is stored (this device changed the key meanwhile, or the server
-  // replayed one) must not bring a removed caretaker's key back into use.
-  return changeSame(account, (stored) => (keyringVersion < stored.keyringVersion ? {} : { keyring, keyringVersion }))
+  // replayed one) must not bring a removed caretaker's key back into use. The version alone is the
+  // server's word; the epoch inside is mine, and it only ever goes up.
+  return changeSame(account, (stored) =>
+    keyringVersion < stored.keyringVersion || keyring.current < stored.keyring.current ? {} : { keyring, keyringVersion },
+  )
 }
 
 /** Changes the row only if it is still the same session: someone may have signed out or in while a request ran. */

@@ -15,7 +15,7 @@ export interface PullCursor { seq: number; id: string }
 export async function pullPieces(db: D1Database, accountId: string, after: PullCursor): Promise<Omit<PullResponse, 'cursor'> & { last: PullCursor | null } | null> {
   const size = ACCOUNT_LIMITS.piecesPerPage
   const [account, page] = await db.batch([
-    db.prepare('SELECT keyring_version FROM accounts WHERE id = ?').bind(accountId),
+    db.prepare('SELECT keyring_version, seq FROM accounts WHERE id = ?').bind(accountId),
     // One row more than a page tells whether there is another page.
     db
       .prepare(
@@ -24,13 +24,19 @@ export async function pullPieces(db: D1Database, accountId: string, after: PullC
       )
       .bind(accountId, after.seq, after.id, size + 1),
   ])
-  const keyringVersion = (account!.results[0] as { keyring_version: number } | undefined)?.keyring_version
-  if (keyringVersion === undefined) return null
+  const found = account!.results[0] as { keyring_version: number; seq: number } | undefined
+  if (found === undefined) return null
 
-  const found = page!.results as PieceRow[]
-  const rows = found.slice(0, size)
+  const read = page!.results as PieceRow[]
+  const rows = read.slice(0, size)
   const last = rows.at(-1)
-  return { pieces: rows.map(toPiece), last: last ? { seq: last.seq, id: last.id } : null, more: found.length > size, keyringVersion }
+  return {
+    pieces: rows.map(toPiece),
+    last: last ? { seq: last.seq, id: last.id } : null,
+    more: read.length > size,
+    keyringVersion: found.keyring_version,
+    seq: found.seq,
+  }
 }
 
 /**
@@ -43,11 +49,14 @@ export async function putPieces(
   accountId: string,
   puts: PutPiecesRequest['puts'],
   now: number,
-): Promise<PutPiecesResponse['results'] | 'limit'> {
+): Promise<PutPiecesResponse | 'limit'> {
   // "Nothing new, I am in step": no seq to spend on it.
   if (puts.length === 0) {
-    await db.prepare('UPDATE accounts SET last_sync_at = ? WHERE id = ?').bind(now, accountId).run()
-    return []
+    const row = await db
+      .prepare('UPDATE accounts SET last_sync_at = ? WHERE id = ? RETURNING seq')
+      .bind(now, accountId)
+      .first<{ seq: number }>()
+    return { results: [], seq: row?.seq ?? 0 }
   }
 
   const statements = puts.map((put) =>
@@ -79,17 +88,21 @@ export async function putPieces(
   let results: D1Result[]
   try {
     results = await db.batch([
-      db.prepare('UPDATE accounts SET seq = seq + 1, last_sync_at = ? WHERE id = ?').bind(now, accountId),
+      db.prepare('UPDATE accounts SET seq = seq + 1, last_sync_at = ? WHERE id = ? RETURNING seq').bind(now, accountId),
       ...statements,
     ])
   } catch (error) {
     if (String(error).includes('NOT NULL constraint failed: pieces.seq')) return 'limit'
     throw error
   }
-  return puts.map(({ id }, i) => {
-    const row = results[i + 1]!.results[0] as { version: number } | undefined
-    return row ? { id, ok: true, version: row.version } : { id, ok: false }
-  })
+  const seq = (results[0]!.results[0] as { seq: number } | undefined)?.seq ?? 0
+  return {
+    results: puts.map(({ id }, i) => {
+      const row = results[i + 1]!.results[0] as { version: number } | undefined
+      return row ? { id, ok: true, version: row.version } : { id, ok: false }
+    }),
+    seq,
+  }
 }
 
 /**

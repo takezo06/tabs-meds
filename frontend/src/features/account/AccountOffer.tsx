@@ -30,9 +30,10 @@ function Offer(): JSX.Element {
     if (!onToday || account !== null || offered !== false || !loaded(inputs) || inputs.meds.length === 0) return
     // A missed dose sends Today to its own screen (MissedRedirect): the offer waits until that is done.
     if (missedNow(inputs).length > 0 || document.querySelector('[role="dialog"], [role="alertdialog"]')) return
-    setOpen(true)
-    // Written as it opens, so it can never show twice.
-    setSetting('accountOffered', true).catch((error: unknown) => console.error('Saving the setting failed:', errorKind(error)))
+    // Written before it opens, so it can never show twice.
+    void setSetting('accountOffered', true)
+      .catch((error: unknown) => console.error('Saving the setting failed:', errorKind(error)))
+      .then(() => setOpen(true))
   }, [onToday, account, offered, inputs])
 
   const close = () => setOpen(false)

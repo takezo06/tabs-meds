@@ -46,11 +46,13 @@ async function pin(accountId: string, publicKey: string): Promise<void> {
   if ((await db.contacts.get(accountId)) === undefined) await db.contacts.put({ accountId, publicKey })
 }
 
-async function keep(link: LinkView): Promise<void> {
+/** Keeps the link the server made, and the key that was checked for it, not the one that came back. */
+async function keep(link: LinkView, checked: { accountId: string; publicKey: string }): Promise<LinkOutcome> {
   await db.transaction('rw', db.links, db.contacts, async () => {
-    await pin(link.accountId, link.publicKey)
+    await pin(checked.accountId, checked.publicKey)
     await db.links.put(link)
   })
+  return link.accountId === checked.accountId && link.publicKey === checked.publicKey ? OK : no('keyMismatch')
 }
 
 export async function refreshLinks(): Promise<void> {
@@ -119,16 +121,14 @@ function ask(person: SearchResponse, role: LinkRole): Promise<LinkOutcome> {
       const grant =
         role === 'caretaker' ? { sealedKeyring: await grantTo(account, person), keyringVersion: account.keyringVersion } : {}
       const result = await createLink(account.token, { username: person.username, role, ...grant })
-      if (result.ok) {
-        await keep(result.data)
-        return OK
-      }
+      if (result.ok) return await keep(result.data, person)
       if (result.code === 'conflict' && attempt === 0) {
         await refreshKeyring()
         continue
       }
       if (result.code !== 'already_linked') return no(reasonOf(result))
       // They asked for the same thing first: their request is what there is to approve.
+      await pin(person.accountId, person.publicKey) // the key just checked, before the list brings one
       await refreshLinks()
       return (await requestFromThem(person.accountId, role)) ? OK : no('already')
     }
@@ -148,10 +148,7 @@ export function acceptRequest(link: LinkView): Promise<LinkOutcome> {
       const grant =
         link.role === 'caretaker' ? { sealedKeyring: await grantTo(account, link), keyringVersion: account.keyringVersion } : {}
       const result = await acceptLink(account.token, link.linkId, grant)
-      if (result.ok) {
-        await keep(result.data)
-        return OK
-      }
+      if (result.ok) return await keep(result.data, link)
       if (result.code === 'conflict' && attempt === 0) {
         await refreshKeyring()
         continue

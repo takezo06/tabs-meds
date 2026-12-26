@@ -115,7 +115,6 @@ function merge(store: Store, data: Loaded, at: number): Store {
     meds: data.meds?.meds ?? store.meds,
     zone: data.meds?.timeZone ?? store.zone,
     pieces,
-    lastSyncAt: data.lastSyncAt,
     loadedAt: at,
   }
 }
@@ -160,7 +159,7 @@ export function usePerson(linkId: string) {
     [put],
   )
 
-  /** The first load, then today's window over and over. */
+  /** The first load, then the same last 7 days over and over: what changed in them meanwhile comes along. */
   const refresh = useCallback(async () => {
     if (busy.current.refresh) return
     busy.current.refresh = true
@@ -168,20 +167,22 @@ export function usePerson(linkId: string) {
     const had = latest.current
     // Before their zone is known: the UTC dates that hold their last 7 local days in any zone.
     const today = had === null ? new Date(at).toISOString().slice(0, 10) : todayDate(at, had.zone)
-    const result = await fetchPieces(linkId, { from: addDays(today, had === null ? -PAGE_DAYS : -1), to: addDays(today, 1), meds: true })
+    const result = await fetchPieces(linkId, { from: addDays(today, -PAGE_DAYS), to: addDays(today, 1), meds: true })
     busy.current.refresh = false
     if (!result.ok) return fail(result.reason)
     setProblem(null)
+    const { lastSyncAt } = result.data
     const zone = result.data.meds?.timeZone ?? had?.zone ?? deviceTimeZone()
-    const base: Store = latest.current ?? {
-      meds: [],
-      zone,
-      pieces: new Map(),
-      from: addDays(todayDate(at, zone), 1 - PAGE_DAYS),
-      lastSyncAt: null,
-      loadedAt: at,
-    }
-    put(merge(base, result.data, at))
+    const from = addDays(todayDate(at, zone), 1 - PAGE_DAYS)
+    // They have synced for the first time in longer than these days reach back: the older days here
+    // may have changed too, or never have been read. So it starts again from these.
+    const current = latest.current
+    const outdated =
+      current !== null &&
+      lastSyncAt !== current.lastSyncAt &&
+      (current.lastSyncAt === null || todayDate(current.lastSyncAt, zone) < from)
+    const base: Store = current === null || outdated ? { meds: [], zone, pieces: new Map(), from, lastSyncAt, loadedAt: at } : current
+    put({ ...merge(base, result.data, at), lastSyncAt })
   }, [linkId, fail, put])
 
   /** The 7 days before the oldest loaded. Resolves to how many days came. */
@@ -201,7 +202,7 @@ export function usePerson(linkId: string) {
       return 0
     }
     const current = latest.current
-    if (current === null) return 0
+    if (current === null || current.from !== had.from) return 0 // a refresh started again meanwhile: these days no longer join on
     setProblem(null)
     put({ ...merge(current, result.data, nowForEvent()), from })
     const first = firstDate(current.meds, current.zone)

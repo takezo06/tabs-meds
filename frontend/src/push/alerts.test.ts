@@ -7,7 +7,7 @@ import { db } from '../db/db'
 import { formatTime } from '../text/format'
 import { makeLinkView, seedAccount } from '../test/account'
 import { resetDb } from '../test/db'
-import { takeAlertNotes } from './alerts'
+import { showInTurn, takeAlertNotes } from './alerts'
 
 vi.mock('../account/api', () => ({ takeAlerts: vi.fn() }))
 
@@ -37,39 +37,56 @@ describe('takeAlertNotes', () => {
       { linkId: 'l1', username: 'mom', slotAt: SLOT },
       { linkId: 'l2', username: 'ben', slotAt: SLOT },
     )
-    expect(await takeAlertNotes(SLOT)).toEqual([
+    expect(await takeAlertNotes()).toEqual([
       { title: `Mom hasn't logged the ${time(SLOT + 3_600_000)} dose yet.`, body: 'Tap to see their day.', tag: 'tabs-care-l1', url: '/people/l1' },
       { title: `ben hasn't logged the ${time(SLOT)} dose yet.`, body: 'Tap to see their day.', tag: 'tabs-care-l2', url: '/people/l2' },
     ])
   })
 
   it('asks nothing when signed out', async () => {
-    expect(await takeAlertNotes(SLOT)).toEqual([])
+    expect(await takeAlertNotes()).toEqual([])
     await seedAccount({ state: 'signedOut' })
-    expect(await takeAlertNotes(SLOT)).toEqual([])
+    expect(await takeAlertNotes()).toEqual([])
     expect(takeAlerts).not.toHaveBeenCalled()
   })
 
   it('has nothing to say when the request fails or finds nothing', async () => {
     await seedAccount()
     vi.mocked(takeAlerts).mockResolvedValueOnce({ ok: false, kind: 'network' })
-    expect(await takeAlertNotes(SLOT)).toEqual([])
+    expect(await takeAlertNotes()).toEqual([])
     waiting()
-    expect(await takeAlertNotes(SLOT)).toEqual([])
+    expect(await takeAlertNotes()).toEqual([])
+  })
+})
+
+describe('showInTurn', () => {
+  const note = { title: 't', body: 'b', tag: 'tabs-care-l1', url: '/people/l1' } as const
+
+  it('leaves the plain reminder out when an alert shows', async () => {
+    const [show, remind] = [vi.fn(async () => 1), vi.fn(async () => {})]
+    await showInTurn(Promise.resolve([note]), show, remind)
+    expect(show).toHaveBeenCalledWith([note])
+    expect(remind).toHaveBeenCalledWith(true)
   })
 
-  it('gives up after 5 seconds', async () => {
-    await seedAccount()
+  it('reminds after 5 seconds, and still shows an alert that comes later', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    let asked = () => {}
-    const started = new Promise<void>((resolve) => (asked = resolve))
-    vi.mocked(takeAlerts).mockImplementation(() => {
-      asked()
-      return new Promise(() => {})
-    })
-    const notes = takeAlertNotes(SLOT)
-    await started
+    const [show, remind] = [vi.fn(async (notes: unknown[]) => notes.length), vi.fn(async () => {})]
+    let answer: (notes: (typeof note)[]) => void = () => {}
+    const shown = showInTurn(new Promise((resolve) => (answer = resolve)), show, remind)
     await vi.advanceTimersByTimeAsync(5_000)
-    expect(await notes).toEqual([])
+    expect(remind).toHaveBeenCalledWith(false)
+    expect(show).not.toHaveBeenCalled()
+    answer([note])
+    await shown
+    expect(show).toHaveBeenCalledWith([note])
+    expect(remind).toHaveBeenCalledTimes(1)
+  })
+
+  it('reminds when the alerts fail', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const [show, remind] = [vi.fn(async () => 0), vi.fn(async () => {})]
+    await showInTurn(Promise.reject(new Error('no')), show, remind)
+    expect(remind).toHaveBeenCalledWith(false)
   })
 })

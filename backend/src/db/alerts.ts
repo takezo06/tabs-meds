@@ -23,7 +23,9 @@ export function checkAt(slots: readonly AlertSlot[], slotAt: number, notBefore =
 }
 
 /**
- * Stores a phone's report. The last to arrive wins. A slot that is waiting is kept while the rules
+ * Stores a phone's report. The last to arrive wins, unless it is from a device that had not pulled
+ * the newest pieces (`seq`): it would call a dose logged elsewhere not logged. False when it was not
+ * stored; the device syncs and reports again. A slot that is waiting is kept while the rules
  * still have it, unless they now have an earlier one still to come, which must not be passed over.
  * The write only lands on the row as it was read, so a cron run that advanced the slot meanwhile is
  * not undone (which would alert it twice).
@@ -31,8 +33,8 @@ export function checkAt(slots: readonly AlertSlot[], slotAt: number, notBefore =
 export async function saveAlertState(
   db: D1Database,
   accountId: string,
-  r: { timeZone: string; rules: TimeRule[]; slots: AlertSlot[]; nowMs: number },
-): Promise<void> {
+  r: { timeZone: string; rules: TimeRule[]; slots: AlertSlot[]; seq: number; nowMs: number },
+): Promise<boolean> {
   const fresh = nextFireAfter(r.rules, r.timeZone, r.nowMs - ACCOUNT_LIMITS.alertDelayMs)
   for (let attempt = 0; attempt < 3; attempt++) {
     const old = await db
@@ -49,17 +51,20 @@ export async function saveAlertState(
       ? db
           .prepare(
             `UPDATE alert_state SET revision = revision + 1, time_zone = ?, rules_json = ?, slots_json = ?, next_slot_at = ?, next_check_at = ?
-             WHERE account_id = ? AND revision = ? AND next_slot_at IS ?`,
+             WHERE account_id = ? AND revision = ? AND next_slot_at IS ?
+               AND (SELECT seq FROM accounts WHERE id = alert_state.account_id) <= ?`,
           )
-          .bind(...values, accountId, old.revision, waiting)
+          .bind(...values, accountId, old.revision, waiting, r.seq)
       : db
           .prepare(
             `INSERT INTO alert_state (time_zone, rules_json, slots_json, next_slot_at, next_check_at, account_id, revision)
-             VALUES (?, ?, ?, ?, ?, ?, 1) ON CONFLICT(account_id) DO NOTHING`,
+             SELECT ?, ?, ?, ?, ?, id, 1 FROM accounts WHERE id = ? AND seq <= ?
+             ON CONFLICT(account_id) DO NOTHING`,
           )
-          .bind(...values, accountId)
-    if ((await statement.run()).meta.changes > 0) return
+          .bind(...values, accountId, r.seq)
+    if ((await statement.run()).meta.changes > 0) return true
   }
+  return false
 }
 
 /** Accounts whose check has come, oldest first. */

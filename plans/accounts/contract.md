@@ -71,7 +71,14 @@ A piece is one encrypted JSON document. Two kinds:
 - `meds`: `{"v":1,"timeZone":"Asia/Manila","meds":[Med,...]}`. Exactly one per account.
 - `day-YYYY-MM-DD`: `{"v":1,"logs":[DoseLog,...],"snoozes":[Snooze,...]}`. The date is the **UTC** date of `slotAt`, so travel never moves an entry to another piece.
 
-An emptied day keeps its piece with empty lists. Pieces are never deleted one by one. `frontend/src/sync/pieces.ts` (**lead**) holds the codec:
+An emptied day keeps its piece with empty lists. Pieces are never deleted one by one. Rules the review added (order 8):
+
+- Days go up before `meds`. The doses of a deleted med stay in their day pieces, encrypted, and nothing shows them: another device may be bringing that med back, and without its doses a taken one would read as due.
+- A device gives its time zone once, and again only after it has moved. Two phones in two zones would otherwise overwrite each other for ever.
+- An alert report carries `seq`, how far the device had pulled. The server refuses one that is behind.
+- A keyring whose `current` epoch is lower than the stored one is refused, whatever version the server gives it.
+
+`frontend/src/sync/pieces.ts` (**lead**) holds the codec:
 
 ```ts
 export const MEDS_PIECE = 'meds'
@@ -128,9 +135,10 @@ export interface SetPasswordRequest { authKey: string; wrappedKey: Sealed }
 export interface SetRecoveryRequest { recoveryAuthKey: string; recoveryWrappedKey: Sealed }
 
 export interface Piece { id: string; version: number; sealed: Sealed; updatedAt: number }
-export interface PullResponse { pieces: Piece[]; cursor: string; more: boolean; keyringVersion: number }
+/** `seq` goes up by one with every put that carries a piece: with `more` false, everything up to it has been pulled. */
+export interface PullResponse { pieces: Piece[]; cursor: string; more: boolean; keyringVersion: number; seq: number }
 export interface PutPiecesRequest { puts: { id: string; baseVersion: number; sealed: Sealed }[] }
-export interface PutPiecesResponse { results: ({ id: string; ok: true; version: number } | { id: string; ok: false })[] }
+export interface PutPiecesResponse { results: ({ id: string; ok: true; version: number } | { id: string; ok: false })[]; seq: number }
 
 export type LinkRole = 'caretaker' | 'person'   // what the OTHER one is to me
 export interface LinkView {
@@ -151,7 +159,8 @@ export interface RemoveCaretakerRequest {
 export interface PersonPiecesResponse { meds: Piece | null; days: Piece[]; lastSyncAt: number | null }
 
 export interface AlertSlot { slotAt: number; done: boolean; holdUntil?: number }
-export interface PutAlertsRequest { timeZone: string; rules: TimeRule[]; slots: AlertSlot[] }
+/** `seq`: how far the device had pulled. One that has not seen the newest doses is refused. */
+export interface PutAlertsRequest { timeZone: string; rules: TimeRule[]; slots: AlertSlot[]; seq: number }
 export interface SessionDeviceRequest { deviceId: string; deviceToken: string }
 export interface TakeAlertsResponse { alerts: { linkId: string; username: string; slotAt: number }[] }
 ```
@@ -182,7 +191,7 @@ JSON in and out. `Authorization: Bearer <session token>` everywhere except the t
 | `POST /v1/links/:id/remove` | 3 | `RemoveCaretakerRequest` → 204 | 404, 409 `conflict` |
 | `DELETE /v1/links/:id` | 3 | → 204 (cancel, decline, or a caretaker stops) | 404, 409 `conflict` for a watched person's active caretaker: use remove |
 | `GET /v1/people/:linkId/pieces?from=&to=&meds=1` | 3 | → 200 `PersonPiecesResponse` | 404 unless I am the active caretaker |
-| `PUT /v1/alerts` | 7 | `PutAlertsRequest` → 204 | |
+| `PUT /v1/alerts` | 7 | `PutAlertsRequest` → 204 | 409 `conflict` when `seq` is behind the account's |
 | `PUT /v1/session/device` | 7 | `SessionDeviceRequest` → 204 | 404 |
 | `POST /v1/alerts/inbox/take` | 7 | → 200 `TakeAlertsResponse` | |
 
@@ -283,6 +292,8 @@ export interface AccountRow {
   state: 'ok' | 'signedOut' | 'updateNeeded'      // signedOut: the server ended this session; meds stay
   deviceLinked: string | null                      // the push deviceId last sent to PUT /v1/session/device
   alertsSent: string | null                        // the last alert snapshot sent; null when no caretaker link has alerts on
+  seen?: number                                    // the server's seq up to which this device has everything
+  zoneClaimed?: string                             // the time zone this device last gave the meds piece
 }
 export interface Keyring { v: 1; current: number; keys: Record<string, string> }
 /** base: encodePiece of what was last agreed, null before the first time (version 0). pending: a put sent whose answer is not known yet. */

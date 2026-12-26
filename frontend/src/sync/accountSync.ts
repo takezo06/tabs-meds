@@ -107,6 +107,7 @@ async function pullChanges(run: Run, now: number): Promise<SyncResult> {
   let account = await sameAccount(run)
   let { cursor } = account
   let keyringVersion = 0
+  let seen = 0
   const newest = new Map<string, Piece>() // a piece written between two pages comes twice
   for (let more = true; more; ) {
     const page = await pull(run.token, cursor)
@@ -115,6 +116,7 @@ async function pullChanges(run: Run, now: number): Promise<SyncResult> {
       if (piece.version > (newest.get(piece.id)?.version ?? 0)) newest.set(piece.id, piece)
     }
     keyringVersion = Math.max(keyringVersion, page.data.keyringVersion)
+    seen = page.data.seq // the last page's: everything up to it is in
     more = page.data.more
     if (more && page.data.cursor === cursor) return 'failed' // it would never end
     cursor = page.data.cursor
@@ -166,7 +168,7 @@ async function pullChanges(run: Run, now: number): Promise<SyncResult> {
     }
   }
 
-  await applyPull(run, pulled, cursor, now)
+  await applyPull(run, pulled, { cursor, seen }, now)
   return 'ok'
 }
 
@@ -201,11 +203,11 @@ function keep(pulled: Pulled, id: string, version: number, json: string): boolea
  * Merges the whole pull into the tables in one transaction, and moves the cursor in it. Today must
  * never show a med before its logs: a taken dose would read Due now, and could be taken twice.
  */
-async function applyPull(run: Run, pulled: Pulled, cursor: string, now: number): Promise<void> {
+async function applyPull(run: Run, pulled: Pulled, { cursor, seen }: { cursor: string; seen: number }, now: number): Promise<void> {
   const tables = [db.account, db.meds, db.doseLogs, db.snoozes, db.syncPieces, db.settings, db.outbox]
   await db.transaction('rw', tables, async () => {
     const account = await sameAccount(run)
-    if (account.cursor !== cursor) await patchAccount({ cursor })
+    if (account.cursor !== cursor || account.seen !== seen) await patchAccount({ cursor, seen })
     if (pulled.meds === undefined && pulled.days.size === 0 && pulled.unreadable.length === 0) return
 
     const local = await readLocal()
@@ -263,6 +265,10 @@ async function applyPull(run: Run, pulled: Pulled, cursor: string, now: number):
       agreed.push({ ...(local.pieces.get(id) ?? { id, version: 0, base: null }), unreadable: version })
     }
     await db.syncPieces.bulkPut(agreed)
+    const here = canonicalTimeZone(deviceTimeZone())
+    if (here !== null && pulled.meds?.piece.timeZone === here && (await getSetting('device')) !== null) {
+      await patchAccount({ zoneClaimed: here })
+    }
 
     // This phone's own reminders follow. Queued with the change, so neither goes without the other.
     if (medChanges.gone.length > 0 || medChanges.put.length > 0) await enqueue({ kind: 'putRules' }, now)
@@ -286,20 +292,16 @@ interface Change {
   id: string
   baseVersion: number
   text: string
-  /** A day that lost the rows of a med deleted here. */
-  afterMeds: boolean
 }
 
 async function sendChanges(run: Run, now: number): Promise<SyncResult | 'refused'> {
-  // One read for every piece. It must be the read from before the meds piece goes: once the online
-  // meds lack a med deleted here, its logs would look like those of a med still to arrive.
   const { found, lastSyncAt } = await db.transaction(
     'r',
     [db.account, db.meds, db.doseLogs, db.snoozes, db.syncPieces, db.settings],
     async () => {
       const account = await sameAccount(run)
       const local = await readLocal()
-      return { found: localChanges(local, (await getSetting('device')) !== null), lastSyncAt: account.lastSyncAt }
+      return { found: localChanges(local, (await getSetting('device')) !== null, account.zoneClaimed), lastSyncAt: account.lastSyncAt }
     },
   )
 
@@ -313,15 +315,9 @@ async function sendChanges(run: Run, now: number): Promise<SyncResult | 'refused
 
   // The signal can go between any two requests. A new med online without its doses would read as due
   // on another device and could be taken twice, while a dose without its med just waits: so the days
-  // go first. Only the days a deleted med left go after the meds: the other way round, the med
-  // would be there without its doses.
-  const isMeds = (change: Change) => change.id === MEDS_PIECE
+  // go first.
   let result: SyncResult = 'ok'
-  for (const part of [
-    found.filter((change) => !isMeds(change) && !change.afterMeds),
-    found.filter(isMeds),
-    found.filter((change) => change.afterMeds),
-  ]) {
+  for (const part of [found.filter(({ id }) => id !== MEDS_PIECE), found.filter(({ id }) => id === MEDS_PIECE)]) {
     const sent = await sendAll(run, part, now)
     if (sent === 'failed') result = 'failed' // one piece that can't go does not hold the rest back
     else if (sent !== 'ok') return sent
@@ -382,8 +378,10 @@ async function sendBatch(run: Run, batch: { change: Change; sealed: string }[], 
   let refused = false
   let unanswered = false
   await db.transaction('rw', db.account, db.syncPieces, async () => {
-    await sameAccount(run)
-    let accepted = false
+    const account = await sameAccount(run)
+    const patch: Partial<AccountRow> = {}
+    // Only this put since the last pull: this device still has everything. Otherwise the next pull tells.
+    if (answer.ok && account.seen !== undefined && answer.data.seq === account.seen + 1) patch.seen = answer.data.seq
     for (const { change } of batch) {
       const result = results.get(change.id)
       if (result === undefined && !refusedAll) {
@@ -394,7 +392,9 @@ async function sendBatch(run: Run, batch: { change: Change; sealed: string }[], 
       if (result?.ok) {
         // What was sent, whatever the tables hold by now: a write made meanwhile still differs from it.
         await db.syncPieces.put({ ...row, version: result.version, base: change.text })
-        accepted = true
+        patch.lastSyncAt = now
+        const zone = change.id === MEDS_PIECE ? decodeMeds(change.text)?.timeZone : undefined
+        if (zone !== undefined && zone === canonicalTimeZone(deviceTimeZone())) patch.zoneClaimed = zone
       } else {
         // An earlier put with no answer may be the very one that got in the way of this one.
         const before = earlier.get(change.id)
@@ -402,7 +402,7 @@ async function sendBatch(run: Run, batch: { change: Change; sealed: string }[], 
         refused = true
       }
     }
-    if (accepted) await patchAccount({ lastSyncAt: now })
+    await patchAccount(patch)
   })
   if (!answer.ok) return stopFor(run, answer)
   if (unanswered) return 'offline'
@@ -453,9 +453,10 @@ function dayOf({ slotAt }: { slotAt: number }): string | null {
 }
 
 /**
- * Each day as this device has it: the rows in the tables, plus the base's rows whose med is in
- * neither the tables nor the agreed meds. Those wait for a med still to arrive; they are not
- * deletions. A med that is agreed on but not in the tables was deleted here, and its rows with it.
+ * Each day as this device has it: the rows in the tables, plus the base's rows whose med is not in
+ * them. That med is still to arrive, or was deleted here. Its rows stay online either way, where
+ * nothing shows them: another device may be changing the med right now, which brings it back, and
+ * without its doses a taken one would read as due.
  */
 function daysOf(local: Local): Map<string, DayPiece> {
   const days = new Map<string, DayPiece>()
@@ -473,9 +474,7 @@ function daysOf(local: Local): Map<string, DayPiece> {
     if (id !== null) dayWith(id).snoozes.push(snooze)
   }
 
-  // While the online meds cannot be read, a med deleted here is still in them, so its rows stay too.
-  const deletable = local.pieces.get(MEDS_PIECE)?.unreadable === undefined ? (medsBase(local)?.meds ?? []) : []
-  const known = new Set([...idsOf(local.meds), ...idsOf(deletable)])
+  const known = idsOf(local.meds)
   for (const { id, base } of local.pieces.values()) {
     if (id === MEDS_PIECE) continue
     const day = dayWith(id)
@@ -489,25 +488,23 @@ function daysOf(local: Local): Map<string, DayPiece> {
 }
 
 /** The pieces that differ from what was agreed on: the newest days first, they matter most. */
-function localChanges(local: Local, isPhone: boolean): Change[] {
+function localChanges(local: Local, isPhone: boolean, claimed: string | undefined): Change[] {
   const found: Change[] = []
   const agreed = medsBase(local)
-  const deleted = without(idsOf(agreed?.meds ?? []), idsOf(local.meds))
-  const lostRows = (day: DayPiece | null) => day !== null && [...day.logs, ...day.snoozes].some((row) => deleted.has(row.medId))
   const compare = (id: string, text: string, unsent: string | null) => {
     const row = local.pieces.get(id)
     if (row?.unreadable !== undefined) return // never written over
-    if (text !== (row?.base ?? unsent)) {
-      found.push({ id, baseVersion: row?.version ?? 0, text, afterMeds: id !== MEDS_PIECE && lostRows(dayFrom(row?.base)) })
-    }
+    if (text !== (row?.base ?? unsent)) found.push({ id, baseVersion: row?.version ?? 0, text })
   }
 
   const mine: MedsPiece = { v: 1, timeZone: canonicalTimeZone(deviceTimeZone()) ?? 'UTC', meds: local.meds }
-  // The zone is that of the device that last changed the meds. Alone it counts only on the phone
-  // the reminders go to: a laptop somewhere else must not move it.
+  // The zone is that of the phone that moved last. Each device gives its zone once, until it is
+  // somewhere else: two phones in two zones would otherwise overwrite each other for ever. One that
+  // gets no reminders, a laptop, moves only a zone it gave itself, and only along with the meds.
   const inAgreedZone = agreed && encodePiece({ ...mine, timeZone: agreed.timeZone })
   const onlyZone = inAgreedZone !== null && inAgreedZone === local.pieces.get(MEDS_PIECE)?.base
-  compare(MEDS_PIECE, onlyZone && !isPhone ? inAgreedZone : encodePiece(mine), null)
+  const moves = agreed === null || (mine.timeZone !== claimed && (isPhone || (claimed === agreed.timeZone && !onlyZone)))
+  compare(MEDS_PIECE, moves || inAgreedZone === null ? encodePiece(mine) : inAgreedZone, null)
 
   const nothing = encodePiece(emptyDay())
   for (const [id, day] of [...daysOf(local)].sort(([a], [b]) => (a < b ? 1 : -1))) compare(id, encodePiece(day), nothing)
