@@ -1,11 +1,10 @@
 # Tabs Meds: design
 
 Agreed between the owner and Claude, 2026-12-05. Sources: the `/grill-me` session (product and app), the brainstorming session (backend).
-Supersedes `SPEC.md`.
 
 - Brand, voice and vision: [BRAND.md](./BRAND.md)
 - Visual design (final): [design/brand-kit.html](./design/brand-kit.html), written up in [design/GUIDELINES.md](./design/GUIDELINES.md)
-- Implementation checklist: [PLAN.md](./PLAN.md)
+- Accounts, sync and caretakers: [ACCOUNTS.md](./ACCOUNTS.md)
 
 Owner's guiding rules:
 - **As straightforward as possible.** Simplest dashboard, mobile first, easy to navigate.
@@ -40,10 +39,10 @@ A medication reminder whose core promise is **certainty**: every screen answers 
 | Local data | IndexedDB via Dexie; the device is the source of truth |
 | Backend | Cloudflare **Workers Free plan** only: Workers (API, router: Hono), Cron Triggers (every minute), D1. Pages hosts the frontend. No Vercel, Railway or Supabase. |
 | Hosting addresses | Free subdomains: `tabs-meds.pages.dev` (app) and `tabs-meds-api.<account>.workers.dev` (API). A custom domain is a launch decision. |
-| CI | GitHub Actions (free for public repos): lint, typecheck, all unit tests, build, Worker bundle check and Playwright e2e on pushes to `main`, `a2a-autonomous` and `m1-frontend` and on pull requests. No secrets and no deploy in CI. |
+| CI | GitHub Actions (free for public repos): lint, typecheck, all unit tests, build, Worker bundle check and Playwright e2e on pushes to `main` and on pull requests. No secrets and no deploy in CI. |
 | Shared | `shared/`: pure TypeScript schedule logic and API types, used by both the backend and the frontend |
 | Tests | Vitest everywhere; `@cloudflare/vitest-pool-workers` for the Worker and D1; Playwright + axe for the frontend; Claude in Chrome for hands-on checks once the owner's sign-in works |
-| Dev setup | Claude Code sandbox on; parallel agents in git worktrees (PLAN.md) |
+| Dev setup | Claude Code sandbox on |
 
 ## 4. App behavior
 
@@ -204,7 +203,7 @@ CREATE INDEX snoozes_fire ON snoozes(fire_at);
 
 ### 6.10 Accounts, sync and caretakers (M3)
 
-The full contract, with every route, table and key, is `plans/accounts/contract.md`. In short:
+The full contract, with every route, table and key, is [ACCOUNTS.md](./ACCOUNTS.md). In short:
 
 - **Optional.** Without an account the app sends nothing new.
 - **Keys.** The password is stretched on the phone into two keys. One signs in, and the server stores only its hash. The other unlocks the account key and never leaves the phone. The recovery code unlocks the same account key.
@@ -222,7 +221,7 @@ The full contract, with every route, table and key, is `plans/accounts/contract.
 
 ## 7. Builder's calls (made by Claude, open to change)
 
-- `shared/` holds only server-facing pieces in M2a (`TimeRule`, `nextFireAfter`, `validateRules`, API types). The med-to-rules converter and moving the frontend's domain types come with the frontend work (PLAN-frontend.md).
+- `shared/` holds only server-facing pieces in M2a (`TimeRule`, `nextFireAfter`, `validateRules`, API types). The med-to-rules converter and moving the frontend's domain types come with the frontend work.
 - Snoozes are cancelled by the client (DELETE); `PUT rules` leaves them alone.
 - Hono as the router; integer `everyHours`; interval slots reset daily; daylight saving rules as in 6.2; the limits in 6.3 and 6.7; the 180-day purge; a failure threshold of 10; `PUSH_BATCH_SIZE` 40 (one setting in `wrangler.toml`); `sub` uses the site URL instead of an email.
 
@@ -236,7 +235,7 @@ The full contract, with every route, table and key, is `plans/accounts/contract.
 
 ## 9. UX details (the UX pass, 2026-12-17)
 
-Plan and per-task decisions: [PLAN-ux.md](./PLAN-ux.md). The owner's 20 details were each checked against the app; the outcome is in 9.5.
+The owner's 20 details were each checked against the app; the outcome is in 9.5.
 
 ### 9.1 Device tailoring
 
@@ -313,7 +312,7 @@ The frontend rule is no new runtime libraries. The owner allowed one exception (
 
 ### 9.6 Delight
 
-Agreed with the owner on 2026-12-17 ([PLAN-delight.md](./PLAN-delight.md)). Calm, never loud: no confetti, particles, streaks, counters or sound.
+Agreed with the owner on 2026-12-17. Calm, never loud: no confetti, particles, streaks, counters or sound.
 
 - **A change, not a mount.** A chip or a mark animates when its state changes (`ui/useChangeCount.ts`), never on first render or on a revisit.
 - **Take:** the Taken chip pops in, its check draws itself and one soft ring goes out in the chip's own color; a 10 ms vibration where the phone has one. On the Next card the big button shows a check for 500 ms (`features/doses/takeConfirm.ts`): only once the write is done, never over a dose just undone, and gone before the button takes presses again. **Snooze:** the chip slides in and its clock nudges. **Skip** and **Undo:** a neutral 4 px settle, nothing sad.

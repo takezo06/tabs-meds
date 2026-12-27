@@ -3,7 +3,7 @@ import { copy } from '../src/copy'
 import type { DoseLog, Med } from '../src/domain/types'
 import { seed } from './helpers'
 
-// The delight pass (docs/PLAN-delight.md): micro-interactions on a dose, the once-a-day seal,
+// The delight pass (docs/DESIGN.md 9.6): micro-interactions on a dose, the once-a-day seal,
 // the first dose, the empty state. Today on Saturday 5 December 2026, in Manila (playwright.config.ts).
 
 const at = (time: string): number => Date.parse(`2026-12-05T${time}:00+08:00`)

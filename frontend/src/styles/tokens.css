@@ -49,7 +49,7 @@
 
   --column-max: 34rem; /* the one phone-width column on every screen size: main, sheets, the toast, the command menu */
 
-  /* Motion (DESIGN.md 9.2, PLAN-delight.md). In ms, so it lasts as long at any refresh rate.
+  /* Motion (DESIGN.md 9.2 and 9.6). In ms, so it lasts as long at any refresh rate.
      What a script needs too is in ui/motion.ts; tokens.test.ts keeps the two in step.
      Only transform and opacity animate; everything sits behind prefers-reduced-motion. */
   --dur-press-in: 90ms;

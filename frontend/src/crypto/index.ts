@@ -1,7 +1,7 @@
 import { fromBase64Url, isSealed, toBase64Url, type Sealed } from '@tabs-meds/shared'
 import { normalizeRecoveryCode } from './recoveryCode'
 
-// All the encryption for accounts (plans/accounts/contract.md, section 2), on WebCrypto only.
+// All the encryption for accounts (docs/ACCOUNTS.md, section 2), on WebCrypto only.
 // Keys and secrets travel as base64url. Changing an iteration count, salt, info or context here
 // locks every existing account out of its data.
 // No password, code or key is ever kept, logged or put in an error.

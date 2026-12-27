@@ -19,7 +19,7 @@ import { newKeyring } from './keyring'
 import { clearAccount, getAccount, patchAccount, type AccountRow, type Keyring } from './store'
 import { runAccountTick } from './tick'
 
-// Making, opening and leaving an account on this device (plans/accounts/orders/5-account-ui.md).
+// Making, opening and leaving an account on this device.
 // The password and the recovery code never leave it: the server gets keys derived from them.
 // No DOM APIs beyond guarded ones: the service worker may import this file.
 

@@ -1,4 +1,4 @@
-/* Today and its parts (Track E): the progress, the Next card, the dose rows, the log sheet,
+/* Today and its parts: the progress, the Next card, the dose rows, the log sheet,
    As needed and the in-app reminder. Built on ui.css; layouts after the kit's "Today" and
    "All done" boards. Rows of doses share one list card (ui.css); only the Next card is raised. */
 
@@ -347,7 +347,7 @@
   margin-bottom: var(--space-5);
 }
 
-/* Day complete, the seal (docs/PLAN-delight.md): Taken chips pulse top to bottom (40 ms
+/* Day complete, the seal (docs/DESIGN.md 9.6): Taken chips pulse top to bottom (40 ms
    apart, --i set on each row), then All done rises, its check draws and one ring goes out.
    It ends by 900 ms. The keyframes draw, ripple and fade-in are in ui/ui.css. */
 .dose-list > li {

@@ -1,7 +1,7 @@
 import type { LocalDate, TimeRule } from './rules'
 
 // Accounts, encrypted sync and caretakers: what the app and the Worker say to each other
-// (plans/accounts/contract.md). Every `Sealed` value was encrypted on a phone; the Worker checks
+// (docs/ACCOUNTS.md). Every `Sealed` value was encrypted on a phone; the Worker checks
 // its shape and can never open it.
 
 /** A real "YYYY-MM-DD" date: 2026-02-30 is not one. */
