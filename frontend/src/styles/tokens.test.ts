@@ -67,7 +67,7 @@ describe('tokens.css', () => {
   it('keeps the kit values (GUIDELINES.md "Color")', () => {
     const kit: [string, string, string][] = [
       ['--color-primary', '#0e6e8c', '#5bb8d4'],
-      ['--color-bg', '#fafaf7', '#0b1620'],
+      ['--color-bg', '#f3f3ef', '#0b1620'],
       ['--color-surface', '#ffffff', '#16212b'],
       ['--color-text', '#1f2937', '#f3f4f6'],
       ['--color-text-muted', '#4b5563', '#9ca3af'],
@@ -85,8 +85,8 @@ describe('tokens.css', () => {
       ['--color-taken-bg', '#dcfce7'],
       ['--color-due-bg', '#fef3c7'],
       ['--color-skipped-bg', '#f3f4f6'],
-      ['--color-taken-icon', '#16a34a'],
-      ['--color-due-icon', '#d97706'],
+      ['--color-taken-icon', '#15993f'],
+      ['--color-due-icon', '#c96d04'],
       ['--color-missed-icon', '#dc2626'],
       ['--color-skipped-icon', '#6b7280'],
     ]

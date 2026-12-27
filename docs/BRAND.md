@@ -137,7 +137,7 @@ Name check findings (2026-12-05):
 
 - Primary, light mode: `#0E6E8C` (about 5.9:1 on the background, so white text on it passes AA)
 - Primary, dark mode: about `#5BB8D4`
-- Background off-white: `#FAFAF7`
+- Background off-white: `#F3F3EF`
 - Text dark slate: `#1F2937`
 - The PWA theme color and splash screen use the primary color.
 

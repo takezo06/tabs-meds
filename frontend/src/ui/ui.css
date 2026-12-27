@@ -95,6 +95,34 @@
   background: transparent;
 }
 
+/* List card: rows of one kind on one card, a thin divider between them. Its children are the rows
+   (li); each brings its own padding (--row-pad). The divider starts at the words: a list whose rows
+   start with a picture sets --row-inset to where its words do. The card clips its rows, so a row's
+   pressed fill follows the corners and a focus ring is drawn inside the row. */
+.list-card {
+  --row-inset: var(--row-pad);
+  display: grid;
+  margin: 0;
+  padding: 0;
+  overflow: clip;
+  border: 1px solid var(--color-card-edge);
+  border-radius: var(--radius-card);
+  corner-shape: squircle;
+  background: var(--color-surface);
+  list-style: none;
+}
+.list-card > * {
+  position: relative;
+  min-width: 0;
+}
+.list-card > * + *::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto var(--row-inset);
+  border-top: 1px solid var(--color-border);
+  pointer-events: none;
+}
+
 /* StatusChip: a tinted pill, 15 / 700, its icon in the word's text-safe color. */
 .chip {
   display: inline-flex;

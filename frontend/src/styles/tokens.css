@@ -28,12 +28,23 @@
   --space-5: 1.5rem;
   --space-6: 2rem;
 
-  --radius-card: 16px; /* cards and sheets */
-  --radius-control: 12px; /* buttons */
+  /* Where the scale is used, by role: a layout takes these, not a step of its own choosing. */
+  --page-gutter: 1.25rem; /* the page's sides */
+  --card-pad: 1.25rem; /* inside a card, a sheet or a banner */
+  --row-pad: 1rem; /* inside a row of a list card */
+  --section-gap: 2rem; /* between a screen's sections */
+  --heading-gap: 0.75rem; /* a section's heading and what is under it */
+
+  /* Corners nest: what sits in a corner takes the outer radius less the padding between them. */
+  --radius-sheet: 32px; /* sheets, the command menu */
+  --radius-card: 24px; /* cards, the toast */
+  --radius-control: 16px; /* buttons, fields, choice cards */
   --radius-pill: 999px; /* chips */
 
   --target-min: 48px; /* every button and link, at least */
   --target-large: 56px; /* the large, full-width button (the kit's Take) */
+
+  --color-card-edge: transparent; /* a card stands out by its white; drawn under more contrast (below) and in forced colors */
 
   --column-max: 34rem; /* the one phone-width column on every screen size: main, sheets, the toast, the command menu */
 
@@ -53,6 +64,9 @@
   --ease-glide: cubic-bezier(0.22, 1, 0.36, 1); /* things that travel: no overshoot */
   --dur-glide: 380ms; /* the tab pill, a progress step, a new row */
   --dur-screen: 200ms; /* a change of screen */
+
+  --dur-open: 230ms; /* a block of an opening screen; the last starts 4 x --stagger-open later: 350 ms in all */
+  --stagger-open: 30ms;
 
   /* Large type sits a little tighter; body text keeps the font's own spacing. */
   --tracking-display: -0.02em;
@@ -74,18 +88,20 @@
 [data-theme='light'] {
   color-scheme: light;
 
-  --color-bg: #fafaf7;
+  --color-bg: #f3f3ef; /* picked: a shade under the cards, which have no edge of their own: 1.11 to surface */
   --color-surface: #ffffff;
   --color-bar: rgb(255 255 255 / 0.88); /* the tab bar's glass, over a blur of the page: surface, see-through */
   --color-surface-muted: #f3f4f6; /* med icon badges, disabled buttons, quiet fills */
-  --color-border: #e5e7eb; /* decorative dividers and card edges: 1.24 on surface, 1.18 on bg */
-  --color-control-border: #7d8590; /* picked: edges of controls (secondary button): 3.73 on surface, 3.57 on bg, 3.39 on surface-muted */
+  --color-border: #e5e7eb; /* decorative dividers and card edges: 1.24 on surface, 1.11 on bg */
+  --color-control-border: #7d8590; /* picked: edges of controls (secondary button): 3.73 on surface, 3.35 on bg, 3.39 on surface-muted */
   --color-scrim: rgb(11 22 32 / 0.55); /* behind a sheet */
+  --shadow-raised: 0 1px 2px rgb(31 41 55 / 0.05), 0 8px 24px rgb(31 41 55 / 0.09); /* the Next card, the reminder */
+  --shadow-float: 0 2px 6px rgb(31 41 55 / 0.08), 0 12px 32px rgb(31 41 55 / 0.16); /* over the page: tab bar, toast, menu */
 
-  --color-text: #1f2937; /* 14.68 on surface, 14.04 on bg, 13.34 on surface-muted */
-  --color-text-muted: #4b5563; /* secondary text: 7.56 on surface, 7.23 on bg, 6.87 on surface-muted */
+  --color-text: #1f2937; /* 14.68 on surface, 13.20 on bg, 13.34 on surface-muted */
+  --color-text-muted: #4b5563; /* secondary text: 7.56 on surface, 6.79 on bg, 6.87 on surface-muted */
 
-  --color-primary: #0e6e8c; /* 5.79 on surface, 5.54 on bg: quiet buttons, links, focus ring */
+  --color-primary: #0e6e8c; /* 5.79 on surface, 5.20 on bg: quiet buttons, links, focus ring */
   --color-primary-hover: #0b5c75; /* picked: on-primary on it 7.49 */
   --color-primary-pressed: #094b60; /* picked: on-primary on it 9.60 */
   --color-primary-soft: #e6f2f6; /* picked: quiet button, hovered or pressed; primary on it 5.07 */
@@ -96,30 +112,30 @@
      and Due now share the amber row. */
   --color-taken-text: #15803d; /* on taken-bg 4.57 */
   --color-taken-bg: #dcfce7;
-  --color-taken-icon: #16a34a; /* 3.30 on surface, 3.15 on bg */
+  --color-taken-icon: #15993f; /* picked: 3.71 on surface, 3.34 on bg */
   --color-due-text: #b45309; /* on due-bg 4.51 */
   --color-due-bg: #fef3c7;
-  --color-due-icon: #d97706; /* 3.19 on surface, 3.05 on bg */
+  --color-due-icon: #c96d04; /* picked: 3.70 on surface, 3.33 on bg */
   --color-missed-text: #b91c1c; /* on missed-bg 5.30 */
   --color-missed-bg: #fee2e2; /* picked */
-  --color-missed-icon: #dc2626; /* 4.83 on surface, 4.62 on bg */
+  --color-missed-icon: #dc2626; /* 4.83 on surface, 4.34 on bg */
   --color-skipped-text: #4b5563; /* on skipped-bg 6.87 */
   --color-skipped-bg: #f3f4f6;
-  --color-skipped-icon: #6b7280; /* 4.83 on surface, 4.62 on bg */
+  --color-skipped-icon: #6b7280; /* 4.83 on surface, 4.35 on bg */
 
   /* Med icons: the pill's own color is the med's; these frame it. */
   --color-med-outline: #4b5563; /* picked: on the badge (surface-muted) 6.87, so a white or yellow pill shows */
   --color-med-neutral: #d1d5db; /* picked: the generic pill when the look is unknown (the outline carries the shape) */
 
   /* A skeleton block, while a screen loads: decorative (aria-hidden), so no text contrast, but
-     told apart from the card and the page it sits on: 1.39 on surface, 1.33 on bg. */
-  --color-skeleton: #d6dbe1; /* picked */
+     told apart from the card and the page it sits on: 1.51 on surface, 1.36 on bg. */
+  --color-skeleton: #cdd3da; /* picked */
 
   /* The toast wears the other theme's colors, so it stands out from the page it floats
      over (kit board 8 draws the dark theme's: light, with a teal Undo). Here, picked as
      its mirror: dark slate, with the dark theme's primary as Undo. */
   --color-toast-bg: #1f2937; /* picked: the text color */
-  --color-toast-text: #fafaf7; /* picked: the page color; 14.03 on toast-bg */
+  --color-toast-text: #fafaf7; /* picked: 14.03 on toast-bg */
   --color-toast-action: #5bb8d4; /* picked: Undo, the focus ring and Close's words in the toast; 6.46 on toast-bg */
   --color-toast-on-action: #0b1620; /* picked: on toast-action 8.04 */
   --color-toast-action-hover: #7cc8df; /* picked: on-action on it 9.72 */
@@ -140,6 +156,8 @@
     --color-border: #2c3a47; /* picked: decorative, as in light: 1.40 on surface, 1.57 on bg */
     --color-control-border: #76838f; /* picked: 4.21 on surface, 4.71 on bg, 3.56 on surface-muted */
     --color-scrim: rgb(0 0 0 / 0.6);
+    --shadow-raised: 0 8px 24px rgb(0 0 0 / 0.28);
+    --shadow-float: 0 12px 32px rgb(0 0 0 / 0.45);
 
     --color-text: #f3f4f6; /* 14.83 on surface, 16.60 on bg, 12.55 on surface-muted */
     --color-text-muted: #9ca3af; /* 6.43 on surface, 7.19 on bg, 5.44 on surface-muted */
@@ -191,6 +209,8 @@
   --color-border: #2c3a47; /* picked: decorative, as in light: 1.40 on surface, 1.57 on bg */
   --color-control-border: #76838f; /* picked: 4.21 on surface, 4.71 on bg, 3.56 on surface-muted */
   --color-scrim: rgb(0 0 0 / 0.6);
+  --shadow-raised: 0 8px 24px rgb(0 0 0 / 0.28);
+  --shadow-float: 0 12px 32px rgb(0 0 0 / 0.45);
 
   --color-text: #f3f4f6; /* 14.83 on surface, 16.60 on bg, 12.55 on surface-muted */
   --color-text-muted: #9ca3af; /* 6.43 on surface, 7.19 on bg, 5.44 on surface-muted */
@@ -227,4 +247,11 @@
   --color-toast-action-pressed: #094b60; /* picked, the light primary's: on-action on it 9.60 */
   --color-toast-soft: #e6f2f6; /* picked, the light theme's primary-soft: Close hovered or pressed; toast-action on it 5.07 */
   --color-toast-muted: #4b5563; /* the light theme's text-muted: Close while it is off; 6.87 on toast-bg */
+}
+
+/* More contrast asked for: every card gets its edge back. */
+@media (prefers-contrast: more) {
+  :root {
+    --color-card-edge: var(--color-control-border);
+  }
 }
