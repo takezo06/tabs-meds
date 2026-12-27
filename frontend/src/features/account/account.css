@@ -1,0 +1,92 @@
+/* Accounts (order 5): the account screens, the offer and Settings' Account section. The app's own
+   column and kit: no new surfaces. Tokens only, rem only. */
+
+.account-stack {
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+}
+form.account-stack {
+  margin-top: var(--space-4);
+}
+.account-stack p {
+  margin: 0;
+  overflow-wrap: break-word;
+}
+
+/* As the med form's fields: tall, edged like the kit's controls, Body size (no zoom on iOS). */
+.account-input {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--target-large);
+  padding: var(--space-2) var(--space-3);
+  border: 2px solid var(--color-control-border);
+  border-radius: var(--radius-control);
+  corner-shape: squircle;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-body);
+}
+.account-input[data-focused] {
+  border-color: var(--color-primary);
+}
+.account-input[data-invalid] {
+  border-color: var(--color-missed-text);
+}
+.account-password {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-1);
+}
+.account-password > .field {
+  justify-self: stretch;
+}
+
+/* The recovery code: large, each group whole, the groups wrapping as they fit. */
+.account-code {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding: var(--space-4) 0;
+  border-block: 1px solid var(--color-border);
+  list-style: none;
+  font-size: var(--text-title);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  user-select: all;
+}
+.account-code li {
+  white-space: nowrap;
+}
+.account-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: var(--space-3);
+}
+
+/* What we can see, under Create. */
+.account-see {
+  margin-top: var(--space-6);
+}
+.account-see h2 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-heading);
+  line-height: 1.3;
+}
+.account-see ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding-inline-start: 1.25em;
+}
+
+/* Always on the page so a failure is announced; takes no room while empty. */
+.account-alert:empty {
+  margin-top: calc(-1 * var(--space-5));
+}
+.account-delete {
+  justify-self: start;
+}
