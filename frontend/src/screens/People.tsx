@@ -122,7 +122,7 @@ function Lists({
       {requests.length > 0 ? (
         <section className="people-section" aria-labelledby="people-requests">
           <h2 id="people-requests">{p.requests}</h2>
-          <ul className="people-list">
+          <ul className="people-list list-card">
             {requests.map((link) => (
               <li key={link.linkId} className="people-item">
                 <span className="people-who">
@@ -148,7 +148,7 @@ function Lists({
               </Link>
             </p>
           ) : null}
-          <ul className="people-list">
+          <ul className="people-list list-card">
             {people.map((link) =>
               link.status === 'pending' ? (
                 waiting(link)
@@ -178,7 +178,7 @@ function Lists({
         <section className="people-section" aria-labelledby="people-caretakers">
           <h2 id="people-caretakers">{p.caretakers}</h2>
           {caretakers.some((link) => link.status === 'active') ? <p className="people-note">{p.alertsHint}</p> : null}
-          <ul className="people-list">
+          <ul className="people-list list-card">
             {caretakers.map((link) =>
               link.status === 'pending' ? (
                 waiting(link)

@@ -122,7 +122,7 @@ function Day({ day, today, zone }: { day: PersonDay; today: LocalDate; zone: str
       {day.rows.length === 0 ? (
         <p>{p.nothingThatDay}</p>
       ) : (
-        <ul className="dose-list">
+        <ul className="dose-list list-card">
           {day.rows.map((row) => (
             <li key={doseKey(row.dose.med.id, row.dose.slotAt)}>
               <DoseLine row={row} zone={zone} timeFormat={timeFormat} />
@@ -176,7 +176,7 @@ function More({ data }: { data: Data }): JSX.Element {
     <div ref={end} className="person-more">
       {loadingMore && skeleton ? (
         <SkeletonGroup>
-          <div className="dose-list history-day">
+          <div className="dose-list list-card history-day">
             <DoseLineSkeleton />
             <DoseLineSkeleton />
           </div>
@@ -221,7 +221,7 @@ function PersonSkeleton(): JSX.Element {
               <SkeletonBlock width="7rem" />
             </div>
           </div>
-          <div className="dose-list">
+          <div className="dose-list list-card">
             <DoseLineSkeleton />
             <DoseLineSkeleton />
             <DoseLineSkeleton />

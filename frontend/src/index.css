@@ -56,6 +56,9 @@ a, button, input, select, textarea, label { touch-action: manipulation; }
 @media (width < 22.5em) {
   .tabbar { --bar-inset: var(--space-3); }
 }
+/* Five tabs (below) need the width more than the sides: with the kit's chip size for their words they
+   stay in one row on a 360px phone. */
+.tabbar:has([data-tabs='5']) { --bar-inset: var(--space-2); --bar-radius: 24px; font-size: var(--text-chip); } /* rounder ends would cut into the outer words */
 /* The page fades out behind the bar instead of ending at a line. */
 .tabbar::before {
   content: ''; position: absolute; z-index: -1; inset: calc(-1 * var(--space-5)) 0 -1px; /* past the edge: no sliver of a pixel shows the page */
@@ -83,11 +86,11 @@ a, button, input, select, textarea, label { touch-action: manipulation; }
   .tabbar-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tabbar-tabs > .tabbar-pill { width: 50%; height: 50%; transform: translate(calc(var(--column-of-2) * 100%), calc(var(--row-of-2) * 100%)); }
 }
-/* Five while signed in (People). When they no longer fit, three and two: 22.5em and 360px are
-   five of the measures above. At very large text three don't fit either, so two in a row. */
+/* Five while signed in (People). When they no longer fit, three and two: 22.5em is
+   five of the measure above; 320px five pills, 56px wide here, with their padding. At very large text three don't fit either, so two in a row. */
 .tabbar-tabs[data-tabs='5'] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .tabbar-tabs[data-tabs='5'] > .tabbar-pill { width: 20%; height: 100%; transform: translateX(calc(var(--tab) * 100%)); }
-@container tabbar (width < 22.5em) or (width < 360px) {
+@container tabbar (width < 22.5em) or (width < 320px) {
   .tabbar-tabs[data-tabs='5'] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .tabbar-tabs[data-tabs='5'] > .tabbar-pill { width: calc(100% / 3); height: 50%; transform: translate(calc(var(--column-of-3) * 100%), calc(var(--row-of-3) * 100%)); }
 }
@@ -134,6 +137,7 @@ a, button, input, select, textarea, label { touch-action: manipulation; }
 }
 .tabbar-pill::before { content: ''; flex: none; width: 64px; height: 32px; border-radius: 16px; background: var(--color-primary); }
 .tabbar-pill::after { content: '\200b'; }
+[data-tabs='5'] .tabbar-icon, [data-tabs='5'] > .tabbar-pill::before { width: 56px; }
 @media (prefers-reduced-motion: no-preference) {
   .tabbar-pill { transition: transform var(--dur-glide) var(--ease-glide); }
   .tabbar-icon { transition: transform var(--dur-press-out) var(--ease-spring), color var(--dur-fade) linear; }
