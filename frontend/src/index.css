@@ -32,9 +32,9 @@ a, button, input, select, textarea, label { touch-action: manipulation; }
   width: 100%;
   max-width: var(--column-max);
   margin: 0 auto;
-  padding: var(--space-5) var(--space-4) var(--page-bottom);
+  padding: var(--space-5) var(--page-gutter) var(--page-bottom);
 }
-.app h1 { font-size: var(--text-2xl); font-weight: 800; line-height: 1.2; letter-spacing: var(--tracking-display); margin: 0 0 var(--space-3); text-wrap: balance; }
+.app h1 { font-size: var(--text-2xl); font-weight: 800; line-height: 1.2; letter-spacing: var(--tracking-display); margin: 0 0 var(--space-4); text-wrap: balance; }
 /* Body text breaks without a lone last word. Headings and short titles balance their lines
    (set on each); :where() keeps this at the lowest specificity, so a title that is a <p>
    (.banner-title, .all-done-title) is not pulled back to pretty. */
@@ -43,30 +43,54 @@ a, button, input, select, textarea, label { touch-action: manipulation; }
 .tabbar {
   position: fixed; inset: auto 0 0 0;
   container: tabbar / inline-size;
-  view-transition-name: tabbar; /* held still while the screen cross-fades (below) */
+  /* The room the floating bar takes, the gap under it included (TabBar.tsx measures it). index.html
+     sets viewport-fit=cover: the bar stays clear of a notch, a rounded corner and the home indicator. */
+  --bar-inset: var(--page-gutter);
+  --bar-radius: 32px;
+  padding: 0 calc(var(--bar-inset) + env(safe-area-inset-right)) max(var(--space-3), env(safe-area-inset-bottom))
+    calc(var(--bar-inset) + env(safe-area-inset-left));
+  pointer-events: none; /* only the bar itself takes taps, not the page beside and under it */
+  font-size: var(--text-sm);
+}
+/* A small phone keeps its four tabs in one row. */
+@media (width < 22.5em) {
+  .tabbar { --bar-inset: var(--space-3); }
+}
+/* Five tabs (below) need the width more than the sides: with the kit's chip size for their words they
+   stay in one row on a 360px phone. */
+.tabbar:has([data-tabs='5']) { --bar-inset: var(--space-2); --bar-radius: 24px; font-size: var(--text-chip); } /* rounder ends would cut into the outer words */
+/* The page fades out behind the bar instead of ending at a line. */
+.tabbar::before {
+  content: ''; position: absolute; z-index: -1; inset: calc(-1 * var(--space-5)) 0 -1px; /* past the edge: no sliver of a pixel shows the page */
+  background: linear-gradient(to top, var(--color-bg) 25%, transparent);
+}
+/* Four equal tabs in a row. When they no longer fit, two rows of two (never 3 + 1):
+   18em is four of the longest label ("Settings", about 4.35em with its padding) and
+   follows the bar's own text size; 288px is four pills with their padding. */
+.tabbar-tabs {
+  position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  max-width: calc(var(--column-max) - 2 * var(--page-gutter)); margin-inline: auto; /* as wide as the cards */
+  pointer-events: auto;
+  /* Held still while the screen cross-fades (below). On the glass itself: on .tabbar it would cut
+     the blur off from the page behind. */
+  view-transition-name: tabbar;
+  border: 1px solid var(--color-border); border-radius: var(--bar-radius); corner-shape: round;
   /* Glass: the page scrolls on, blurred, under it. Nearly solid, so the labels keep their contrast
      over anything (tokens.css), and solid where less transparency or more contrast is asked for. */
   background: var(--color-bar);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
   backdrop-filter: blur(20px) saturate(180%);
-  border-top: 1px solid var(--color-border);
-  /* index.html sets viewport-fit=cover: keep the tabs clear of a notch or rounded corner. */
-  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-  font-size: var(--text-sm);
+  box-shadow: var(--shadow-float);
 }
-/* Four equal tabs in a row. When they no longer fit, two rows of two (never 3 + 1):
-   18em is four of the longest label ("Settings", about 4.35em with its padding) and
-   follows the bar's own text size; 288px is four pills with their padding. */
-.tabbar-tabs { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @container tabbar (width < 18em) or (width < 288px) {
   .tabbar-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tabbar-tabs > .tabbar-pill { width: 50%; height: 50%; transform: translate(calc(var(--column-of-2) * 100%), calc(var(--row-of-2) * 100%)); }
 }
-/* Five while signed in (People). When they no longer fit, three and two: 22.5em and 360px are
-   five of the measures above. At very large text three don't fit either, so two in a row. */
+/* Five while signed in (People). When they no longer fit, three and two: 22.5em is
+   five of the measure above; 320px five pills, 56px wide here, with their padding. At very large text three don't fit either, so two in a row. */
 .tabbar-tabs[data-tabs='5'] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .tabbar-tabs[data-tabs='5'] > .tabbar-pill { width: 20%; height: 100%; transform: translateX(calc(var(--tab) * 100%)); }
-@container tabbar (width < 22.5em) or (width < 360px) {
+@container tabbar (width < 22.5em) or (width < 320px) {
   .tabbar-tabs[data-tabs='5'] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .tabbar-tabs[data-tabs='5'] > .tabbar-pill { width: calc(100% / 3); height: 50%; transform: translate(calc(var(--column-of-3) * 100%), calc(var(--row-of-3) * 100%)); }
 }
@@ -80,13 +104,13 @@ a, button, input, select, textarea, label { touch-action: manipulation; }
 }
 .tabbar a {
   position: relative; /* over the pill */
-  min-height: calc(var(--target-min) + 16px);
+  min-height: calc(var(--target-min) + 22px);
   -webkit-tap-highlight-color: transparent;
   color: var(--color-text-muted); text-decoration: none;
   font-weight: 700;
 }
-/* The ring sits inside the tab, so the screen's edge never cuts it off. */
-.tabbar a:focus-visible { outline-offset: -3px; }
+/* The ring sits inside the tab and follows the bar's round ends. */
+.tabbar a:focus-visible { outline-offset: -3px; border-radius: var(--bar-radius); }
 .tabbar a[aria-current='page'] { color: var(--color-primary); }
 /* Each icon sits in a pill box; the current tab's is filled, a cue that doesn't rely on
    color alone. Icon and pill keep their size in px, like a phone's own navigation bar under
@@ -113,6 +137,7 @@ a, button, input, select, textarea, label { touch-action: manipulation; }
 }
 .tabbar-pill::before { content: ''; flex: none; width: 64px; height: 32px; border-radius: 16px; background: var(--color-primary); }
 .tabbar-pill::after { content: '\200b'; }
+[data-tabs='5'] .tabbar-icon, [data-tabs='5'] > .tabbar-pill::before { width: 56px; }
 @media (prefers-reduced-motion: no-preference) {
   .tabbar-pill { transition: transform var(--dur-glide) var(--ease-glide); }
   .tabbar-icon { transition: transform var(--dur-press-out) var(--ease-spring), color var(--dur-fade) linear; }
@@ -121,15 +146,21 @@ a, button, input, select, textarea, label { touch-action: manipulation; }
   .tabbar a:active .tabbar-icon { transform: scale(0.88); transition-duration: var(--dur-press-in); }
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .tabbar { background: var(--color-surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .tabbar-tabs { background: var(--color-surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media (prefers-contrast: more) {
+  .tabbar-tabs { border-color: var(--color-control-border); }
+}
+@media (forced-colors: active) {
+  .tabbar::before { background: none; }
 }
 @media (hover: hover) {
   .tabbar a:not([aria-current='page']):hover { color: var(--color-text); }
 }
 
-/* Screen changes cross-fade and shift a little (router.tsx, viewTransition.ts): a screen
-   further in, or a tab to the right, comes from the right; going back, it all goes the other
-   way. The old screen moves less than the new, so the new one seems to lie over it. The whole
+/* Screen changes cross-fade (router.tsx, viewTransition.ts), and between a tab and a screen
+   further in they shift a little too: it comes from the right; going back, it all goes the other
+   way. From tab to tab nothing shifts: the new screen's blocks rise instead (below). The old screen moves less than the new, so the new one seems to lie over it. The whole
    transition takes 200 ms, every part of it (Chromium's own default is 250 ms); with reduced
    motion no transition starts at all. A touch during one ends it (viewTransition.ts). */
 :root { --screen-from: 0px; --screen-to: 0px; }
@@ -159,3 +190,17 @@ a, button, input, select, textarea, label { touch-action: manipulation; }
 /* A change of theme fades everything, the bar and the toast too (ui/theme.ts). */
 :root[data-nav='theme']::view-transition-old(tabbar), :root[data-nav='theme']::view-transition-new(tabbar),
 :root[data-nav='theme']::view-transition-old(toast), :root[data-nav='theme']::view-transition-new(toast) { animation: revert; opacity: revert; }
+
+/* A screen opens: its blocks rise one after another, the fifth and the rest together, all in 350 ms
+   (ui/useOpening.ts sets data-opening, and takes it off again, so nothing that comes later rises).
+   Not when the screen slides in. The blocks take presses throughout. */
+@keyframes block-in { from { opacity: 0; transform: translateY(12px); } }
+@media (prefers-reduced-motion: no-preference) {
+  :is(.page[data-opening].page-blocks, .page[data-opening] .page-blocks) > :not(.page-blocks, .page-title, .page-back, .skeleton-group) {
+    animation: block-in var(--dur-open) var(--ease-out) calc(var(--block, 0) * var(--stagger-open)) backwards;
+    &:nth-child(2 of :not(.page-title, .page-back)) { --block: 1; }
+    &:nth-child(3 of :not(.page-title, .page-back)) { --block: 2; }
+    &:nth-child(4 of :not(.page-title, .page-back)) { --block: 3; }
+    &:nth-child(n + 5 of :not(.page-title, .page-back)) { --block: 4; }
+  }
+}

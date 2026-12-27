@@ -21,7 +21,7 @@
   min-width: 0;
   padding: var(--space-3);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-sheet); /* the cards in it, plus the padding, near enough */
   corner-shape: squircle;
   background: var(--color-bg);
   color: var(--color-text);
@@ -38,7 +38,7 @@
 
 /* Like the kit's "All doses today": small, bold, quiet. */
 .kit-panel h3 {
-  margin: var(--space-5) 0 var(--space-2);
+  margin: var(--section-gap) 0 var(--heading-gap);
   color: var(--color-text-muted);
   font-size: var(--text-small);
   font-weight: 700;
@@ -79,8 +79,6 @@
 }
 
 .kit-doses {
-  display: grid;
-  gap: var(--space-2);
   container: kit-doses / inline-size;
 }
 
@@ -91,11 +89,10 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  corner-shape: squircle;
-  background: var(--color-surface);
+  padding: var(--row-pad);
+}
+.kit-dose + .kit-dose {
+  --row-inset: var(--row-words);
 }
 .kit-dose-body {
   display: flex;
@@ -115,6 +112,9 @@
   .kit-dose {
     flex-direction: column;
     align-items: flex-start;
+  }
+  .kit-dose + .kit-dose {
+    --row-inset: var(--row-pad);
   }
   .kit-dose-body {
     align-self: stretch;
@@ -153,7 +153,7 @@
 
 /* The sheet and toast sections under the panels. */
 .kit-section {
-  margin-top: var(--space-6);
+  margin-top: var(--section-gap);
 }
 .kit-section > p {
   margin: var(--space-2) 0 var(--space-4);

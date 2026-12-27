@@ -17,7 +17,7 @@
   gap: var(--space-2);
   min-width: var(--target-min);
   min-height: var(--target-min);
-  padding: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-5);
   /* Transparent until a variant colors it; in forced colors it still draws the edge. */
   border: 2px solid transparent;
   border-radius: var(--radius-control);
@@ -50,6 +50,7 @@
 }
 
 .button-secondary {
+  border-width: 1px;
   border-color: var(--color-control-border);
   background: var(--color-surface);
   color: var(--color-text);
@@ -62,6 +63,11 @@
   background: var(--color-surface-muted);
 }
 
+/* Text-only buttons keep closer sides: layouts pull them back to line their word up with an edge. */
+.button-quiet,
+.button-danger {
+  padding-inline: var(--space-4);
+}
 .button-quiet {
   background: transparent;
   color: var(--color-primary);
@@ -93,6 +99,50 @@
 .button-quiet[data-disabled],
 .button-danger[data-disabled] {
   background: transparent;
+}
+
+/* List card: rows of one kind on one card, a thin divider between them. Its children are the rows
+   (li); each brings its own padding (--row-pad). The divider starts at the words: a list whose rows
+   start with a picture sets --row-inset to --row-words. The card clips its rows, so a row's
+   pressed fill follows the corners and a focus ring is drawn inside the row. */
+.list-card {
+  --row-inset: var(--row-pad);
+  display: grid;
+  margin: 0;
+  padding: 0;
+  overflow: clip;
+  border: 1px solid var(--color-card-edge);
+  border-radius: var(--radius-card);
+  corner-shape: squircle;
+  background: var(--color-surface);
+  list-style: none;
+}
+.list-card > * {
+  position: relative;
+  min-width: 0;
+}
+.list-card > * + *::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto var(--row-inset);
+  border-top: 1px solid var(--color-border);
+  pointer-events: none;
+}
+/* A row that is a link: its focus ring sits inside, as the card clips what is outside it. */
+.list-card a:focus-visible {
+  outline-offset: -3px;
+  border-radius: var(--radius-card);
+  corner-shape: squircle;
+}
+/* A pressed row is a rounded tile of its own: the fill takes a control's corners (a dose list's ends keep
+   the card's, doses.css) and, where motion is wanted (below), sinks with what is on it. */
+.list-card .button[data-pressed],
+.list-card a:active {
+  border-radius: var(--radius-control);
+  corner-shape: squircle;
+}
+.list-card a:active {
+  background: var(--color-surface-muted);
 }
 
 /* StatusChip: a tinted pill, 15 / 700, its icon in the word's text-safe color. */
@@ -232,6 +282,7 @@
 /* A line of text keeps the whole line's height, so the layout stays as the words will have it,
    and paints a little less of it, so two lines under one another stay two. */
 .skeleton[data-line] {
+  border-radius: 0.375rem; /* thin: a control's corners would make it a pill */
   border-block: 0.2em solid transparent;
   background-clip: padding-box;
 }
@@ -283,11 +334,11 @@
   max-height: calc(100% - var(--space-6));
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: var(--space-4) calc(var(--space-4) + env(safe-area-inset-right)) calc(var(--space-5) + env(safe-area-inset-bottom))
-    calc(var(--space-4) + env(safe-area-inset-left));
-  border: 1px solid var(--color-border);
+  padding: var(--card-pad) calc(var(--card-pad) + env(safe-area-inset-right)) calc(var(--space-5) + env(safe-area-inset-bottom))
+    calc(var(--card-pad) + env(safe-area-inset-left));
+  border: 1px solid var(--color-card-edge);
   border-bottom: 0;
-  border-radius: var(--radius-card) var(--radius-card) 0 0;
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
   corner-shape: squircle;
   background: var(--color-surface);
   color: var(--color-text);
@@ -306,7 +357,7 @@
 .sheet-handle {
   display: flex;
   justify-content: center;
-  margin-top: calc(-1 * var(--space-4)); /* up to the sheet's top edge */
+  margin-top: calc(-1 * var(--card-pad)); /* up to the sheet's top edge */
   padding-block: var(--space-2);
 }
 .sheet-handle::before {
@@ -382,7 +433,7 @@
   bottom: max(var(--tabbar-height, 0px), env(safe-area-inset-bottom));
   max-width: var(--column-max);
   margin-inline: auto;
-  padding-inline: calc(var(--space-4) + env(safe-area-inset-left)) calc(var(--space-4) + env(safe-area-inset-right));
+  padding-inline: calc(var(--page-gutter) + env(safe-area-inset-left)) calc(var(--page-gutter) + env(safe-area-inset-right));
   /* The gap above the tab bar is the host's own: its height is all the room a toast
      takes, which Toast.tsx publishes as --toast-height. */
   padding-block-end: var(--space-3);
@@ -419,6 +470,7 @@
   border: 1px solid transparent;
   border-radius: var(--radius-card);
   corner-shape: squircle;
+  box-shadow: var(--shadow-float);
   background: var(--color-toast-bg);
   color: var(--color-toast-text);
   pointer-events: auto;
@@ -460,22 +512,23 @@
 /* A closed toast's picture (Toast.tsx), over the place the toast was in: it takes no room and no press. */
 .toast-host > .toast-leaving {
   position: absolute;
-  inset-inline: calc(var(--space-4) + env(safe-area-inset-left)) calc(var(--space-4) + env(safe-area-inset-right));
+  inset-inline: calc(var(--page-gutter) + env(safe-area-inset-left)) calc(var(--page-gutter) + env(safe-area-inset-right));
   bottom: var(--space-3);
   pointer-events: none;
 }
 
-/* Banner: the in-app reminder. A card edged in primary like the Next card: the title
+/* Banner: the in-app reminder. A card raised over the page like the Next card: the title
    (Heading 22 / 700) with Close beside it when it can be dismissed, an optional line,
    then the actions, which share a row while they fit. */
 .banner {
   display: grid;
   gap: var(--space-3);
   min-width: 0;
-  padding: var(--space-4);
-  border: 2px solid var(--color-primary);
+  padding: var(--card-pad);
+  border: 1px solid var(--color-card-edge);
   border-radius: var(--radius-card);
   corner-shape: squircle;
+  box-shadow: var(--shadow-raised);
   background: var(--color-surface);
   color: var(--color-text);
 }
@@ -545,15 +598,20 @@
 /* ChoiceGroup: each option a large card, and the whole card takes the tap. The chosen
    one gets a check in a filled circle and a heavier primary edge (an inset ring, so
    nothing moves), not color alone. The grid layout fits as many columns as there is
-   room for; at large text, one. */
+   room for; at large text, one. A checkbox card (medform.css) is a .choice alone, with its own
+   surface; in a group the surface is three layers, so the selection can glide from card to card
+   (useGlide.ts) over the cards and under every word: the field's ::before is the card, its ::after
+   the selection, and the .choice on top draws the words, the hover edge and the press. */
 .choice-options {
   display: grid;
+  isolation: isolate;
   gap: var(--space-2);
 }
 .choice-options[data-layout='grid'] {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
 }
 .choice-field {
+  position: relative;
   display: flex;
   min-width: 0;
 }
@@ -564,8 +622,8 @@
   gap: var(--space-3);
   min-width: 0;
   min-height: var(--target-large);
-  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-3);
-  border: 2px solid var(--color-control-border);
+  padding: var(--space-3) var(--row-pad);
+  border: 1px solid var(--color-control-border);
   border-radius: var(--radius-control);
   corner-shape: squircle;
   background: var(--color-surface);
@@ -583,6 +641,40 @@
   border-color: var(--color-primary);
   box-shadow: inset 0 0 0 1px var(--color-primary);
   background: var(--color-primary-soft);
+}
+.choice-field::before,
+.choice-field[data-selected]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-control);
+  corner-shape: squircle;
+  background: var(--color-surface);
+  pointer-events: none;
+}
+.choice-field[data-selected]::after {
+  z-index: 1;
+  border-width: 2px;
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+.choice-field > .choice {
+  position: relative;
+  z-index: 2;
+  box-shadow: none;
+  background: transparent;
+}
+.choice-field > .choice:not([data-hovered], [data-pressed]),
+.choice-field > .choice[data-selected] {
+  border-color: transparent;
+}
+/* Forced colors draw every edge, the transparent ones too: the chosen card's is the marked one. */
+@media (forced-colors: active) {
+  .choice-field > .choice[data-selected] {
+    border-color: Highlight;
+  }
 }
 /* The radio itself is hidden: the card shows the keyboard focus. */
 .choice[data-focus-visible] {
@@ -643,7 +735,7 @@
   align-items: center;
   max-width: 100%;
   padding: var(--space-1);
-  border: 2px solid var(--color-control-border);
+  border: 1px solid var(--color-control-border);
   border-radius: var(--radius-control);
   corner-shape: squircle;
   background: var(--color-surface);
@@ -727,13 +819,31 @@
   }
   /* Cards and links that take a tap give under the finger as buttons do; wide ones less. */
   .choice,
-  .meds-row,
   .page-back {
     transition: transform var(--dur-press-out) var(--ease-spring);
   }
   .choice[data-pressed],
-  .meds-row:active,
   .page-back:active {
+    transform: scale(0.98);
+    transition-duration: var(--dur-press-in);
+    transition-timing-function: var(--ease-out);
+  }
+  /* The card under a pressed choice gives with it. */
+  .choice-field::before,
+  .choice-field::after {
+    transition: transform var(--dur-press-out) var(--ease-spring);
+  }
+  .choice-field:has(> .choice[data-pressed])::before,
+  .choice-field:has(> .choice[data-pressed])::after {
+    transform: scale(0.98);
+    transition-duration: var(--dur-press-in);
+    transition-timing-function: var(--ease-out);
+  }
+  .list-card a {
+    transition: transform var(--dur-press-out) var(--ease-spring);
+  }
+  .list-card .button[data-pressed],
+  .list-card a:active {
     transform: scale(0.98);
     transition-duration: var(--dur-press-in);
     transition-timing-function: var(--ease-out);

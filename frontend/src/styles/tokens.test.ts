@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { CONFIRM_MS, EASE_GLIDE, FADE_MS, GLIDE_MS, OPEN_MS } from '../ui/motion'
 
 // tokens.css is the brand kit's system (docs/design/GUIDELINES.md). These tests keep
 // its promises: the kit's values, both themes complete, WCAG AA for every pair the UI
@@ -67,7 +68,7 @@ describe('tokens.css', () => {
   it('keeps the kit values (GUIDELINES.md "Color")', () => {
     const kit: [string, string, string][] = [
       ['--color-primary', '#0e6e8c', '#5bb8d4'],
-      ['--color-bg', '#fafaf7', '#0b1620'],
+      ['--color-bg', '#f3f3ef', '#0b1620'],
       ['--color-surface', '#ffffff', '#16212b'],
       ['--color-text', '#1f2937', '#f3f4f6'],
       ['--color-text-muted', '#4b5563', '#9ca3af'],
@@ -85,8 +86,8 @@ describe('tokens.css', () => {
       ['--color-taken-bg', '#dcfce7'],
       ['--color-due-bg', '#fef3c7'],
       ['--color-skipped-bg', '#f3f4f6'],
-      ['--color-taken-icon', '#16a34a'],
-      ['--color-due-icon', '#d97706'],
+      ['--color-taken-icon', '#15993f'],
+      ['--color-due-icon', '#c96d04'],
       ['--color-missed-icon', '#dc2626'],
       ['--color-skipped-icon', '#6b7280'],
     ]
@@ -170,6 +171,16 @@ describe('tokens.css', () => {
       expect(value, name).toMatch(/^\d*\.?\d+rem$/)
       expect(parseFloat(value), name).toBeGreaterThanOrEqual(0.9375)
     }
+  })
+
+  it('gives scripts (ui/motion.ts) the motion it gives stylesheets', () => {
+    const ms = (name: string) => parseFloat(always.get(name) ?? '')
+
+    expect(always.get('--ease-glide')).toBe(EASE_GLIDE)
+    expect(ms('--dur-glide')).toBe(GLIDE_MS)
+    expect(ms('--dur-fade')).toBe(FADE_MS)
+    expect(4 * ms('--stagger-open') + ms('--dur-open')).toBe(OPEN_MS)
+    expect(ms('--dur-confirm')).toBe(CONFIRM_MS)
   })
 
   it('defines every var() that a stylesheet in src uses', () => {

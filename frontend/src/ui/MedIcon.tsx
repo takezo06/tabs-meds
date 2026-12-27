@@ -84,7 +84,8 @@ function drawing(shape: Shape | null, fill: string | undefined): JSX.Element {
  * A med's look: its shape in its color, on a soft round badge (the kit's list rows).
  * With a label ("White oval tablet") it is an image by that name; with `null` it is
  * decoration, hidden from screen readers. Without a look, a neutral generic pill.
- * `size` is in px and stays put when the text grows, like the tab bar's icons.
+ * `size` is in px and stays put when the text grows, like the tab bar's icons. The default is
+ * also in --row-words (tokens.css), where a list row's divider starts.
  */
 export function MedIcon({ look, label, size = 40 }: { look?: Med['look']; label: string | null; size?: number }): JSX.Element {
   const a11y = label === null ? { 'aria-hidden': true } : { role: 'img', 'aria-label': label }

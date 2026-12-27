@@ -9,8 +9,9 @@ import { SkeletonBlock } from '../../ui/Skeleton'
 import { StatusChip } from '../../ui/StatusChip'
 import { useEnterOnChange } from '../../ui/useEnterOnChange'
 import type { DoseActions } from './actions'
-import { pressKey, useNextActions } from './nextActions'
-import { usePressGuard } from './pressGuard'
+import { useNextActions } from './nextActions'
+import { pressKey, usePressGuard } from './pressGuard'
+import { useTakeConfirm } from './takeConfirm'
 import type { TodayData } from './useToday'
 import './doses.css'
 
@@ -41,6 +42,7 @@ export function NextCard({
   const several = doses.length > 1
   // Take (or Take all) and Snooze, with their guards: shared with the command menu (nextActions.ts).
   const { take, snooze } = useNextActions(group, actions)
+  const confirm = useTakeConfirm(doses)
   const due = snooze !== null
   const time = (ms: number) => formatTime(ms, day.tz, day.timeFormat)
   // Snoozed, every one of them: say until when, so the card staying put makes sense.
@@ -86,6 +88,12 @@ export function NextCard({
               <span className="visually-hidden">{doses[0].med.name}</span>
             </>
           )}
+          {/* The take just saved, over the label for a moment; the name and the presses stay the next dose's. */}
+          {confirm !== null ? (
+            <span key={confirm} className="next-taken" aria-hidden="true">
+              <IconCheck />
+            </span>
+          ) : null}
         </Button>
         {snooze !== null ? (
           <Button variant="secondary" onPress={snooze.onPress} isDisabled={snooze.isDisabled}>

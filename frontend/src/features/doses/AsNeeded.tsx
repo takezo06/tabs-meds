@@ -31,7 +31,7 @@ export function AsNeeded({ day, actions }: { day: TodayData; actions: DoseAction
       <h2 id={titleId} className="today-section-title">
         {copy.today.asNeeded}
       </h2>
-      <ul className="as-needed-list">
+      <ul className="as-needed-list list-card">
         {meds.map((med) => (
           <li key={med.id} className="as-needed">
             <div className="as-needed-med">

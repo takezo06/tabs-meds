@@ -81,7 +81,7 @@ function readTabs(page: Page) {
         height: box.height,
         labelFits: labelBox.left >= box.left - 0.5 && labelBox.right <= box.right + 0.5,
         label: getComputedStyle(link).color,
-        bar: getComputedStyle(link.closest('nav')!).backgroundColor,
+        bar: getComputedStyle(link.closest('.tabbar-tabs')!).backgroundColor,
         pill: pill && pillBox ? { background: filled ? getComputedStyle(fill, '::before').backgroundColor : 'transparent', width: pillBox.width, height: pillBox.height } : null,
         icon: { color: getComputedStyle(icon).color, width: iconBox.width, height: iconBox.height },
       }

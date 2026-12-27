@@ -231,7 +231,7 @@ export function HistorySkeleton(): JSX.Element {
               <SkeletonBlock width="6rem" />
             </p>
           </div>
-          <div className="dose-list">
+          <div className="dose-list list-card">
             <DoseRowSkeleton />
             <DoseRowSkeleton />
           </div>
@@ -255,7 +255,7 @@ function HistoryDay({ day, data, onOpen }: { day: Day; data: HistoryData; onOpen
         </h2>
         {progress.total > 0 ? <p className="history-day-progress">{copy.history.progress(progress.taken, progress.total)}</p> : null}
       </div>
-      <ul className="dose-list">
+      <ul className="dose-list list-card">
         {day.rows.map((row) => (
           <li key={doseKey(row.dose.med.id, row.dose.slotAt)}>
             {isAsNeededRow(row) ? (

@@ -1,7 +1,8 @@
 import { copy } from '../../copy'
 import type { Dose } from '../../domain/types'
 import type { DoseActions } from './actions'
-import { usePressGuard } from './pressGuard'
+import { pressKey, usePressGuard } from './pressGuard'
+import { confirmTake } from './takeConfirm'
 
 /** One of the Next card's own actions: what it says (its accessible name), what a press does, and whether it is off. */
 export type NextAction = {
@@ -40,7 +41,11 @@ export function useNextActions(group: NextGroup | null, actions: DoseActions, op
 
   const take: NextAction = {
     label: several ? copy.today.takeAll : `${copy.today.take} ${doses[0].med.name}`,
-    onPress: settledBig(() => void actions.take(doses)),
+    onPress: settledBig(() => {
+      void actions.take(doses).then((saved) => {
+        if (saved) confirmTake(doses)
+      })
+    }),
     isDisabled: doses.every((dose) => actions.isTaking(dose)),
     isSettled: settledBig.isSettled,
   }
@@ -55,6 +60,3 @@ export function useNextActions(group: NextGroup | null, actions: DoseActions, op
     : null
   return { take, snooze }
 }
-
-/** What one med's own Take acts on: that med's dose at that slot. */
-export const pressKey = (dose: Dose): string => `${dose.slotAt}|${dose.med.id}`

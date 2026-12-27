@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { useSyncExternalStore } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { runViewTransition } from './viewTransition'
+import { opensByRising, runViewTransition } from './viewTransition'
 
 /**
  * A browser with view transitions (jsdom has none). Each start is recorded, and its
@@ -130,5 +130,32 @@ describe('runViewTransition', () => {
     touch()
 
     expect(transition.skipTransition).not.toHaveBeenCalled()
+  })
+})
+
+describe('opensByRising', () => {
+  it('is false for a screen that slides in, and true again for the next one that does not', () => {
+    browserWithViewTransitions()
+
+    runViewTransition(() => {}, { kind: 'forward' })
+    expect(opensByRising()).toBe(false)
+    runViewTransition(() => {}, { kind: 'tab' })
+    expect(opensByRising()).toBe(true)
+    runViewTransition(() => {}, { kind: 'back' })
+    expect(opensByRising()).toBe(false)
+  })
+
+  it('is false when the browser has already animated the change', () => {
+    browserWithViewTransitions()
+
+    runViewTransition(() => {}, { skip: true, kind: 'back' })
+
+    expect(opensByRising()).toBe(false)
+  })
+
+  it('is true where the browser has no view transitions: nothing slides there', () => {
+    runViewTransition(() => {}, { kind: 'forward' })
+
+    expect(opensByRising()).toBe(true)
   })
 })

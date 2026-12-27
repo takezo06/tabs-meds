@@ -61,6 +61,16 @@ test('Take: the chip animates, and a tap during it still reaches another row', a
   await expect(page.getByRole('dialog')).toBeVisible()
 })
 
+test('Take: the button shows a check while the next dose comes in, then its label again', async ({ page }) => {
+  await openToday(page, '13:05', { meds: MEDS, doseLogs: MORNING })
+
+  await takeButton(page).click()
+
+  await expect(page.locator('.next-taken')).toHaveCount(1)
+  await expect(takeButton(page)).toHaveAccessibleName('Take Metformin')
+  await expect(page.locator('.next-taken')).toHaveCount(0)
+})
+
 test('a chip does not animate on first render or on a revisit', async ({ page }) => {
   await openToday(page, '13:05', { meds: MEDS, doseLogs: MORNING })
 

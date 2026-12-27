@@ -130,18 +130,17 @@ export function pathOf(route: Route): string {
   }
 }
 
-/** The tab screens, left to right as in the tab bar; every other screen lies one level further in. */
-const TAB_ORDER: readonly Route['name'][] = ['today', 'meds', 'history', 'people', 'settings']
+/** The tab screens; every other screen lies one level further in. */
+const TAB_SCREENS: readonly Route['name'][] = ['today', 'meds', 'history', 'people', 'settings']
 
 /**
- * Which way a change of screen moves: forward to a screen further in or a tab further right,
- * back the other way. By where the screens are, not by the history entry, so Back always
+ * Which way a change of screen moves: forward to a screen further in, back on the way out, and
+ * nowhere between two tabs, which lie side by side (a plain cross-fade). By where the screens are, not by the history entry, so Back always
  * leaves the way the screen came in, also after a reload or a replaced entry.
  */
 export function directionOf(from: Route, to: Route): TransitionKind {
-  const [a, b] = [from, to].map((route) => TAB_ORDER.indexOf(route.name))
-  if (b === -1) return 'forward'
-  return a === -1 || b < a ? 'back' : 'forward'
+  if (!TAB_SCREENS.includes(to.name)) return 'forward'
+  return TAB_SCREENS.includes(from.name) ? 'tab' : 'back'
 }
 
 /** The route last shown: when popstate fires, the address has already changed. */

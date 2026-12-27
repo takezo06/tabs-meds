@@ -1,6 +1,6 @@
 /* Today and its parts (Track E): the progress, the Next card, the dose rows, the log sheet,
    As needed and the in-app reminder. Built on ui.css; layouts after the kit's "Today" and
-   "All done" boards. Every card shares one radius (--radius-card) and a 1px border, no shadow. */
+   "All done" boards. Rows of doses share one list card (ui.css); only the Next card is raised. */
 
 /* "2 of 4 taken": one segment per dose, the taken ones filled, the words beside them. A long day
    (20 or more doses, or large text) wraps its segments onto more rows, never off the screen. */
@@ -52,13 +52,14 @@
   font-variant-numeric: tabular-nums; /* "...tomorrow at 8:00 AM." */
 }
 
-/* The Next card: edged in primary, as is the reminder banner. */
+/* The Next card: the one card of the screen that is raised. */
 .next-card {
   display: grid;
   gap: var(--space-4);
-  margin-bottom: var(--space-5);
-  padding: var(--space-4);
-  border: 2px solid var(--color-primary);
+  margin-bottom: var(--section-gap);
+  padding: var(--card-pad);
+  border: 1px solid var(--color-card-edge);
+  box-shadow: var(--shadow-raised);
   border-radius: var(--radius-card);
   corner-shape: squircle;
   background: var(--color-surface);
@@ -121,7 +122,26 @@
   gap: var(--space-3);
 }
 .next-actions .button {
+  position: relative; /* .next-taken covers it */
   width: 100%;
+  padding-inline: var(--space-3); /* full width: its words need the room at large text, not the sides */
+}
+/* "Taken", for a moment after a take that was saved (takeConfirm.ts): a check over the big button's
+   label, in the button's own colors. It is gone after --dur-confirm, and takes no press. */
+.next-taken {
+  position: absolute;
+  inset: -2px; /* over the button's border too */
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  corner-shape: inherit;
+  background: inherit;
+  pointer-events: none;
+}
+.next-taken .icon {
+  width: 1.75rem;
+  height: 1.75rem;
+  stroke-width: 3;
 }
 
 /* All done: the kit's card with a check in a soft green circle. */
@@ -129,9 +149,9 @@
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  margin-bottom: var(--space-5);
-  padding: var(--space-5) var(--space-4);
-  border: 1px solid var(--color-border);
+  margin-bottom: var(--section-gap);
+  padding: var(--space-5) var(--card-pad);
+  border: 1px solid var(--color-card-edge);
   border-radius: var(--radius-card);
   corner-shape: squircle;
   background: var(--color-surface);
@@ -187,21 +207,18 @@
 
 /* "All doses today" and "As needed". */
 .today-section {
-  margin-bottom: var(--space-5);
+  margin-bottom: var(--section-gap);
 }
 .today-section-title {
-  margin: 0 0 var(--space-3);
+  margin: 0 0 var(--heading-gap);
   font-size: var(--text-label);
   font-weight: 700;
   text-wrap: balance;
 }
+/* List cards (ui.css): the divider starts at the words. */
 .dose-list,
 .as-needed-list {
-  display: grid;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  --row-inset: var(--row-words);
 }
 
 /* The loading skeleton (ui/Skeleton.tsx) stands in for words that wrap. Its blocks have a width
@@ -209,6 +226,11 @@
    inside a skeleton the column is the grid's own width, and the blocks give way to it. */
 .skeleton-group :is(.next-card, .next-meds, .next-actions, .dose-list, .dose-row-text) {
   grid-template-columns: minmax(0, 1fr);
+}
+
+.skeleton-group .next-title {
+  min-width: 0;
+  max-width: 100%;
 }
 
 /* A skeleton row's chip block sits where the chip does (.dose-row .chip below): at the end of its
@@ -225,20 +247,28 @@
   justify-content: space-between;
   gap: var(--space-2) var(--space-3);
   width: 100%;
-  padding: var(--space-3);
-  /* A list row as in the kit: a quiet edge, darker under the finger or the pointer. */
-  border-width: 1px;
-  border-color: var(--color-border);
-  border-radius: var(--radius-card);
-  corner-shape: squircle;
+  padding: var(--row-pad);
+  border: 0;
+  border-radius: 0;
   font-weight: 400;
   text-align: start;
   text-wrap: pretty;
   overflow-wrap: break-word;
 }
-.dose-row > .button[data-hovered],
-.dose-row > .button[data-pressed] {
-  border-color: var(--color-text);
+/* The first and last rows follow the card's corners, so the focus ring, drawn inside the row, does too. */
+.dose-list > :first-child > .dose-row > .button {
+  border-start-start-radius: calc(var(--radius-card) - 1px);
+  border-start-end-radius: calc(var(--radius-card) - 1px);
+}
+.dose-list > :last-child > .dose-row > .button {
+  border-end-start-radius: calc(var(--radius-card) - 1px);
+  border-end-end-radius: calc(var(--radius-card) - 1px);
+}
+.dose-row > .button:focus-visible {
+  outline-offset: -3px;
+}
+.dose-row > .button[data-hovered] {
+  background: var(--color-surface-muted);
 }
 .dose-row-med {
   display: flex;
@@ -270,11 +300,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  corner-shape: squircle;
-  background: var(--color-surface);
+  padding: var(--row-pad);
 }
 .as-needed-med {
   display: flex;
@@ -313,11 +339,12 @@
 }
 .log-actions .button {
   width: 100%;
+  padding-inline: var(--space-3); /* full width: its words need the room at large text, not the sides */
 }
 
 /* The in-app reminder sits at the top of the screen's content. */
 .reminder {
-  margin-bottom: var(--space-4);
+  margin-bottom: var(--space-5);
 }
 
 /* Day complete, the seal (docs/PLAN-delight.md): Taken chips pulse top to bottom (40 ms
@@ -333,6 +360,16 @@
   color: var(--color-primary);
 }
 @media (prefers-reduced-motion: no-preference) {
+  .next-taken {
+    animation: taken-out var(--dur-confirm) linear both;
+  }
+  .next-taken .icon {
+    animation: pop-in var(--dur-pop) var(--ease-spring) both;
+  }
+  .next-taken .icon path {
+    stroke-dasharray: 1;
+    animation: draw var(--dur-check) var(--ease-out) both;
+  }
   .progress-step::after {
     transition: transform var(--dur-glide) var(--ease-glide);
   }
@@ -375,10 +412,20 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .next-taken,
   .reminder,
   .all-done[data-celebrate],
   .today-illustration {
     animation: fade-in var(--dur-fade) linear both;
+  }
+}
+/* The check stays, then gives the label back. */
+@keyframes taken-out {
+  70% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
   }
 }
 @keyframes reminder-in {

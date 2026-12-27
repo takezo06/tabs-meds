@@ -114,7 +114,7 @@ export function RemindersScreen(): JSX.Element {
         {view === 'off' ? (
           <Ask busy={busy} failed={failed} onTurnOn={turnOn} />
         ) : view === 'denied' ? (
-          <div className="reminders-view">
+          <div className="reminders-view page-blocks">
             <p className="reminders-lead" ref={lead} tabIndex={-1}>
               {copy.settings.reminderState.denied}
             </p>
@@ -128,7 +128,7 @@ export function RemindersScreen(): JSX.Element {
         ) : view === 'needsInstall' ? (
           <InstallGuide onDone={toToday} leadRef={lead} />
         ) : view === 'on' || view === 'unsupported' ? (
-          <div className="reminders-view">
+          <div className="reminders-view page-blocks">
             <p className="reminders-lead" ref={lead} tabIndex={-1}>
               {view === 'on' ? r.on : copy.settings.reminderState.unsupported}
             </p>
@@ -160,7 +160,7 @@ function Ask({ busy, failed, onTurnOn }: { busy: boolean; failed: boolean; onTur
   const question = med !== undefined && slotAt !== null ? r.ask(formatTime(slotAt, tz, timeFormat), med.name) : r.askAll
 
   return (
-    <div className="reminders-view">
+    <div className="reminders-view page-blocks">
       <p className="reminders-question">{question}</p>
       <div className="reminders-actions">
         <span data-turn-on="" className="reminders-turn-on">

@@ -10,7 +10,8 @@ import { inAppNotifier } from '../../notify/notifier'
 import { TodayScreen } from '../../screens/Today'
 import { makeLog, makeMed, makeSnooze, resetDb } from '../../test/db'
 import { ToastProvider } from '../../ui/Toast'
-import { pressClock } from './pressGuard'
+import { CONFIRM_MS } from '../../ui/motion'
+import { pressClock, SETTLE_MS } from './pressGuard'
 import { InAppReminder } from './InAppReminder'
 
 /**
@@ -400,6 +401,84 @@ describe('Today: the Next card', () => {
     const rows = within(screen.getByRole('region', { name: copy.today.allDoses })).getAllByRole('button')
     expect(rows).toHaveLength(1) // today's 23:30 only
     expect(rows[0]).toHaveTextContent(copy.status.later)
+  })
+})
+
+describe("Today: Take's check, once the dose is saved", () => {
+  const check = () => document.querySelector('.next-taken')
+  const shownNext = (slot: string) => waitFor(() => expect(nextCard()).toHaveAccessibleName(copy.today.next(time(at(slot)))))
+  const take = () => within(nextCard()).getByRole('button', { name: /^Take/ })
+
+  it('shows over the big button as the next dose comes in, hidden from screen readers, then goes', async () => {
+    await db.meds.bulkAdd([vitaminD, amlodipine])
+    renderToday(at('08:05'))
+    await findNextCard()
+    expect(check()).toBeNull()
+
+    fireEvent.click(take())
+    await waitFor(() => expect(check()).toBeInTheDocument())
+
+    expect(nextCard()).toHaveAccessibleName(copy.today.next(time(at('13:00'))))
+    expect(take()).toContainElement(check() as HTMLElement)
+    expect(check()).toHaveAttribute('aria-hidden', 'true')
+    expect(take()).toHaveAccessibleName(`${copy.today.take} Amlodipine`)
+    await waitFor(() => expect(check()).toBeNull())
+    expect(take()).toBeInTheDocument()
+  })
+
+  it('is gone before the button takes presses again', () => {
+    expect(CONFIRM_MS).toBeLessThan(SETTLE_MS)
+  })
+
+  it('goes at once on Undo, so it never covers a dose still to take', async () => {
+    await db.meds.bulkAdd([vitaminD, amlodipine])
+    renderToday(at('08:05'))
+    await findNextCard()
+    let coversUntaken = false
+    const watch = new MutationObserver(() => {
+      if (check()?.closest('.next-card')?.textContent?.includes('Vitamin D')) coversUntaken = true
+    })
+    watch.observe(document.body, { childList: true, subtree: true, characterData: true })
+
+    fireEvent.click(take())
+    await waitFor(() => expect(check()).toBeInTheDocument())
+    await waitFor(() => expect(toast()).toBeInTheDocument())
+    pressUndo()
+    await shownNext('08:00')
+
+    expect(check()).toBeNull()
+    watch.disconnect()
+    expect(coversUntaken).toBe(false)
+  })
+
+  it('does not show for a Take that fails, a skip or a dose logged from its sheet', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(logDose).mockRejectedValueOnce(new DOMException('full', 'QuotaExceededError'))
+    await db.meds.bulkAdd([metformin, amlodipine])
+    renderToday(at('08:05'))
+    await findNextCard()
+    let seen = false
+    const watch = new MutationObserver(() => {
+      if (check()) seen = true
+    })
+    watch.observe(document.body, { childList: true, subtree: true })
+
+    fireEvent.click(take())
+    await waitFor(() => expect(toast()).toHaveTextContent(copy.today.writeFailed))
+    await settle()
+
+    fireEvent.click(row(/^Metformin.*8:00/))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: copy.today.markSkipped }))
+    await shownNext('13:00')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    fireEvent.click(row(/^Amlodipine/))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: copy.today.markTaken }))
+    await shownNext('21:00')
+    await settle()
+
+    watch.disconnect()
+    expect(seen).toBe(false)
   })
 })
 

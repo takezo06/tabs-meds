@@ -87,7 +87,7 @@ export async function inBothThemes(page: Page, check: (colorScheme: 'light' | 'd
         .not.toBe(lightBackground)
     }
     // A chip or mark still fading in (150 ms, PLAN-delight.md) is checked as it settles, not mid-fade.
-    await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => undefined))))
+    await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished.then(() => undefined, () => undefined))))
     await check(colorScheme)
   }
   await page.emulateMedia({ colorScheme: 'light' })

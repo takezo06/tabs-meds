@@ -1,12 +1,10 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { EASE_GLIDE, FADE_MS } from './motion'
 
 /** Where the new content comes from, in px (right and down are positive). */
 export type EnterFrom = { x?: number; y?: number }
 
-// Critically damped in feel: fast off the mark, a long settle, no overshoot (--ease-glide's curve).
-const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)'
 const MOVE_MS = 320
-const FADE_MS = 150
 
 /**
  * Brings `ref`'s element in from `from` each time `value` changes: the next dose in the Next card, a
@@ -37,7 +35,7 @@ export function useEnterOnChange<T>(
       ? element.animate({ opacity: [0, 1] }, { duration: FADE_MS })
       : element.animate(
           { opacity: [0, 1], transform: [`translate(${start.x ?? 0}px, ${start.y ?? 0}px)`, 'none'] },
-          { duration: MOVE_MS, easing: EASE },
+          { duration: MOVE_MS, easing: EASE_GLIDE },
         )
   })
 }

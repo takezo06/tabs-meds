@@ -1,7 +1,8 @@
-import { useId, type JSX, type ReactNode } from 'react'
+import { useId, useRef, type JSX, type ReactNode } from 'react'
 import { FieldError, Label, RadioButton, RadioField, RadioGroup, Text } from 'react-aria-components'
 import { CheckMark } from './CheckMark'
 import { IconAlert } from './icons'
+import { useGlide } from './useGlide'
 import './ui.css'
 
 /** One option: its value, the words (or a swatch and words) on its card, and an optional line under them. */
@@ -15,7 +16,8 @@ export interface Choice<T extends string> {
  * Pick one of a few: a React Aria radio group drawn as large cards (one tab stop, the
  * arrow keys move the choice). The whole card takes the tap, description included.
  * The chosen card shows a check in a filled circle and a heavier edge, so the choice
- * never rests on color alone. `grid` lays the cards in columns that wrap (shapes,
+ * never rests on color alone; a change glides the edge and the fill over from the card
+ * chosen before (useGlide.ts). `grid` lays the cards in columns that wrap (shapes,
  * colors); at large text they fall back to one column.
  */
 export function ChoiceGroup<T extends string>({
@@ -33,6 +35,8 @@ export function ChoiceGroup<T extends string>({
   layout?: 'list' | 'grid'
   errorMessage?: string
 }): JSX.Element {
+  const cards = useRef<HTMLDivElement>(null)
+  useGlide(cards, value)
   return (
     <RadioGroup
       className="field choice-group"
@@ -43,7 +47,7 @@ export function ChoiceGroup<T extends string>({
       validationBehavior="aria"
     >
       <Label className="field-label">{label}</Label>
-      <div className="choice-options" data-layout={layout}>
+      <div ref={cards} className="choice-options" data-layout={layout}>
         {options.map((option) => (
           <ChoiceOption key={option.value} {...option} />
         ))}

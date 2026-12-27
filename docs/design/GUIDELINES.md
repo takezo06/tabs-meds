@@ -19,7 +19,7 @@ The kit has 8 pages: Brand overview, Logo, Color, Typography, Voice and tone, an
 | Role | Light | Dark |
 |---|---|---|
 | Primary | `#0E6E8C`, white text on it (5.8:1) | `#5BB8D4`, **dark** text on it (8.1:1). White on it fails (2.3:1). |
-| Background | `#FAFAF7` | `#0B1620` |
+| Background | `#F3F3EF` | `#0B1620` |
 | Surface | `#FFFFFF` | `#16212B` |
 | Text | `#1F2937` (14:1) | `#F3F4F6` |
 | Secondary text | `#4B5563` (7.2:1) | `#9CA3AF` |
@@ -29,8 +29,8 @@ The kit has 8 pages: Brand overview, Logo, Color, Typography, Voice and tone, an
 
 | Status | Icon-only (3:1) | Text-safe, light | Dark | Chip background (light / dark) |
 |---|---|---|---|---|
-| Taken | `#16A34A` | `#15803D` | `#4ADE80` | `#DCFCE7` / `#12301F` |
-| Later / Due now | `#D97706` | `#B45309` | `#FBBF24` | `#FEF3C7` / — |
+| Taken | `#15993F` | `#15803D` | `#4ADE80` | `#DCFCE7` / `#12301F` |
+| Later / Due now | `#C96D04` | `#B45309` | `#FBBF24` | `#FEF3C7` / — |
 | Missed | `#DC2626` | `#B91C1C` | `#F87171` | — / `#2A1215` |
 | Skipped | `#6B7280` | `#4B5563` | `#9CA3AF` | `#F3F4F6` / — |
 
@@ -84,7 +84,8 @@ All doses today
 ```
 
 - Med icons carry an `aria-label` describing the look ("White oval tablet", "Yellow soft capsule").
-- Cards use a 16px radius; chips are pills (999px).
+- Cards use a 24px radius, sheets 32px, buttons and fields 16px; chips are pills (999px). An inner corner is the outer one less the padding between them.
+- Cards have no outline: they are white on a slightly gray page (`#F3F3EF`; the board's `#FAFAF7` until 2026-12-28). Rows of one kind share one card, with thin dividers.
 
 ### Missed dose (light), full screen
 

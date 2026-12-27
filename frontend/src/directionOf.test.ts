@@ -1,16 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { directionOf, type Route } from './router'
 
-const cases: [Route, Route, 'forward' | 'back'][] = [
-  [{ name: 'today' }, { name: 'history' }, 'forward'],
-  [{ name: 'settings' }, { name: 'meds' }, 'back'],
+const cases: [Route, Route, 'forward' | 'back' | 'tab'][] = [
+  [{ name: 'today' }, { name: 'history' }, 'tab'],
+  [{ name: 'settings' }, { name: 'meds' }, 'tab'],
   [{ name: 'settings' }, { name: 'medNew' }, 'forward'],
   [{ name: 'medEdit', id: 'a' }, { name: 'meds' }, 'back'],
-  // People sits between History and Settings.
-  [{ name: 'history' }, { name: 'people' }, 'forward'],
-  [{ name: 'settings' }, { name: 'people' }, 'back'],
-  [{ name: 'people' }, { name: 'today' }, 'back'],
-  // Back to a tab further right is still a way out.
+  [{ name: 'history' }, { name: 'people' }, 'tab'],
+  [{ name: 'people' }, { name: 'today' }, 'tab'],
+  [{ name: 'people' }, { name: 'person', linkId: 'a' }, 'forward'],
   [{ name: 'missed' }, { name: 'settings' }, 'back'],
   [{ name: 'medNew' }, { name: 'reminders' }, 'forward'],
 ]

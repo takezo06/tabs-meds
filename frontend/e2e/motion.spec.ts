@@ -44,7 +44,7 @@ async function watchDirections(page: Page) {
 }
 const settled = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.dataset.nav ?? null)).toBeNull()
 
-test('screens move by where they are: right and in is forward, left and out is back, Back included', async ({ page }) => {
+test('screens move by where they are: in is forward, out is back, Back included, and from tab to tab nothing shifts', async ({ page }) => {
   await openToday(page)
   const directions = await watchDirections(page)
 
@@ -57,11 +57,55 @@ test('screens move by where they are: right and in is forward, left and out is b
   await page.goBack()
   await settled(page)
 
-  expect(await directions()).toEqual(['forward', 'back', 'forward', 'back'])
+  expect(await directions()).toEqual(['tab', 'tab', 'forward', 'back'])
+})
+
+/** Counts the blocks that rise as a screen opens, from the page's first moment on. */
+async function watchRises(page: Page) {
+  await page.addInitScript(() => {
+    Object.assign(window, { rises: 0 })
+    document.addEventListener('animationstart', (event) => {
+      if (event.animationName === 'block-in') (window as unknown as { rises: number }).rises += 1
+    })
+  })
+  return {
+    count: () => page.evaluate(() => (window as unknown as { rises: number }).rises),
+    reset: () => page.evaluate(() => void Object.assign(window, { rises: 0 })),
+  }
+}
+const opened = (page: Page) => expect(page.locator('.page[data-opening]')).toHaveCount(0)
+
+test('a screen opens with its blocks rising, once: on load and on a change of tab, not when it slides', async ({ page }) => {
+  const rises = await watchRises(page)
+  await openToday(page)
+  await opened(page)
+  expect(await rises.count(), 'on load').toBeGreaterThan(1)
+
+  // Something new on the open screen: the Next card's next dose, or a line. Nothing rises again.
+  await rises.reset()
+  await take(page).click()
+  await expect(page.locator('.toast[data-open]')).toBeVisible()
+  await page.waitForTimeout(400)
+  expect(await rises.count(), 'after a Take').toBe(0)
+
+  await tab(page, 'Meds').click()
+  await expect(page.locator('.meds-row').first()).toBeVisible()
+  await opened(page)
+  expect(await rises.count(), 'on a change of tab').toBeGreaterThan(0)
+
+  await rises.reset()
+  await page.locator('.meds-row').first().click()
+  await expect(page.locator('.page-back')).toBeVisible()
+  await page.waitForTimeout(400)
+  await page.goBack()
+  await expect(page.locator('.meds-row').first()).toBeVisible()
+  await page.waitForTimeout(400)
+  expect(await rises.count(), 'further in and back: a slide only').toBe(0)
 })
 
 test('the tab pill glides: between the tabs on the way, on the new one at the end', async ({ page }) => {
   await openToday(page)
+  const start = await page.locator('.tabbar-tabs').evaluate((bar) => bar.getBoundingClientRect().left + bar.clientLeft)
   const left = () => page.locator('.tabbar-pill').evaluate((pill) => pill.getBoundingClientRect().left)
   const width = await page.locator('.tabbar-pill').evaluate((pill) => pill.getBoundingClientRect().width)
 
@@ -75,11 +119,11 @@ test('the tab pill glides: between the tabs on the way, on the new one at the en
     tick()
   })
   await tab(page, 'Settings').click()
-  await expect.poll(left).toBeCloseTo(3 * width, 0)
+  await expect.poll(left).toBeCloseTo(start + 3 * width, 0)
 
   const places = await page.evaluate(() => (window as unknown as { places: number[] }).places)
-  expect(places.some((x) => x > 5 && x < 3 * width - 5), 'somewhere in between').toBe(true)
-  expect(Math.max(...places), 'no overshoot').toBeLessThan(3 * width + 1)
+  expect(places.some((x) => x > start + 5 && x < start + 3 * width - 5), 'somewhere in between').toBe(true)
+  expect(Math.max(...places), 'no overshoot').toBeLessThan(start + 3 * width + 1)
 })
 
 test('a closing toast leaves a picture that is out of reach and goes by itself', async ({ page }) => {
@@ -140,7 +184,7 @@ test('with reduced motion none of it moves: opacity only', async ({ page }) => {
 
   await take(page).click()
   await page.locator('.toast').getByRole('button', { name: copy.common.undo }).click()
-  await tab(page, 'Meds').click()
+  await tab(page, 'Meds').click() // opens without its blocks rising
   await page.getByRole('button', { name: copy.meds.addMed }).click()
   await page.getByRole('textbox').first().fill('Losartan')
   await page.getByRole('button', { name: copy.meds.more }).click()

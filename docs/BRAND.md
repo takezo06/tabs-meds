@@ -137,9 +137,9 @@ Name check findings (2026-12-05):
 
 **Decided direction: blue-teal.** It feels like "meds" and stays clearly apart from the status greens and reds.
 
-- Primary, light mode: `#0E6E8C` (about 5.9:1 on the background, so white text on it passes AA)
+- Primary, light mode: `#0E6E8C` (about 5.2:1 on the background, so white text on it passes AA)
 - Primary, dark mode: about `#5BB8D4`
-- Background off-white: `#FAFAF7`
+- Background off-white: `#F3F3EF`
 - Text dark slate: `#1F2937`
 - The PWA theme color and splash screen use the primary color.
 
@@ -147,8 +147,8 @@ Why not the original teal `#0F766E`: it sat too close to "Taken" green, especial
 
 Status colors (fixed, consistent everywhere):
 
-- Taken: green (for example `#16A34A`) with a check icon
-- Later: amber (for example `#D97706`) with a clock icon
+- Taken: green (for example `#15993F`) with a check icon
+- Later: amber (for example `#C96D04`) with a clock icon
 - Due now: amber with a clock icon, for up to 60 minutes after the scheduled time, then Missed
 - Missed: red (for example `#DC2626`) with an alert icon
 - Skipped: grey with a skip icon
