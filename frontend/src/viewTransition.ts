@@ -1,10 +1,22 @@
 import { flushSync } from 'react-dom'
 
 /** What a transition is for, on <html> as data-nav while it runs: index.css moves each its own way. */
-export type TransitionKind = 'forward' | 'back' | 'theme'
+export type TransitionKind = 'forward' | 'back' | 'tab' | 'theme'
 
 /** Counts the transitions started, so an old one that ends late leaves the newest one's data-nav alone. */
 let running = 0
+
+/** Whether the screen now shown came in with no movement of its own: see opensByRising. */
+let rising = true
+
+/**
+ * Whether a screen that mounts now opens by its blocks rising in (ui/useOpening.ts): on the first load,
+ * on a change of tab, and where nothing else moves it. Not when it slides in, further in or back, nor
+ * when the browser has already animated the change.
+ */
+export function opensByRising(): boolean {
+  return rising
+}
 
 /**
  * Runs `update`, a change of screen, as a view transition: the browser captures the old
@@ -27,11 +39,12 @@ let running = 0
  * its click does too.
  */
 export function runViewTransition(update: () => void, opts: { skip?: boolean; kind?: TransitionKind } = {}): void {
-  if (
-    opts.skip ||
-    typeof document.startViewTransition !== 'function' ||
-    matchMedia('(prefers-reduced-motion: reduce)').matches
-  ) {
+  const animates =
+    !opts.skip &&
+    typeof document.startViewTransition === 'function' &&
+    !matchMedia('(prefers-reduced-motion: reduce)').matches
+  rising = !opts.skip && !(animates && (opts.kind === 'forward' || opts.kind === 'back'))
+  if (!animates) {
     update()
     return
   }

@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { directionOf, type Route } from './router'
 
-const cases: [Route, Route, 'forward' | 'back'][] = [
-  [{ name: 'today' }, { name: 'history' }, 'forward'],
-  [{ name: 'settings' }, { name: 'meds' }, 'back'],
+const cases: [Route, Route, 'forward' | 'back' | 'tab'][] = [
+  [{ name: 'today' }, { name: 'history' }, 'tab'],
+  [{ name: 'settings' }, { name: 'meds' }, 'tab'],
   [{ name: 'settings' }, { name: 'medNew' }, 'forward'],
   [{ name: 'medEdit', id: 'a' }, { name: 'meds' }, 'back'],
-  // Back to a tab further right is still a way out.
   [{ name: 'missed' }, { name: 'settings' }, 'back'],
   [{ name: 'medNew' }, { name: 'reminders' }, 'forward'],
 ]
