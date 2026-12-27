@@ -11,7 +11,7 @@ import { makeBackup, parseBackup, replaceAllData, type ParsedBackup } from '../d
 import { getSetting, setSetting, useSetting } from '../data/settings'
 import { useSnoozes } from '../data/snoozes'
 import { todayDate } from '../domain/doses'
-import { formatLocalTime, formatShortDate } from '../text/format'
+import { formatShortDate } from '../text/format'
 import type { Settings, Snooze } from '../domain/types'
 import { AccountSetting } from '../features/account/AccountSetting'
 import { ariaKeyshortcuts, formatShortcut, isMacLike, SHORTCUTS, type Shortcut } from '../features/commands/keys'
@@ -41,9 +41,6 @@ const TIME_FORMATS: readonly Choice<Settings['timeFormat']>[] = [
   { value: '12h', label: s.time12 },
   { value: '24h', label: s.time24 },
 ]
-
-/** The sample time under Time format: 8 in the evening, "8:00 PM" or "20:00". */
-const SAMPLE_TIME = '20:00'
 
 // Restore and Delete all data are off from the press until that toast closes, so a
 // second replace can never take the first one's Undo off the screen (rulings R38, R40).
@@ -311,17 +308,12 @@ export function SettingsScreen(): JSX.Element {
       <Section heading={s.displayHeading}>
         <div className="settings-fields">
           <ChoiceGroup label={s.theme} value={theme} onChange={chooseTheme} options={THEMES} />
-          <div className="settings-field">
-            <ChoiceGroup
-              label={s.timeFormat}
-              value={timeFormat}
-              onChange={(next) => saveSetting('timeFormat', next)}
-              options={TIME_FORMATS}
-            />
-            <p className="settings-example" aria-live="polite">
-              {s.timeExample(formatLocalTime(SAMPLE_TIME, timeFormat))}
-            </p>
-          </div>
+          <ChoiceGroup
+            label={s.timeFormat}
+            value={timeFormat}
+            onChange={(next) => saveSetting('timeFormat', next)}
+            options={TIME_FORMATS}
+          />
         </div>
       </Section>
 

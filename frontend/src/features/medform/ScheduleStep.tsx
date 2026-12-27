@@ -26,7 +26,7 @@ const KIND_CHOICES: readonly Choice<Kind>[] = [
   { value: 'daily', label: copy.meds.kinds.daily },
   { value: 'weekdays', label: copy.meds.kinds.weekdays, description: copy.meds.kindHints.weekdays },
   { value: 'interval', label: copy.meds.kinds.interval, description: copy.meds.kindHints.interval },
-  { value: 'asNeeded', label: copy.meds.kinds.asNeeded, description: copy.meds.kindHints.asNeeded },
+  { value: 'asNeeded', label: copy.meds.kinds.asNeeded },
 ]
 
 /** Weekday numbers (0 = Sunday, as stored) in the order the app shows them: Monday first. */
@@ -140,7 +140,6 @@ export function ScheduleStep({
       {draft.stopOnDate ? (
         <DateInputField
           label={copy.meds.endDate}
-          description={copy.meds.endDateHint}
           initial={draft.endDate}
           placeholder={draft.startDate ?? today}
           onChange={(endDate) => onChange({ endDate })}

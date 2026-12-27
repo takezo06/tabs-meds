@@ -204,7 +204,6 @@ export const copy = {
     kindHints: {
       weekdays: 'Like Monday, Wednesday and Friday', // DRAFT
       interval: 'Like every 8 hours', // DRAFT
-      asNeeded: 'Only when you need it', // DRAFT
     },
     days: 'Which days?', // DRAFT
     times: 'What time?', // DRAFT
@@ -227,7 +226,6 @@ export const copy = {
     startDate: 'Start date', // DRAFT
     stopOnDate: 'Stop on a date', // DRAFT
     endDate: 'Last day', // DRAFT
-    endDateHint: 'The last day you take it.', // DRAFT
     shape: 'Shape', // DRAFT
     color: 'Color', // DRAFT
     shapes: {
@@ -341,9 +339,9 @@ export const copy = {
     timeDevice: 'Device default',
     time12: '12-hour',
     time24: '24-hour',
-    timeExample: (time: string) => `A dose at 8 in the evening shows as ${time}.`, // DRAFT
     dataHeading: 'Your data',
-    dataNote: 'Your meds stay on this phone. Save a backup file now and then.', // DRAFT
+    // Where the meds are kept is said once, under About (privacy).
+    dataNote: 'Save a backup file now and then.', // DRAFT
     saveBackup: 'Save a backup file',
     restore: 'Restore from file',
     deleteAll: 'Delete all data',
@@ -368,7 +366,7 @@ export const copy = {
     privacy: 'No account needed. No ads. Your meds never leave this phone readable.',
     // The same lines while signed in to an account.
     dataNoteSignedIn:
-      'Your meds are on this device and in your encrypted backup. Restoring a file replaces the meds on every device you use. Deleting all data clears this device and signs you out.',
+      'Restoring a file replaces the meds on every device you use. Deleting all data clears this device and signs you out.',
     privacySignedIn: 'No ads. Your meds are encrypted on this device before they are backed up. Only you and your caretakers can read them.',
     deletedSignedIn: 'All data deleted from this device. Your online backup is still there.',
   },

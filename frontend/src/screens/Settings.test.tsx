@@ -6,7 +6,7 @@ import { copy } from '../copy'
 import { parseBackup } from '../data/backup'
 import { getSetting, setSetting } from '../data/settings'
 import { db } from '../db/db'
-import { formatLocalTime, formatShortDate } from '../text/format'
+import { formatShortDate } from '../text/format'
 import type { BackupFile } from '../data/backup'
 import { inAppNotifier, type ReminderState } from '../notify/notifier'
 import { OpenCommandMenu } from '../features/commands/openMenu'
@@ -66,9 +66,6 @@ function gate() {
 const NOW = Date.parse('2026-12-11T10:00:00+08:00')
 const HOUR = 60 * 60_000
 const s = copy.settings
-
-/** The time format's sample line, as Testing Library reads it: its no-break space a plain one. */
-const example = (pref: 'device' | '12h' | '24h') => s.timeExample(formatLocalTime('20:00', pref)).replace(/\s+/g, ' ')
 
 const NEWER_TOAST = 'Got it. Logged.'
 
@@ -225,6 +222,8 @@ describe('Settings', () => {
       s.aboutHeading,
     ])
     expect(screen.getByText(s.dataNote)).toBeInTheDocument()
+    // Where the meds are kept is said once, under About.
+    expect(screen.getAllByText(/this phone/i)).toEqual([screen.getByText(s.privacy)])
   })
 
   it.each<ReminderState>(['on', 'off', 'denied', 'needsInstall', 'unsupported'])(
@@ -263,18 +262,18 @@ describe('Settings', () => {
     expect(screen.getByRole('radio', { name: s.time12 })).toBeChecked()
   })
 
-  it('stores the time format and shows a sample time in it', async () => {
+  it('stores the time format', async () => {
     await showSettings()
-    expect(screen.getByText(example('device'))).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: s.timeDevice })).toBeChecked()
 
     await act(async () => fireEvent.click(screen.getByRole('radio', { name: s.time24 })))
 
-    expect(await screen.findByText(example('24h'))).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('radio', { name: s.time24 })).toBeChecked())
     expect(await getSetting('timeFormat')).toBe('24h')
 
     await act(async () => fireEvent.click(screen.getByRole('radio', { name: s.time12 })))
 
-    expect(await screen.findByText(example('12h'))).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('radio', { name: s.time12 })).toBeChecked())
     expect(await getSetting('timeFormat')).toBe('12h')
   })
 
@@ -506,7 +505,6 @@ describe('Settings', () => {
     await waitFor(() => expect(logged).toHaveBeenCalledWith('Saving the setting failed:', 'Error'))
     expect(await getSetting('timeFormat')).toBe('device')
     expect(screen.getByRole('radio', { name: s.timeDevice })).toBeChecked()
-    expect(screen.getByText(example('device'))).toBeInTheDocument()
   })
 
   it('turns Restore and Delete all data back on when a newer toast replaces the Undo toast', async () => {
