@@ -203,7 +203,7 @@ function Samples(): JSX.Element {
       </ul>
 
       <h3>Doses</h3>
-      <ul className="kit-list kit-doses">
+      <ul className="list-card kit-doses">
         {DOSES.map((dose) => (
           <li key={`${dose.name} ${dose.time}`} className="kit-dose">
             <MedIcon look={dose.look} label={null} />

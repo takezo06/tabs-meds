@@ -29,7 +29,7 @@
   --space-6: 2rem;
 
   /* Where the scale is used, by role: a layout takes these, not a step of its own choosing. */
-  --page-gutter: 1.25rem; /* the page's sides */
+  --page-gutter: min(1.25rem, 6vw); /* the page's sides; large text on a phone needs the width more */
   --card-pad: 1.25rem; /* inside a card, a sheet or a banner */
   --row-pad: 1rem; /* inside a row of a list card */
   --section-gap: 2rem; /* between a screen's sections */
@@ -79,6 +79,16 @@
     --ease-spring: linear(0, 0.063, 0.21, 0.393, 0.576, 0.739, 0.869, 0.965, 1.028, 1.064, 1.079, 1.079, 1.07, 1.056, 1.041, 1.027, 1.015, 1.006, 1, 0.996, 0.994, 0.994, 1);
     /* Critically damped: it arrives and stops. */
     --ease-glide: linear(0, 0.055, 0.174, 0.312, 0.444, 0.562, 0.661, 0.741, 0.805, 0.854, 0.892, 0.921, 0.943, 0.96, 0.972, 0.981, 0.987, 0.992, 0.996, 0.998, 1);
+  }
+}
+
+/* A squircle cuts less off a corner than a circle of the same radius, about two thirds as much to the
+   eye: where corners are drawn so, the radii grow to look as round as elsewhere. */
+@supports (corner-shape: squircle) {
+  :root {
+    --radius-sheet: 48px;
+    --radius-card: 36px;
+    --radius-control: 24px;
   }
 }
 

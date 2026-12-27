@@ -14,7 +14,7 @@ import {
 // a light panel and a dark panel, a sample sheet and sample toasts. UI Definition of
 // Done, step 3, plus the theme rules the components rely on.
 
-const LIGHT_BG = 'rgb(250, 250, 247)' // --color-bg, light
+const LIGHT_BG = 'rgb(243, 243, 239)' // --color-bg, light
 const DARK_BG = 'rgb(11, 22, 32)' // --color-bg, dark
 const SHEET_TITLE = 'Metformin, 8:00 AM'
 const BANNER_TITLE = 'Time for Metformin, 1 tablet.'
@@ -38,6 +38,8 @@ function contrast(a: string, b: string): number {
 
 /** Scrolls the page until `control` sits at the very bottom of the window, where a toast rises. */
 async function toTheBottom(page: Page, control: Locator): Promise<void> {
+  // Measured at rest: an opening screen's blocks rise into place.
+  await page.evaluate(() => Promise.allSettled(document.getAnimations().map((animation) => animation.finished)))
   await control.evaluate((element) => window.scrollBy(0, element.getBoundingClientRect().bottom - window.innerHeight + 4))
   const box = (await control.boundingBox())!
   expect(box.y + box.height, 'the control at the bottom of the window').toBeCloseTo(page.viewportSize()!.height - 4, 0)
@@ -338,8 +340,8 @@ test('a toast keeps above the tab bar, as wide as main at most, and out of the t
   await page.getByRole('button', { name: 'Show a toast' }).click()
   const box = (await toast.boundingBox())!
   expect(box.y + box.height).toBeCloseTo(viewport.height - 80 - 12, 0)
-  expect(box.x).toBeCloseTo(16, 0)
-  expect(box.width).toBeCloseTo(viewport.width - 32, 0)
+  expect(box.x).toBeCloseTo(20, 0)
+  expect(box.width).toBeCloseTo(viewport.width - 40, 0)
 
   // Long words in large text: the toast grows up to the middle of the screen, no further, and Undo stays in view.
   await page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
@@ -486,6 +488,38 @@ test('a choice group is one tab stop, chosen or not, and the arrow keys move the
   await light.getByText('On some days').click() // a tap on the card
   await expect(often.getByRole('radio', { name: 'On some days' })).toBeChecked()
   await expect(light.getByText('Pick how often you take it.')).toHaveCount(0)
+})
+
+test('the selection glides from the card chosen before to the new one, and turns from where it is', async ({ page }) => {
+  await page.goto('/__kit')
+  const { light } = panels(page)
+  const theme = light.getByRole('radiogroup', { name: 'Theme' })
+  await expect(theme.getByRole('radio', { name: 'Same as phone' })).toBeChecked()
+  /** Chooses an option and gives how far from it, down the list, its selection starts, held there. */
+  const startOf = (name: string) =>
+    theme.evaluate(async (group, label) => {
+      const card = [...group.querySelectorAll<HTMLElement>('.choice')].find((choice) => choice.textContent!.trim() === label)!
+      card.click()
+      await new Promise<void>((done) => requestAnimationFrame(() => done()))
+      const field = card.closest('.choice-field')!
+      const [glide] = field.getAnimations({ subtree: true }).filter((a) => !(a instanceof CSSTransition || a instanceof CSSAnimation))
+      glide.pause()
+      const y = () => new DOMMatrix(getComputedStyle(field, '::after').transform).m42
+      glide.currentTime = 0
+      const start = y()
+      glide.currentTime = 60 // part of the way: the next choice starts from here
+      const later = y()
+      return { start, later, step: (field as HTMLElement).offsetTop }
+    }, name)
+
+  expect(await page.evaluate(() => document.getAnimations().filter((a) => !(a instanceof CSSTransition || a instanceof CSSAnimation)).length), 'nothing glides at first').toBe(0)
+  const down = await startOf('Dark')
+  expect(down.start, 'from the first card, above').toBeLessThan(-50)
+  expect(down.later).toBeGreaterThan(down.start)
+  const back = await startOf('Light')
+  // Dark is below Light, but its selection had not got there: Light's starts from where it was.
+  const reached = down.step + down.later
+  expect(back.step + back.start).toBeCloseTo(reached, 0)
 })
 
 test('a time input takes a time typed on the number keyboard, and gives back "HH:MM"', async ({ page }) => {
