@@ -14,7 +14,7 @@
 }
 
 .history-day {
-  margin-bottom: var(--space-6);
+  margin-bottom: var(--section-gap);
   /* A long history draws only the days near the screen. */
   content-visibility: auto;
   contain-intrinsic-size: auto 20rem;
@@ -36,7 +36,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-1) var(--space-3);
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--heading-gap);
 }
 .history-day-title {
   margin: 0;
@@ -62,11 +62,7 @@
   justify-content: space-between;
   gap: var(--space-2) var(--space-3);
   min-height: var(--target-min);
-  padding: var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  corner-shape: squircle;
-  background: var(--color-surface);
+  padding: var(--row-pad);
   overflow-wrap: break-word;
 }
 
@@ -112,7 +108,7 @@
   margin-bottom: var(--space-5);
 }
 .report-day {
-  margin-bottom: var(--space-6);
+  margin-bottom: var(--section-gap);
 }
 .report-table {
   width: 100%;
@@ -173,8 +169,8 @@
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;
       gap: var(--space-1) var(--space-3);
-      padding: var(--space-3);
-      border: 1px solid var(--color-border);
+      padding: var(--card-pad);
+      border: 1px solid var(--color-card-edge);
       border-radius: var(--radius-card);
       corner-shape: squircle;
       background: var(--color-surface);
@@ -200,6 +196,16 @@
     .report-table td[data-label]::before {
       content: attr(data-label) ' ';
       font-weight: 700;
+    }
+  }
+  /* Large text on a phone: the status goes under the med's name, which keeps the whole line. */
+  @container report (width < 15em) {
+    .report-table td.report-med,
+    .report-table td.report-status {
+      grid-column: 1 / -1;
+    }
+    .report-table td.report-status {
+      grid-row: 2;
     }
   }
 }

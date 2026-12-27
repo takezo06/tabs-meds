@@ -86,7 +86,7 @@ export function TodayScreen(): JSX.Element {
           <h2 id={listTitleId} className="today-section-title">
             {copy.today.allDoses}
           </h2>
-          <ul className="dose-list" data-celebrate={celebrating || undefined}>
+          <ul className="dose-list list-card" data-celebrate={celebrating || undefined}>
             {day.todayDoses.map((dose, index) => (
               <li key={doseKey(dose.med.id, dose.slotAt)} style={{ '--i': Math.min(index, 7) } as CSSProperties}>
                 <DoseRow dose={dose} tz={day.tz} onPress={setSheetDose} />
@@ -150,7 +150,7 @@ export function TodaySkeleton(): JSX.Element {
         <div className="today-section-title">
           <SkeletonBlock width="9rem" />
         </div>
-        <div className="dose-list">
+        <div className="dose-list list-card">
           {Array.from({ length: 3 }, (_, index) => (
             <DoseRowSkeleton key={index} />
           ))}

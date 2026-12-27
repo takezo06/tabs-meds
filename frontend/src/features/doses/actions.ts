@@ -187,16 +187,16 @@ export function useDoseActions(day: DoseData) {
 
   /**
    * Runs `write` for the items no other tap is writing (R74), then releases them. A write that fails
-   * releases them at once and says so (R85); it never rejects.
+   * releases them at once and says so (R85); it never rejects. Resolves to whether anything was written.
    */
   async function guarded<T>(
     action: string,
     items: T[],
     keyOf: (item: T) => string,
     write: (fresh: T[]) => Promise<Map<string, Pending>>,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const fresh = claim(items, keyOf)
-    if (fresh.length === 0) return
+    if (fresh.length === 0) return false
     const { logsFrom, logsTo } = latest.current // the writing screen's range, kept with each key (B)
     let shows: Map<string, Written> | null = null
     try {
@@ -209,12 +209,16 @@ export function useDoseActions(day: DoseData) {
     }
     // The write may already show (the data came back before it returned): then nothing waits for it.
     if (shows) dropSettled(latest.current, shows.keys())
+    return shows !== null
   }
 
-  /** Take on the card or the reminder: logs the doses at now. A dose already being written is left out. */
-  async function take(doses: Dose[]): Promise<void> {
+  /**
+   * Take on the card or the reminder: logs the doses at now. A dose already being written is left out.
+   * Resolves to whether it logged any.
+   */
+  async function take(doses: Dose[]): Promise<boolean> {
     const now = latest.current.now
-    await guarded('take', doses, logKey, (fresh) => logAll(fresh, 'taken', now, copy.today.logged(time(now))))
+    return guarded('take', doses, logKey, (fresh) => logAll(fresh, 'taken', now, copy.today.logged(time(now))))
   }
 
   /** Snooze 10 min for every dose given, with one Undo that removes them all. A dose being snoozed is left out (D). */

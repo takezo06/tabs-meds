@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
+import type { Dose } from '../../domain/types'
 
 /** R120: how long, in ms, the buttons ignore presses after the dose they act on changed under them. */
 export const SETTLE_MS = 600
@@ -8,6 +9,9 @@ export const SETTLE_MS = 600
  * a test can hold it still without stopping performance.now() itself, which React's scheduler reads.
  */
 export const pressClock = { now: (): number => performance.now() }
+
+/** What one med's own Take acts on: that med's dose at that slot. */
+export const pressKey = (dose: Dose): string => `${dose.slotAt}|${dose.med.id}`
 
 /** Wraps a press so it does nothing while the guard is settling; `isSettled` says whether it is now. */
 export type PressGuard = ((press: () => void) => () => void) & { isSettled: () => boolean }

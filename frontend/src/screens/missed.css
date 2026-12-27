@@ -1,6 +1,6 @@
 /* The missed-dose screen (Track E), after the kit's "Missed dose" board: back link, the Missed
    chip, the heading, the question, the med in a card, and the help line and answers at the foot,
-   in thumb reach. Built on ui.css; the card has the app's one radius and a 1px border, no shadow. */
+   in thumb reach. Built on ui.css; the card is a plain one, no shadow. */
 
 /* A column that fills main (which fills the window), so the foot sits at the bottom when there
    is room. Under large text it simply follows the rest and the page scrolls. Where :has() is not
@@ -44,8 +44,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3) var(--space-4);
-  padding: var(--space-4);
-  border: 1px solid var(--color-border);
+  padding: var(--card-pad);
+  border: 1px solid var(--color-card-edge);
   border-radius: var(--radius-card);
   corner-shape: squircle;
   background: var(--color-surface);
@@ -80,6 +80,7 @@
 }
 .missed-actions .button {
   width: 100%;
+  padding-inline: var(--space-3); /* full width: its words need the room at large text, not the sides */
 }
 
 /* Nothing to ask about: one line and the way back. */
