@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import { setInteractionModality } from 'react-aria-components'
+import { useAccount } from '../../account/store'
 import type { Route } from '../../router'
 import { goTo } from './commands'
 import { isMacLike, isTypingTarget, SHORTCUTS } from './keys'
@@ -7,11 +8,12 @@ import { isMacLike, isTypingTarget, SHORTCUTS } from './keys'
 /** How long after G the second key of a sequence counts, in ms. */
 export const SEQUENCE_MS = 1000
 
-/** Where G then each key goes (keys.ts SHORTCUTS: G T, G M, G H, G S). */
+/** Where G then each key goes (keys.ts SHORTCUTS: G T, G M, G H, G P, G S). */
 const AFTER_G = new Map<string, Route>([
   [SHORTCUTS.today.keys[1].toLowerCase(), { name: 'today' }],
   [SHORTCUTS.meds.keys[1].toLowerCase(), { name: 'meds' }],
   [SHORTCUTS.history.keys[1].toLowerCase(), { name: 'history' }],
+  [SHORTCUTS.people.keys[1].toLowerCase(), { name: 'people' }],
   [SHORTCUTS.settings.keys[1].toLowerCase(), { name: 'settings' }],
 ])
 const G = SHORTCUTS.today.keys[0].toLowerCase()
@@ -27,7 +29,8 @@ const DIALOG = '[role="dialog"], [role="alertdialog"]'
 /**
  * The app's keyboard shortcuts, on any device with a keyboard. Ctrl+K (⌘K on a Mac, with no
  * Shift or Alt) opens the command menu from anywhere but an open dialog. G then T, M, H or S
- * within a second goes to Today, Meds, History or Settings; N opens Add a med. The letters
+ * within a second goes to Today, Meds, History or Settings, and P to People while signed in; N
+ * opens Add a med. The letters
  * do nothing while typing (a text field, a time segment, the menu's search), inside a dialog,
  * with Ctrl, ⌘, Alt or Shift held, on a held-down key's repeats and mid-composition (an IME).
  * Take and Snooze have no shortcut (keys.ts).
@@ -37,8 +40,11 @@ const DIALOG = '[role="dialog"], [role="alertdialog"]'
  */
 export function useShortcuts(openMenu: () => void): void {
   const latestOpenMenu = useRef(openMenu)
+  const signedIn = Boolean(useAccount())
+  const latestSignedIn = useRef(signedIn)
   useLayoutEffect(() => {
     latestOpenMenu.current = openMenu
+    latestSignedIn.current = signedIn
   })
 
   // Before the first paint: a key pressed as soon as the screen shows already counts.
@@ -81,7 +87,7 @@ export function useShortcuts(openMenu: () => void): void {
       if (waitingG !== null) {
         forgetG()
         const route = AFTER_G.get(key)
-        if (route !== undefined) {
+        if (route !== undefined && (route.name !== 'people' || latestSignedIn.current)) {
           event.preventDefault()
           goTo(route)
           return

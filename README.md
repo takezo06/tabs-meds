@@ -4,7 +4,7 @@ Took it? Tabs knows.
 
 [![CI](https://github.com/takezo06/tabs-meds/actions/workflows/ci.yml/badge.svg)](https://github.com/takezo06/tabs-meds/actions/workflows/ci.yml)
 
-A calm, free, open-source medication reminder. It is a mobile-first PWA: you add your meds and their times, log each dose with one tap (Taken, Skip or Snooze), and see on Today whether you took it. Reminders come while the app is open and, through web push, when it is closed. Your meds stay on your phone; the server only keeps reminder times, never med names or doses. The app works offline, uses Undo instead of confirm dialogs, and is built for accessibility (large text and targets, AA contrast in light and dark, labeled icons, no gesture-only actions).
+A calm, free, open-source medication reminder. It is a mobile-first PWA: you add your meds and their times, log each dose with one tap (Taken, Skip or Snooze), and see on Today whether you took it. Reminders come while the app is open and, through web push, when it is closed. Your meds stay on your phone unless you make an account, and then the server holds only an encrypted copy it can't read. The app works offline, uses Undo instead of confirm dialogs, and is built for accessibility (large text and targets, AA contrast in light and dark, labeled icons, no gesture-only actions).
 
 - **Live app:** https://tabs-meds.pages.dev
 - **API Worker:** https://tabs-meds-api.somera-jed.workers.dev (`/v1/health` answers `{"ok":true}`)
@@ -17,6 +17,8 @@ A calm, free, open-source medication reminder. It is a mobile-first PWA: you add
 - Missed-dose screen, Undo toast after every action, History with CSV and printable report export.
 - Reminders while open, and web push when closed (content-free pings; the service worker builds the text from local data). Taken and Snooze work from the notification.
 - Works offline; data lives on the device (IndexedDB). Installable.
+- Optional account: end-to-end encrypted backup and sync across devices, with a username, a password and a recovery code.
+- Caretakers: someone you approve can see your meds and history, look only, and can be alerted when a dose hasn't been logged.
 - UX pass: screen cross-fade, sheets that follow the finger and close on a swipe, skeleton placeholders on slow loads, command menu (Ctrl+K, or ⌘K on a Mac) with shortcuts on keyboard devices, tabular numbers, balanced headings, smooth corners in Chromium. All motion is off under Reduce Motion. See [docs/DESIGN.md](docs/DESIGN.md) section 9.
 
 ## Using it on iPhone
@@ -66,6 +68,7 @@ npm install
 npm run dev          # app dev server, http://localhost:5173
 npm run lint
 npm run typecheck
+npm run test:accounts # two people against the real Worker on a throwaway local database
 npm test             # unit tests in all workspaces (backend runs in local workerd, no account needed)
 npm run test:e2e     # phone-sized browser tests with accessibility checks (builds first)
 npm run build        # production build with service worker

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { AccountOffer } from './features/account/AccountOffer'
 import { CommandMenu } from './features/commands/CommandMenu'
 import { OpenCommandMenu } from './features/commands/openMenu'
 import { useShortcuts } from './features/commands/useShortcuts'
@@ -6,10 +7,14 @@ import { EndedCourses } from './features/doses/EndedCourses'
 import { InAppReminder } from './features/doses/InAppReminder'
 import { MissedRedirect } from './features/doses/MissedRedirect'
 import { pathOf, useRoute, type Route } from './router'
+import { AccountScreen } from './screens/Account'
+import { AddPersonScreen } from './screens/AddPerson'
 import { HistoryScreen } from './screens/History'
 import { MedFormScreen } from './screens/MedForm'
 import { MedsScreen } from './screens/Meds'
 import { MissedScreen } from './screens/Missed'
+import { PeopleScreen } from './screens/People'
+import { PersonScreen } from './screens/Person'
 import { RemindersScreen } from './screens/Reminders'
 import { ScreenErrorBoundary } from './ScreenErrorBoundary'
 import { ReportScreen } from './screens/Report'
@@ -46,6 +51,14 @@ function Screen({ route }: { route: Route }) {
       return <MissedScreen />
     case 'reminders':
       return <RemindersScreen />
+    case 'people':
+      return <PeopleScreen />
+    case 'person':
+      return <PersonScreen linkId={route.linkId} />
+    case 'add':
+      return <AddPersonScreen username={route.username} />
+    case 'account':
+      return <AccountScreen mode={route.mode} />
     case 'kit':
       return (
         KitScreen && (
@@ -108,6 +121,8 @@ export default function App() {
       <EndedCourses onChecked={() => setCoursesChecked((count) => count + 1)} />
       {/* Then, from Today on start and on each return to the app, the missed-dose screen if a dose was missed. */}
       <MissedRedirect checks={coursesChecked} />
+      {/* Once per device, on Today, when there is a med and no account. */}
+      <AccountOffer />
       <div className="app">
         <main ref={main}>
           {/* The in-app reminder: above every screen but the med form and the missed-dose screen. */}

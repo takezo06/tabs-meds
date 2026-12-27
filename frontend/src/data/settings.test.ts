@@ -20,6 +20,8 @@ const CHANGED: Settings = {
   device: { deviceId: 'device-1', token: 'token-1', vapidKey: 'vapid-1' },
   rulesRevision: 7,
   lastTimeZone: 'Asia/Manila',
+  accountOffered: true,
+  sessionToEnd: 'token-2',
   celebratedOn: '2026-12-05',
 }
 

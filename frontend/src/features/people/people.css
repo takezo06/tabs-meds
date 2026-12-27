@@ -1,0 +1,219 @@
+/* People, one person, adding someone, and their sheets. Rows are lines under one another with a
+   hairline between: no cards, no avatars. Tokens only. */
+
+.people-section {
+  margin-top: var(--space-6);
+}
+.people-section h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-heading);
+  font-weight: 700;
+  line-height: 1.3;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+/* The search and the nickname: the field, and its button beside it, under it when text is large. */
+.people-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+.people-search .field {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.people-search .field-error {
+  margin: 0;
+}
+
+.people-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.people-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding-block: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  overflow-wrap: anywhere;
+}
+.people-item > p {
+  flex-basis: 100%;
+  margin: 0;
+}
+.people-who {
+  display: grid;
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+.people-name {
+  font-weight: 700;
+}
+.people-latest {
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+/* A person I care for: the whole row opens them. */
+.people-link {
+  min-height: var(--target-min);
+  color: var(--color-text);
+  text-decoration: none;
+}
+.people-link .people-name {
+  color: var(--color-primary);
+}
+@media (hover: hover) {
+  .people-link:hover .people-name {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+}
+.people-link:active {
+  background: var(--color-primary-soft);
+}
+
+/* The alert switch: a track and knob, with its words beside it. */
+.people-switch {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: var(--target-min);
+  min-height: var(--target-min);
+  font-size: var(--text-small);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.people-switch-track {
+  flex: none;
+  width: 3rem;
+  height: 1.75rem;
+  padding: 2px;
+  border: 2px solid var(--color-control-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+}
+.people-switch-track::before {
+  content: '';
+  display: block;
+  width: calc(1.75rem - 8px);
+  height: calc(1.75rem - 8px);
+  border-radius: 50%;
+  background: var(--color-control-border);
+}
+.people-switch[data-selected] .people-switch-track {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+}
+.people-switch[data-selected] .people-switch-track::before {
+  background: var(--color-on-primary);
+  transform: translateX(1.25rem);
+}
+.people-switch[data-focus-visible] .people-switch-track {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .people-switch-track::before {
+    transition: transform var(--dur-settle) var(--ease-out);
+  }
+}
+@media (forced-colors: active) {
+  .people-switch-track::before {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}
+
+.people-note {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.people-inline-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target-min);
+  color: var(--color-primary);
+  font-weight: 700;
+}
+.people-share {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+}
+
+.people-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  overflow-wrap: anywhere;
+}
+.people-stack p {
+  margin: 0;
+}
+.people-actions {
+  display: grid;
+  gap: var(--space-3);
+}
+.people-actions .button {
+  width: 100%;
+}
+.people-bullets {
+  margin: 0;
+  padding-left: var(--space-5);
+}
+.people-check summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--target-min);
+  color: var(--color-primary);
+  font-weight: 700;
+  cursor: pointer;
+}
+.people-code {
+  font-size: var(--text-heading);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.people-qr {
+  width: min(100%, 14rem);
+  aspect-ratio: 1;
+  justify-self: center;
+}
+.people-qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.people-username {
+  font-weight: 700;
+  text-align: center;
+}
+
+/* One person: the lines under their name, then the days (history.css). */
+.person-head {
+  margin: 0 0 var(--space-5);
+  font-variant-numeric: tabular-nums;
+}
+.person-head p {
+  margin: 0 0 var(--space-1);
+}
+.person-more .button {
+  width: 100%;
+}
+.person-end {
+  margin-top: var(--space-6);
+}
+.person-stop {
+  margin-top: var(--space-4);
+}
+.person-stop .button {
+  margin-inline-start: calc(-1 * var(--space-4));
+}

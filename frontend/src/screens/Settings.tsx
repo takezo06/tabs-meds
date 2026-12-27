@@ -2,6 +2,8 @@ import { errorKind } from '@tabs-meds/shared'
 import { useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type JSX, type ReactNode } from 'react'
 import { FileTrigger, Keyboard } from 'react-aria-components'
 import { version } from '../../package.json'
+import { signOut } from '../account/session'
+import { accountsEnabled, getAccount, useAccount } from '../account/store'
 import { deviceTimeZone, useNow } from '../clock'
 import { DONATE_URL, SOURCE_URL } from '../config'
 import { copy } from '../copy'
@@ -11,6 +13,7 @@ import { useSnoozes } from '../data/snoozes'
 import { todayDate } from '../domain/doses'
 import { formatLocalTime, formatShortDate } from '../text/format'
 import type { Settings, Snooze } from '../domain/types'
+import { AccountSetting } from '../features/account/AccountSetting'
 import { ariaKeyshortcuts, formatShortcut, isMacLike, SHORTCUTS, type Shortcut } from '../features/commands/keys'
 import { OpenCommandMenu } from '../features/commands/openMenu'
 import { RemindersSetting } from '../features/reminders/RemindersSetting'
@@ -128,6 +131,7 @@ const SHORTCUT_ROWS: readonly { label: string; shortcut: Shortcut }[] = [
   { label: k.goTo(copy.nav.today), shortcut: SHORTCUTS.today },
   { label: k.goTo(copy.nav.meds), shortcut: SHORTCUTS.meds },
   { label: k.goTo(copy.nav.history), shortcut: SHORTCUTS.history },
+  { label: k.goTo(copy.nav.people), shortcut: SHORTCUTS.people },
   { label: k.goTo(copy.nav.settings), shortcut: SHORTCUTS.settings },
   { label: copy.common.medNew, shortcut: SHORTCUTS.medNew },
 ]
@@ -139,11 +143,12 @@ const SHORTCUT_ROWS: readonly { label: string; shortcut: Shortcut }[] = [
  */
 function KeyboardShortcuts(): JSX.Element {
   const openMenu = useContext(OpenCommandMenu)
+  const signedIn = Boolean(useAccount())
   const mac = isMacLike()
   return (
     <Section heading={k.shortcutsHeading}>
       <dl className="settings-shortcuts">
-        {SHORTCUT_ROWS.map(({ label, shortcut }) => (
+        {SHORTCUT_ROWS.filter(({ shortcut }) => signedIn || shortcut !== SHORTCUTS.people).map(({ label, shortcut }) => (
           <div key={label} className="settings-shortcut">
             <dt>{label}</dt>
             <dd>
@@ -171,6 +176,7 @@ export function SettingsScreen(): JSX.Element {
   const replacingNow = useReplacing()
   const [problem, setProblem] = useState<string | null>(null)
   const keyboardHints = useMediaQuery(FINE_POINTER)
+  const signedIn = Boolean(useAccount())
 
   // The latest clock and snoozes, for the steps that run after an await, and for Undo.
   const latest = useRef({ now, snoozes: [] as Snooze[] })
@@ -201,9 +207,10 @@ export function SettingsScreen(): JSX.Element {
 
   /**
    * Replaces all data with the backup, or wipes it (null), then shows the toast whose
-   * Undo puts everything back. The reminder server follows each way.
+   * Undo puts everything back. The reminder server follows each way. `wasSignedIn`: a wipe that
+   * signed the device out first, which its toast says.
    */
-  const replace = async (backup: Extract<ParsedBackup, { ok: true }> | null) => {
+  const replace = async (backup: Extract<ParsedBackup, { ok: true }> | null, wasSignedIn = false) => {
     const before = latest.current.snoozes
     const after = backup?.backup.snoozes ?? []
     let undo: () => Promise<void>
@@ -226,7 +233,9 @@ export function SettingsScreen(): JSX.Element {
     toast({
       message:
         backup === null
-          ? s.deleted
+          ? wasSignedIn
+            ? s.deletedSignedIn
+            : s.deleted
           : s.restored(
               backup.summary.meds,
               backup.summary.logs,
@@ -273,11 +282,28 @@ export function SettingsScreen(): JSX.Element {
     if (replacing || snoozes === undefined) return
     setProblem(null)
     setReplacing(true)
-    await replace(null)
+    // Signed out first, whatever the account's state: what sync last agreed on must not outlive the
+    // data, or the next sign-in would read the empty tables as "everything was deleted".
+    let wasSignedIn: boolean
+    try {
+      wasSignedIn = (await getAccount()) !== undefined
+      if (wasSignedIn) await signOut()
+    } catch {
+      setProblem(s.deleteError)
+      setReplacing(false)
+      return
+    }
+    await replace(null, wasSignedIn)
   }
 
   return (
     <Page title={s.title}>
+      {accountsEnabled() ? (
+        <Section heading={copy.account.heading}>
+          <AccountSetting />
+        </Section>
+      ) : null}
+
       <Section heading={s.remindersHeading}>
         <RemindersSetting />
       </Section>
@@ -302,7 +328,7 @@ export function SettingsScreen(): JSX.Element {
       {keyboardHints ? <KeyboardShortcuts /> : null}
 
       <Section heading={s.dataHeading}>
-        <p className="settings-line">{s.dataNote}</p>
+        <p className="settings-line">{signedIn ? s.dataNoteSignedIn : s.dataNote}</p>
         <div className="settings-actions">
           <Button variant="secondary" onPress={() => void saveBackup()}>
             {s.saveBackup}
@@ -342,7 +368,7 @@ export function SettingsScreen(): JSX.Element {
             </li>
           )}
         </ul>
-        <p className="settings-line">{s.privacy}</p>
+        <p className="settings-line">{signedIn ? s.privacySignedIn : s.privacy}</p>
       </Section>
     </Page>
   )

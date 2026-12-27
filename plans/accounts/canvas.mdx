@@ -1,0 +1,95 @@
+<DesignBoard id="accounts-board" title="Accounts and caretakers">
+
+<Section id="section-1" title="Your own account">
+
+<Artboard id="offer" label="Offer" surface="mobile" x={0} y={0} height={940}>
+  <Screen surface="mobile" html={"<div style=\"display:flex;flex-direction:column;gap:14px;padding:18px;height:100%;box-sizing:border-box\"><small>Saturday, 26 December</small><h1>Today</h1><p>1 of 2 taken</p><div style=\"display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1.4px solid var(--wf-line)\"><div style=\"min-width:0\"><strong>Metformin</strong><br/><small>1 tablet · 8:00 AM</small></div><span class=\"wf-pill\" style=\"color:var(--wf-ok);white-space:nowrap\">Taken 8:02</span></div><div style=\"display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1.4px solid var(--wf-line)\"><div style=\"min-width:0\"><strong>Metformin</strong><br/><small>1 tablet · 9:00 PM</small></div><span class=\"wf-pill\" style=\"color:var(--wf-muted);white-space:nowrap\">Later</span></div><div style=\"flex:1\"></div><div class=\"wf-card\" style=\"display:flex;flex-direction:column;gap:12px;padding:18px\"><h2>Back up your meds so you don't lose them.</h2><p>An account keeps a copy only you can read. It also lets someone you trust check on your meds.</p><button class=\"primary\" style=\"width:100%;padding:12px\">Create an account</button><button style=\"width:100%;padding:12px\">I have an account</button><div style=\"text-align:center\"><a href=\"#\" style=\"padding:8px 0\">Not now</a></div></div></div>"} />
+</Artboard>
+
+<Annotation id="note-offer" targetId="offer" placement="right" title="Shown once">
+On Today, once there is a med. New people see it after their first med, existing people the next time they open the app.
+</Annotation>
+
+<Artboard id="create" label="Create" surface="mobile" x={1000} y={0} height={860}>
+  <Screen surface="mobile" html={"<div style=\"display:flex;flex-direction:column;gap:14px;padding:18px;height:100%;box-sizing:border-box\"><a href=\"#\" style=\"padding:8px 0\">Settings</a><h1>Create an account</h1><label>Username<input value=\"ana.reyes\" /></label><small>3 to 20 letters or numbers. People use it to find you, and you can't change it later.</small><label>Password<input value=\"••••••••••••\" /></label><a href=\"#\" style=\"padding:8px 0\">Show password</a><small>At least 10 characters. Nobody can reset it for you, so the next step gives you a recovery code.</small><div style=\"flex:1\"></div><button class=\"primary\" style=\"width:100%;padding:12px\">Continue</button></div>"} />
+</Artboard>
+
+<Annotation id="note-create" targetId="create" placement="right" title="No email">
+Keys are made on the phone. The password never leaves it.
+</Annotation>
+
+<Artboard id="code" label="Recovery code" surface="mobile" x={2000} y={0} height={860}>
+  <Screen surface="mobile" html={"<div style=\"display:flex;flex-direction:column;gap:14px;padding:18px;height:100%;box-sizing:border-box\"><h1>Save your recovery code</h1><p>If you forget your password, this code is the only way back to your backup. We can't see it or send it again.</p><div class=\"wf-card\" style=\"padding:18px;font-size:22px;font-weight:700;line-height:1.7\">K7QXM 2RT9V<br/>HN4WC 8YBDE<br/>3PGJZ</div><div style=\"display:flex;gap:10px\"><button style=\"flex:1;padding:12px\">Copy</button><button style=\"flex:1;padding:12px\">Save as a file</button></div><label>Type the last group to confirm<input value=\"3PGJZ\" /></label><div style=\"flex:1\"></div><button class=\"primary\" style=\"width:100%;padding:12px\">Finish</button><small>Your account is created when you finish.</small></div>"} />
+</Artboard>
+
+<Annotation id="note-code" targetId="code" placement="right" title="Typed, not ticked">
+No account exists until the last group is typed, so nobody skips past the code.
+</Annotation>
+
+<Artboard id="settings" label="Settings" surface="mobile" x={3000} y={0} height={860}>
+  <Screen surface="mobile" html={"<div style=\"display:flex;flex-direction:column;height:100%;box-sizing:border-box\"><div style=\"flex:1;display:flex;flex-direction:column;gap:14px;padding:18px\"><h1>Settings</h1><h2>Account</h2><div><strong>ana.reyes</strong><br/><small>Backed up 5 minutes ago</small></div><button style=\"width:100%;padding:12px\">Change password</button><button style=\"width:100%;padding:12px\">New recovery code</button><button style=\"width:100%;padding:12px\">Sign out</button><a href=\"#\" style=\"color:var(--wf-warn);padding:8px 0\">Delete account</a><h2>Reminders</h2><p>Reminders are on for this phone.</p></div><div style=\"display:flex;width:100%;border-top:1.4px solid var(--wf-line)\"><span style=\"flex:1;text-align:center;font-size:12px;white-space:nowrap;padding:12px 0;color:var(--wf-muted)\">Today</span><span style=\"flex:1;text-align:center;font-size:12px;white-space:nowrap;padding:12px 0;color:var(--wf-muted)\">Meds</span><span style=\"flex:1;text-align:center;font-size:12px;white-space:nowrap;padding:12px 0;color:var(--wf-muted)\">History</span><span style=\"flex:1;text-align:center;font-size:12px;white-space:nowrap;padding:12px 0;color:var(--wf-muted)\">People</span><span style=\"flex:1;text-align:center;font-size:12px;white-space:nowrap;padding:12px 0;color:var(--wf-accent);font-weight:700\">Settings</span></div></div>"} />
+</Artboard>
+
+<Annotation id="note-settings" targetId="settings" placement="right" title="Sign out keeps meds">
+Deleting the account removes the online copy and every caretaker's access. The phone keeps its meds.
+</Annotation>
+
+</Section>
+
+<Section id="section-2" title="Caring for someone">
+
+<Artboard id="people" label="People" surface="mobile" x={0} y={1500} height={940}>
+  <Screen surface="mobile" html={"<div style=\"display:flex;flex-direction:column;height:100%;box-sizing:border-box\"><div style=\"flex:1;display:flex;flex-direction:column;gap:14px;padding:18px\"><h1>People</h1><label>Find someone by username<div style=\"display:flex;gap:8px\"><input value=\"\" style=\"flex:1;min-width:0\" /><button>Find</button></div></label><h2>People you care for</h2><div style=\"padding:10px 0;border-bottom:1.4px solid var(--wf-line)\"><strong>Mom</strong><br/><small>Metformin, taken 8:02 AM</small></div><div style=\"padding:10px 0;border-bottom:1.4px solid var(--wf-line)\"><strong>lolo.ben</strong><br/><small>Amlodipine 7:00 AM, not logged yet</small></div><h2>Your caretakers</h2><div style=\"display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1.4px solid var(--wf-line)\"><div><strong>carlo_r</strong><br/><label style=\"display:flex;align-items:center;gap:8px\"><input type=\"checkbox\" checked /> Alert if I haven't logged</label></div><a href=\"#\">Remove</a></div><div style=\"flex:1\"></div><button style=\"width:100%;padding:12px\">Share my link</button></div><div style=\"display:flex;width:100%;border-top:1.4px solid var(--wf-line)\"><span style=\"flex:1;text-align:center;font-size:12px;white-space:nowrap;padding:12px 0;color:var(--wf-muted)\">Today</span><span style=\"flex:1;text-align:center;font-size:12px;white-space:nowrap;padding:12px 0;color:var(--wf-muted)\">Meds</span><span style=\"flex:1;text-align:center;font-size:12px;white-space:nowrap;padding:12px 0;color:var(--wf-muted)\">History</span><span style=\"flex:1;text-align:center;font-size:12px;white-space:nowrap;padding:12px 0;color:var(--wf-accent);font-weight:700\">People</span><span style=\"flex:1;text-align:center;font-size:12px;white-space:nowrap;padding:12px 0;color:var(--wf-muted)\">Settings</span></div></div>"} />
+</Artboard>
+
+<Annotation id="note-people" targetId="people" placement="right" title="Fifth tab">
+Only when signed in. Search is on top and finds exact usernames only.
+</Annotation>
+
+<Artboard id="person" label="Person" surface="mobile" x={1000} y={1500} height={940}>
+  <Screen surface="mobile" html={"<div style=\"display:flex;flex-direction:column;gap:14px;padding:18px;height:100%;box-sizing:border-box\"><a href=\"#\" style=\"padding:8px 0\">People</a><div><h1>Mom</h1><small>Updated 5 min ago</small></div><div style=\"display:flex;justify-content:space-between;align-items:baseline\"><h2>Today</h2><small>1 of 3 taken</small></div><div style=\"display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1.4px solid var(--wf-line)\"><div style=\"min-width:0\"><strong>Metformin</strong><br/><small>1 tablet · 8:00 AM</small></div><span class=\"wf-pill\" style=\"color:var(--wf-ok);white-space:nowrap\">Taken 8:02</span></div><div style=\"display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1.4px solid var(--wf-line)\"><div style=\"min-width:0\"><strong>Vitamin D</strong><br/><small>1 capsule · 12:00 PM</small></div><span class=\"wf-pill\" style=\"color:var(--wf-ink);white-space:nowrap\">Not logged</span></div><div style=\"display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1.4px solid var(--wf-line)\"><div style=\"min-width:0\"><strong>Metformin</strong><br/><small>1 tablet · 9:00 PM</small></div><span class=\"wf-pill\" style=\"color:var(--wf-muted);white-space:nowrap\">Later</span></div><div style=\"display:flex;justify-content:space-between;align-items:baseline\"><h2>Yesterday</h2><small>3 of 3 taken</small></div><div style=\"display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1.4px solid var(--wf-line)\"><div style=\"min-width:0\"><strong>Metformin</strong><br/><small>1 tablet · 8:00 AM</small></div><span class=\"wf-pill\" style=\"color:var(--wf-ok);white-space:nowrap\">Taken 8:10</span></div><div style=\"display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1.4px solid var(--wf-line)\"><div style=\"min-width:0\"><strong>Vitamin D</strong><br/><small>1 capsule · 12:00 PM</small></div><span class=\"wf-pill\" style=\"color:var(--wf-ok);white-space:nowrap\">Taken 12:04</span></div><div style=\"display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1.4px solid var(--wf-line)\"><div style=\"min-width:0\"><strong>Metformin</strong><br/><small>1 tablet · 9:00 PM</small></div><span class=\"wf-pill\" style=\"color:var(--wf-ok);white-space:nowrap\">Taken 9:01</span></div><small>Five more days, then:</small><button style=\"width:100%;padding:12px\">Load more</button></div>"} />
+</Artboard>
+
+<Annotation id="note-person" targetId="person" placement="right" title="Today above yesterday">
+The check a caretaker makes in real life. Rows can't be pressed. "Not logged" is used instead of "Missed" because the phone may be offline.
+</Annotation>
+
+<Artboard id="loading" label="Loading" surface="mobile" x={2000} y={1500} height={860}>
+  <Screen surface="mobile" skeleton={true} html={"<div style=\"display:flex;flex-direction:column;gap:14px;padding:18px;height:100%;box-sizing:border-box\"><div style=\"background:var(--wf-line);width:30%;height:12px;border-radius:4px\"></div><div style=\"background:var(--wf-line);width:45%;height:30px;border-radius:4px\"></div><div style=\"background:var(--wf-line);width:55%;height:12px;border-radius:4px\"></div><div style=\"display:flex;justify-content:space-between;align-items:center;padding:12px 0\"><div style=\"display:flex;flex-direction:column;gap:8px;width:55%\"><div style=\"background:var(--wf-line);width:70%;height:16px;border-radius:4px\"></div><div style=\"background:var(--wf-line);width:100%;height:12px;border-radius:4px\"></div></div><div style=\"background:var(--wf-line);width:84px;height:28px;border-radius:4px\"></div></div><div style=\"display:flex;justify-content:space-between;align-items:center;padding:12px 0\"><div style=\"display:flex;flex-direction:column;gap:8px;width:55%\"><div style=\"background:var(--wf-line);width:70%;height:16px;border-radius:4px\"></div><div style=\"background:var(--wf-line);width:100%;height:12px;border-radius:4px\"></div></div><div style=\"background:var(--wf-line);width:84px;height:28px;border-radius:4px\"></div></div><div style=\"display:flex;justify-content:space-between;align-items:center;padding:12px 0\"><div style=\"display:flex;flex-direction:column;gap:8px;width:55%\"><div style=\"background:var(--wf-line);width:70%;height:16px;border-radius:4px\"></div><div style=\"background:var(--wf-line);width:100%;height:12px;border-radius:4px\"></div></div><div style=\"background:var(--wf-line);width:84px;height:28px;border-radius:4px\"></div></div><div style=\"display:flex;justify-content:space-between;align-items:center;padding:12px 0\"><div style=\"display:flex;flex-direction:column;gap:8px;width:55%\"><div style=\"background:var(--wf-line);width:70%;height:16px;border-radius:4px\"></div><div style=\"background:var(--wf-line);width:100%;height:12px;border-radius:4px\"></div></div><div style=\"background:var(--wf-line);width:84px;height:28px;border-radius:4px\"></div></div><div style=\"display:flex;justify-content:space-between;align-items:center;padding:12px 0\"><div style=\"display:flex;flex-direction:column;gap:8px;width:55%\"><div style=\"background:var(--wf-line);width:70%;height:16px;border-radius:4px\"></div><div style=\"background:var(--wf-line);width:100%;height:12px;border-radius:4px\"></div></div><div style=\"background:var(--wf-line);width:84px;height:28px;border-radius:4px\"></div></div><div style=\"display:flex;justify-content:space-between;align-items:center;padding:12px 0\"><div style=\"display:flex;flex-direction:column;gap:8px;width:55%\"><div style=\"background:var(--wf-line);width:70%;height:16px;border-radius:4px\"></div><div style=\"background:var(--wf-line);width:100%;height:12px;border-radius:4px\"></div></div><div style=\"background:var(--wf-line);width:84px;height:28px;border-radius:4px\"></div></div></div>"} />
+</Artboard>
+
+<Annotation id="note-loading" targetId="loading" placement="right" title="Skeleton">
+Appears after 300 ms, at the same row height as the loaded screen. Older days are requested only after Load more.
+</Annotation>
+
+</Section>
+
+<Section id="section-3" title="Connecting">
+
+<Artboard id="share" label="Share my link" surface="mobile" x={0} y={3000} height={860}>
+  <Screen surface="mobile" html={"<div style=\"display:flex;flex-direction:column;gap:14px;padding:18px;height:100%;box-sizing:border-box\"><h1>Share my link</h1><p>Send this to someone you trust. They can ask to care for you, and you decide.</p><div style=\"align-self:center;width:170px;height:170px;border:1.4px solid var(--wf-line);display:flex;align-items:center;justify-content:center\"><small>QR code</small></div><div style=\"text-align:center\"><strong>ana.reyes</strong></div><button class=\"primary\" style=\"width:100%;padding:12px\">Share</button><button style=\"width:100%;padding:12px\">Copy link</button><div style=\"text-align:center\"><a href=\"#\" style=\"padding:8px 0\">Close</a></div></div>"} />
+</Artboard>
+
+<Annotation id="note-share" targetId="share" placement="right" title="Link or QR">
+Carries the username and a key check. It gives no access by itself.
+</Annotation>
+
+<Artboard id="add" label="Add someone" surface="mobile" x={1000} y={3000} height={860}>
+  <Screen surface="mobile" html={"<div style=\"display:flex;flex-direction:column;gap:14px;padding:18px;height:100%;box-sizing:border-box\"><a href=\"#\" style=\"padding:8px 0\">People</a><div><h1>ana.reyes</h1><small>On Tabs Meds</small></div><h2>Care for ana.reyes</h2><p>If they allow it, you can see their meds for today and their history. You can't change anything.</p><button class=\"primary\" style=\"width:100%;padding:12px\">Ask to care for ana.reyes</button><hr/><h2>Let ana.reyes care for you</h2><p>They will see all your meds and your whole history.</p><button style=\"width:100%;padding:12px\">Ask ana.reyes to be your caretaker</button></div>"} />
+</Artboard>
+
+<Annotation id="note-add" targetId="add" placement="right" title="Two directions">
+Each direction is a separate link, so caring for someone shares nothing of yours.
+</Annotation>
+
+<Artboard id="approve" label="Approve" surface="mobile" x={2000} y={3000} height={860}>
+  <Screen surface="mobile" html={"<div style=\"display:flex;flex-direction:column;gap:14px;padding:18px;height:100%;box-sizing:border-box\"><h1>carlo_r wants to care for you</h1><p>If you allow this, carlo_r can see:</p><ul style=\"margin:0;padding-left:20px;line-height:1.7\"><li>every med you have, with its times</li><li>what you logged, today and before</li></ul><p>carlo_r can't log or change anything. You can remove them at any time.</p><a href=\"#\" style=\"padding:8px 0\">Check it's really them</a><div style=\"flex:1\"></div><button class=\"primary\" style=\"width:100%;padding:12px\">Allow</button><button style=\"width:100%;padding:12px\">Decline</button></div>"} />
+</Artboard>
+
+<Annotation id="note-approve" targetId="approve" placement="right" title="The watched person decides">
+What will be seen comes before Allow.
+</Annotation>
+
+</Section>
+
+</DesignBoard>

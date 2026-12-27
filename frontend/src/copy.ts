@@ -34,6 +34,7 @@ export const copy = {
     today: 'Today',
     meds: 'Meds',
     history: 'History',
+    people: 'People', // only while signed in
     settings: 'Settings',
   },
 
@@ -52,6 +53,11 @@ export const copy = {
     yesterday: 'Yesterday',
     everyDay: 'Every day',
     asNeeded: 'As needed',
+    // How long ago, for "Backed up 5 min ago" (text/ago.ts).
+    justNow: 'just now',
+    minutesAgo: (minutes: number) => `${minutes}\u00a0min ago`,
+    hoursAgo: (hours: number) => (hours === 1 ? '1 hour ago' : `${hours} hours ago`),
+    daysAgo: (days: number) => (days === 1 ? '1 day ago' : `${days} days ago`),
     everyHoursFrom: (hours: number, time: string) =>
       hours === 1 ? `Every hour from ${time}` : `Every ${hours} hours from ${time}`,
     until: (date: string) => `until ${date}`, // "until 7 Dec"
@@ -369,7 +375,12 @@ export const copy = {
     source: 'Free and open source',
     donate: 'Donate',
     newTab: '(opens in a new tab)',
-    privacy: 'No account. No ads. Your meds never leave this phone readable.',
+    privacy: 'No account needed. No ads. Your meds never leave this phone readable.',
+    // The same lines while signed in to an account.
+    dataNoteSignedIn:
+      'Your meds are on this device and in your encrypted backup. Restoring a file replaces the meds on every device you use. Deleting all data clears this device and signs you out.',
+    privacySignedIn: 'No ads. Your meds are encrypted on this device before they are backed up. Only you and your caretakers can read them.',
+    deletedSignedIn: 'All data deleted from this device. Your online backup is still there.',
   },
 
   // owner: Track I
@@ -445,5 +456,232 @@ export const copy = {
     goTo: (screen: string) => `Go to ${screen}`,
     // The menu's search could not load (offline before the app had saved it, or an old version).
     loadFailed: "Couldn't open the menu. Check your connection.", // DRAFT
+  },
+
+  // owner: accounts, order 5 (plans/accounts)
+  account: {
+    heading: 'Account',
+    // The offer, once, on Today.
+    offerTitle: "Back up your meds so you don't lose them.",
+    offerBody: 'An account keeps a copy only you can read. It also lets someone you trust check on your meds.',
+    create: 'Create an account',
+    haveOne: 'I have an account',
+    notNow: 'Not now',
+    // Create an account, step 1.
+    createTitle: 'Create an account',
+    username: 'Username',
+    usernameHint: "3 to 20 letters or numbers. People use it to find you, and you can't change it later.",
+    password: 'Password',
+    passwordHint: 'At least 10 characters. Nobody can reset it for you, so the next step gives you a recovery code.',
+    show: 'Show password',
+    hide: 'Hide password',
+    continue: 'Continue',
+    makingKeys: 'Making your keys\u2026',
+    // Step 2: the recovery code.
+    codeTitle: 'Save your recovery code',
+    codeBody: "If you forget your password, this code is the only way back to your backup. We can't see it or send it again.",
+    codeName: 'Recovery code',
+    codeGroup: (group: number, of: number) => `Group ${group} of ${of}`, // for screen readers, before each group
+    copyCode: 'Copy',
+    copied: 'Copied.',
+    copyFailed: "Couldn't copy it. Write it down, or save it as a file.",
+    saveFile: 'Save as a file',
+    savedFile: (fileName: string) => `Saved ${fileName}.`,
+    saveFileFailed: "Couldn't save the file. Copy the code, or write it down.",
+    codeFileName: 'tabs-meds-recovery-code.txt',
+    codeFileText: (username: string, code: string) =>
+      `Tabs Meds recovery code\nUsername: ${username}\nCode: ${code}\n\nKeep this somewhere safe. Anyone with this code can open your backup.\n`,
+    confirmLast: 'Type the last group to confirm',
+    confirmWrong: "That isn't the last group. Check the code above.",
+    finish: 'Finish',
+    finishing: 'Creating your account\u2026',
+    finishNote: 'Your account is created when you finish.',
+    created: "You're set. Your meds are backed up.",
+    // Sign in.
+    signInTitle: 'Sign in',
+    signIn: 'Sign in',
+    signingIn: 'Signing in\u2026',
+    forgot: 'I forgot my password',
+    joinNote: 'The meds on this phone stay, and join the ones in your account.',
+    signedIn: (username: string) => `Signed in as ${username}.`,
+    // Use the recovery code.
+    recoverTitle: 'Use your recovery code',
+    code: 'Recovery code',
+    codeHint: 'The 25 letters and numbers you saved when you made the account.',
+    newPassword: 'New password',
+    newPasswordHint: 'At least 10 characters.',
+    recover: 'Set new password',
+    recovering: 'Opening your backup\u2026',
+    recovered: 'New password set.',
+    recoveredNotSet: "You're signed in, but the new password didn't save. Set it here in Settings.",
+    // What went wrong, next to the field or above the button.
+    errors: {
+      usernameShape: 'Use 3 to 20 letters or numbers, starting with a letter. A dot or underscore can go in the middle.',
+      passwordShort: (min: number) => `Use at least ${min} characters.`,
+      passwordLong: (max: number) => `Use at most ${max} characters.`,
+      codeShape: 'Check the code. It has 5 groups of 5.',
+      taken: 'Someone already has that username. Try another one.',
+      wrong: "That username and password don't match.",
+      wrongCode: "That username and code don't match.",
+      offline: "Couldn't reach Tabs. Check your connection and try again.",
+      busy: 'Too many tries. Wait a minute, then try again.',
+      failed: "That didn't work. Please try again.",
+    },
+    // Settings, signed out.
+    settingsLine: 'Keep an encrypted backup, and let someone you trust check on your meds.',
+    // Settings, signed in.
+    backedUp: (ago: string) => `Backed up ${ago}`, // "Backed up 5 min ago"
+    notBackedUp: 'Not backed up yet',
+    changePassword: 'Change password',
+    changePasswordBody: 'Your other devices are signed out. You sign in there again with the new password.',
+    changePasswordSave: 'Save new password',
+    changePasswordDone: 'New password saved.',
+    newCode: 'New recovery code',
+    newCodeBody: 'You get a new code, and the old one stops working.',
+    newCodeMake: 'Make a new code',
+    newCodeDone: 'Your new recovery code works now.',
+    newCodeSaved: 'I saved it',
+    signOut: 'Sign out',
+    signedOutToast: 'Signed out. Your meds are still on this phone.',
+    signedOutLine: 'You were signed out. Your meds are safe on this phone.',
+    signInAgain: 'Sign in again',
+    updateNeeded: 'Reload Tabs to keep backing up.',
+    reload: 'Reload',
+    deleteAccount: 'Delete account',
+    deleteTitle: 'Delete your account?',
+    deleteBody:
+      "This erases your online backup and ends your caretakers' access, on every device. It can't be undone. The meds on this phone stay.",
+    deleteConfirm: (username: string) => `Type ${username} to confirm`,
+    deleteMismatch: "That isn't your username.",
+    deletePermanently: 'Delete account',
+    keepAccount: 'Keep my account',
+    deleted: 'Account deleted. Your meds are still on this phone.',
+    // What the server can and can't see, on the account screens.
+    whatWeSeeTitle: 'What we can see',
+    whatWeSee: [
+      'We can never read your meds, amounts, doses or history.',
+      'We can see your username, who cares for whom, when your devices sync, and which dates have entries.',
+      'If you turn on alerts for a caretaker, we also see your reminder times and whether each one was logged. Never which med.',
+    ],
+  },
+
+  // owner: accounts, order 6 (plans/accounts)
+  people: {
+    title: 'People',
+    // The search on top: the exact username, never a guess while typing.
+    search: 'Find someone by username',
+    find: 'Find',
+    finding: 'Finding\u2026',
+    // Requests waiting for me.
+    requests: 'Waiting for you',
+    wantsToCare: (name: string) => `${name} wants to care for you`,
+    wantsYourCare: (name: string) => `${name} asks you to care for them`,
+    review: 'Review',
+    // Requests I sent.
+    waitingFor: (name: string) => `Waiting for ${name} to allow it`,
+    cancelRequest: 'Cancel request',
+    // The people I care for, each with their latest med update.
+    careFor: 'People you care for',
+    latestTaken: (med: string, time: string) => `${med}, taken ${time}`,
+    latestSkipped: (med: string, time: string) => `${med}, skipped ${time}`,
+    latestNotLogged: (med: string, time: string) => `${med} ${time}, not logged yet`,
+    noUpdateYet: 'No doses in the last two days',
+    updateFailed: "Couldn't load the latest update",
+    remindersOff: "You won't get alerts here until reminders are on.",
+    turnOnReminders: 'Turn on reminders',
+    // The people who see my meds.
+    caretakers: 'Your caretakers',
+    alerts: "Alert if I haven't logged",
+    alertsFor: (name: string) => `Alert ${name} if I haven't logged`, // the switch's name for screen readers
+    alertsHint: 'About an hour after a dose time. It says you have not logged it, never which med.',
+    remove: 'Remove',
+    removeName: (name: string) => `Remove ${name}`,
+    removed: (name: string) => `${name} can no longer see your meds.`,
+    empty: 'Share your link with someone you trust, or find them by username.',
+    // Share my link.
+    share: 'Share my link',
+    shareTitle: 'Share my link',
+    shareBody: 'Send this to someone you trust. They can ask to care for you, and you decide.',
+    qrName: (username: string) => `QR code with the link to ${username}`,
+    shareButton: 'Share',
+    shareText: (username: string) => `Find me on Tabs Meds: ${username}`,
+    copyLink: 'Copy link',
+    linkCopied: 'Link copied.',
+    copyFailed: "Couldn't copy it.",
+    // One person, before we are linked.
+    onTabs: 'On Tabs Meds',
+    careTitle: (name: string) => `Care for ${name}`,
+    careBody: "If they allow it, you can see their meds for today and their history. You can't change anything.",
+    askToCare: (name: string) => `Ask to care for ${name}`,
+    letTitle: (name: string) => `Let ${name} care for you`,
+    letBody: (name: string) => `${name} will see all your meds and your whole history.`,
+    askToBeCaretaker: (name: string) => `Ask ${name} to be your caretaker`,
+    asked: (name: string) => `Asked. ${name} decides next.`,
+    thisIsYou: 'This is you.',
+    alreadyCaring: (name: string) => `You already care for ${name}.`,
+    alreadyCaretaker: (name: string) => `${name} is already your caretaker.`,
+    signInFirst: (name: string) => `Sign in to connect with ${name}.`,
+    copyUsername: 'Copy username',
+    usernameCopied: 'Username copied.',
+    homeScreenHint: 'If Tabs is on your home screen, open it there and search for this username.',
+    // Approving someone who wants to care for me.
+    approveTitle: (name: string) => `${name} wants to care for you`,
+    approveLead: (name: string) => `If you allow this, ${name} can see:`,
+    approveList: ['every med you have, with its times', 'what you logged, today and before'],
+    approveLimits: (name: string) => `${name} can't log or change anything. You can remove them at any time.`,
+    checkReally: "Check it's really them",
+    safetyCode: 'Safety code',
+    safetyBody: (name: string) => `Ask ${name} to read theirs to you. If both codes match, it's really them.`,
+    allow: 'Allow',
+    decline: 'Decline',
+    allowed: (name: string) => `${name} can now see your meds.`,
+    declined: 'Declined.',
+    // Approving someone who asks me to care for them.
+    approveCareTitle: (name: string) => `Care for ${name}?`,
+    approveCareBody: (name: string) => `You will see ${name}'s meds and history. They don't see yours.`,
+    accept: 'Accept',
+    // One person I care for.
+    updated: (ago: string) => `Updated ${ago}`, // "Updated 5 min ago"
+    neverUpdated: 'No update yet',
+    noUpdateSince: (when: string) => `No update since ${when}`,
+    offline: (ago: string) => `You're offline. Last loaded ${ago}.`,
+    loadFailed: "Couldn't load this. Check your connection and try again.",
+    tryAgain: 'Try again',
+    loading: 'Loading',
+    progress: (taken: number, total: number) => `${taken} of ${total} taken`,
+    notLogged: 'Not logged', // never "Missed": their phone may be offline
+    nothingThatDay: 'Nothing scheduled',
+    noMeds: (name: string) => `${name} has no meds yet.`,
+    localTime: (name: string) => `Times are ${name}'s local time.`,
+    loadMore: 'Load more',
+    loadingMore: 'Loading\u2026',
+    moreLoaded: (days: number) => (days === 1 ? '1 more day' : `${days} more days`),
+    start: 'That is everything.',
+    nameFor: (username: string) => `Name for ${username}`,
+    nameHint: 'Only you see this name, on this device.',
+    saveName: 'Save name',
+    nameSaved: 'Name saved.',
+    stopCaring: (name: string) => `Stop caring for ${name}`,
+    stopped: (name: string) => `You no longer see ${name}'s meds.`,
+    gone: "You can't see this person's meds any more.",
+    backToPeople: 'Back to People',
+    // What went wrong.
+    errors: {
+      notFound: 'Nobody has that username. Check the spelling.',
+      usernameShape: 'Type the whole username, like ana.reyes.',
+      already: "You're already connected, or a request is waiting.",
+      limit: "You've reached the most people you can connect with.",
+      keyMismatch: "This isn't the account the link was made for. Ask them to send you a new link, and don't go on until it works.",
+      offline: "Couldn't reach Tabs. Check your connection and try again.",
+      busy: 'Too many tries. Wait a minute, then try again.',
+      failed: "That didn't work. Please try again.",
+    },
+  },
+
+  // owner: accounts, order 7 (plans/accounts)
+  alerts: {
+    // The notification a caretaker gets. Never "missed": the phone may be offline.
+    notLogged: (name: string, time: string) => `${name} hasn't logged the ${time} dose yet.`,
+    body: 'Tap to see their day.',
   },
 } as const

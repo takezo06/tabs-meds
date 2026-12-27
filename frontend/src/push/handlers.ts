@@ -5,6 +5,7 @@ import { snoozeDose } from '../data/snoozes'
 import { db } from '../db/db'
 import { enqueue, flushOutbox } from '../sync/outbox'
 import { queueRulesIfZoneChanged } from '../sync/timeZone'
+import type { AlertNote } from './alerts'
 import type { ReminderNote } from './reminder'
 
 // What the service worker (sw.ts) does when a reminder's button is pressed, and when the browser
@@ -14,15 +15,23 @@ import type { ReminderNote } from './reminder'
 
 type NoteDose = ReminderNote['doses'][number]
 
-/** What a reminder carries in its notification's data: the doses it names and the page a tap opens. */
-export type NoteData = Pick<ReminderNote, 'doses' | 'url'>
+/** What a notification carries in its data: the doses a reminder names (a caretaker's alert has none) and the page a tap opens. */
+export type NoteData = Pick<ReminderNote, 'doses'> & { url: ReminderNote['url'] | AlertNote['url'] }
+
+/** A person's page, as an alert opens it: /people/ and the link's UUID, nothing else. */
+const PERSON_URL = /^\/people\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 
 /** A notification's data as NoteData. Anything malformed (an old or foreign notification) reads as no doses and Today. */
 export function noteData(data: unknown): NoteData {
   if (typeof data !== 'object' || data === null) return { doses: [], url: '/today' }
   const { doses, url } = data as { doses?: unknown; url?: unknown }
   const valid = Array.isArray(doses) && doses.every(isNoteDose)
-  return { doses: valid ? doses.map(({ medId, slotAt }: NoteDose) => ({ medId, slotAt })) : [], url: url === '/missed' ? '/missed' : '/today' }
+  return { doses: valid ? doses.map(({ medId, slotAt }: NoteDose) => ({ medId, slotAt })) : [], url: noteUrl(url) }
+}
+
+function noteUrl(url: unknown): NoteData['url'] {
+  if (url === '/missed') return '/missed'
+  return typeof url === 'string' && PERSON_URL.test(url) ? (url as AlertNote['url']) : '/today'
 }
 
 function isNoteDose(value: unknown): value is NoteDose {

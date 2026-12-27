@@ -193,8 +193,13 @@ describe('results', () => {
     [413, 'rejected'],
   ] as const)('a %i is %s', async (status, kind) => {
     const { f } = recorder(() => json({ error: { code: 'x', message: 'y' } }, status))
-    expect(await deleteSnooze(dev, SNOOZE_ID, f)).toEqual({ ok: false, kind, status })
-    expect(await getVapidKey(f)).toEqual({ ok: false, kind, status })
+    expect(await deleteSnooze(dev, SNOOZE_ID, f)).toEqual({ ok: false, kind, status, code: 'x' })
+    expect(await getVapidKey(f)).toEqual({ ok: false, kind, status, code: 'x' })
+  })
+
+  it('an error without a code in it has none', async () => {
+    const { f } = recorder(() => new Response('Bad gateway', { status: 502 }))
+    expect(await getVapidKey(f)).toStrictEqual({ ok: false, kind: 'retry', status: 502 })
   })
 
   it('a fetch that rejects is network', async () => {
