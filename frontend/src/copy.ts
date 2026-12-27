@@ -154,7 +154,6 @@ export const copy = {
   missed: {
     title: 'Missed dose', // DRAFT
     youMissed: (time: string) => `You missed your ${time} dose.`,
-    question: 'Take it now or skip it?',
     notSure: 'Not sure what to do? Ask your pharmacist or doctor.',
     take: 'Take it now',
     skip: 'Skip this dose',

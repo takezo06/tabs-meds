@@ -100,8 +100,6 @@ describe('Missed dose: one at a time', () => {
 
     const first = await findMissedHeading(at('21:00', '2026-12-04'))
     expect(screen.getByText(copy.missed.position(1, 3))).toBeInTheDocument()
-    expect(screen.getByText(copy.status.missed)).toBeInTheDocument()
-    expect(screen.getByText(copy.missed.question)).toBeInTheDocument()
     expect(screen.getByText('Metformin')).toBeInTheDocument()
     expect(screen.getByText(/1 tablet/)).toHaveTextContent('1 tablet · after breakfast')
     expect(screen.getByRole('img', { name: /oval/i })).toBeInTheDocument()
@@ -109,7 +107,9 @@ describe('Missed dose: one at a time', () => {
     expect(button(copy.missed.take)).toHaveClass('button-primary', 'button-large')
     expect(button(copy.missed.skip)).toHaveClass('button-secondary')
     expect(button(copy.missed.reviewLater)).toHaveClass('button-quiet')
-    expect(screen.getByRole('link', { name: copy.nav.today })).toHaveAttribute('href', '/today')
+    // Said once each: the heading says "missed", Review later is the one way out.
+    expect(screen.queryByText(copy.status.missed)).toBeNull()
+    expect(screen.queryByRole('link')).toBeNull()
     expect(first).toBe(heading())
   })
 
@@ -308,10 +308,6 @@ describe('Missed dose: leaving keeps history tidy (E) and other ways to leave (F
     await leaveThenGoBack(() => fireEvent.click(button(copy.missed.reviewLater)))
   })
 
-  it('the back link replaces it too', async () => {
-    await leaveThenGoBack(() => fireEvent.click(screen.getByRole('link', { name: copy.nav.today })))
-  })
-
   it('leaving for another screen counts as review (the tab bar is not on this screen; any route does)', async () => {
     await db.meds.add(amlodipine)
     renderMissed()
@@ -376,17 +372,6 @@ describe('Missed dose: leaving counts as Review later', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Today stand-in' })).toBeInTheDocument()
     await waitFor(async () => expect(await getSetting('missedReviewedUntil')).toBe(at('13:00')))
     expect(await db.doseLogs.count()).toBe(0)
-  })
-
-  it('the back link does the same', async () => {
-    await db.meds.add(amlodipine)
-    renderMissed()
-    await findMissedHeading(at('13:00'))
-
-    fireEvent.click(screen.getByRole('link', { name: copy.nav.today }))
-
-    expect(location.pathname).toBe('/today')
-    await waitFor(async () => expect(await getSetting('missedReviewedUntil')).toBe(at('13:00')))
   })
 
   it("the browser's back does the same", async () => {

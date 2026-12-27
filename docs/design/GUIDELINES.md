@@ -91,15 +91,15 @@ All doses today
 ### Missed dose (light), full screen
 
 ```
-← Today
-(! Missed)
 You missed your 8 AM dose.            (32 / 800)
-Take it now or skip it?
 [icon] Metformin · 1 tablet · after breakfast
 Not sure what to do? Ask your pharmacist or doctor.
 [        Take it now        ]
 [      Skip this dose       ]
+         Review later
 ```
+
+The build leaves out the kit's back link, Missed chip and "Take it now or skip it?": the heading, the buttons and Review later already say them.
 
 ### All done (dark)
 
