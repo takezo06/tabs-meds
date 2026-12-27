@@ -228,7 +228,6 @@ The full contract, with every route, table and key, is `plans/accounts/contract.
 
 ## 8. Open
 
-- Logo final artwork (the kit's mark is final in direction; export to SVG and PNG at build time).
 - Final copy for onboarding, the permission screen, the account offer and recovery.
 
 - Launch decisions (not now): domain, app stores, trademark filing.
