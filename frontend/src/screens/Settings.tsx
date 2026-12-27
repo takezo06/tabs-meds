@@ -19,7 +19,7 @@ import { Button } from '../ui/Button'
 import { ChoiceGroup, type Choice } from '../ui/ChoiceGroup'
 import { IconAlert } from '../ui/icons'
 import { Page } from '../ui/Page'
-import { applyTheme } from '../ui/theme'
+import { fadeToTheme } from '../ui/theme'
 import { useToast } from '../ui/Toast'
 import { FINE_POINTER, useMediaQuery } from '../ui/useMediaQuery'
 import './settings.css'
@@ -184,9 +184,9 @@ export function SettingsScreen(): JSX.Element {
 
   const chooseTheme = (next: Settings['theme']) => {
     const previous = theme
-    applyTheme(next)
+    fadeToTheme(next)
     // Not saved: back to the theme that is stored (or, if even that can't be read, the one shown before).
-    saveSetting('theme', next, () => void getSetting('theme').then(applyTheme, () => applyTheme(previous)))
+    saveSetting('theme', next, () => void getSetting('theme').then(fadeToTheme, () => fadeToTheme(previous)))
   }
 
   const saveBackup = async () => {

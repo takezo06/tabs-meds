@@ -72,6 +72,11 @@
   overflow-wrap: break-word;
   font-variant-numeric: tabular-nums;
 }
+/* A box of its own, so the words can move in (Stepper.tsx). */
+.medform-stepper-words {
+  display: inline-block;
+  max-width: 100%;
+}
 @container stepper (width < 16rem) {
   .medform-stepper-value {
     flex-basis: 100%;

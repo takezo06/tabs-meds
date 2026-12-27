@@ -50,12 +50,21 @@
   --dur-draw: 600ms;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-spring: var(--ease-out);
+  --ease-glide: cubic-bezier(0.22, 1, 0.36, 1); /* things that travel: no overshoot */
+  --dur-glide: 380ms; /* the tab pill, a progress step, a new row */
+  --dur-screen: 200ms; /* a change of screen */
+
+  /* Large type sits a little tighter; body text keeps the font's own spacing. */
+  --tracking-display: -0.02em;
+  --tracking-title: -0.01em;
 }
 
 /* A damped spring, about 8% overshoot, where linear() easing exists. */
 @supports (transition-timing-function: linear(0, 1)) {
   :root {
     --ease-spring: linear(0, 0.063, 0.21, 0.393, 0.576, 0.739, 0.869, 0.965, 1.028, 1.064, 1.079, 1.079, 1.07, 1.056, 1.041, 1.027, 1.015, 1.006, 1, 0.996, 0.994, 0.994, 1);
+    /* Critically damped: it arrives and stops. */
+    --ease-glide: linear(0, 0.055, 0.174, 0.312, 0.444, 0.562, 0.661, 0.741, 0.805, 0.854, 0.892, 0.921, 0.943, 0.96, 0.972, 0.981, 0.987, 0.992, 0.996, 0.998, 1);
   }
 }
 
@@ -67,6 +76,7 @@
 
   --color-bg: #fafaf7;
   --color-surface: #ffffff;
+  --color-bar: rgb(255 255 255 / 0.88); /* the tab bar's glass, over a blur of the page: surface, see-through */
   --color-surface-muted: #f3f4f6; /* med icon badges, disabled buttons, quiet fills */
   --color-border: #e5e7eb; /* decorative dividers and card edges: 1.24 on surface, 1.18 on bg */
   --color-control-border: #7d8590; /* picked: edges of controls (secondary button): 3.73 on surface, 3.57 on bg, 3.39 on surface-muted */
@@ -125,6 +135,7 @@
 
     --color-bg: #0b1620;
     --color-surface: #16212b;
+    --color-bar: rgb(22 33 43 / 0.88);
     --color-surface-muted: #222e3a; /* picked */
     --color-border: #2c3a47; /* picked: decorative, as in light: 1.40 on surface, 1.57 on bg */
     --color-control-border: #76838f; /* picked: 4.21 on surface, 4.71 on bg, 3.56 on surface-muted */
@@ -175,6 +186,7 @@
 
   --color-bg: #0b1620;
   --color-surface: #16212b;
+  --color-bar: rgb(22 33 43 / 0.88);
   --color-surface-muted: #222e3a; /* picked */
   --color-border: #2c3a47; /* picked: decorative, as in light: 1.40 on surface, 1.57 on bg */
   --color-control-border: #76838f; /* picked: 4.21 on surface, 4.71 on bg, 3.56 on surface-muted */

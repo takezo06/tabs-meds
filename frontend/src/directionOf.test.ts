@@ -1,0 +1,18 @@
+import { describe, expect, it } from 'vitest'
+import { directionOf, type Route } from './router'
+
+const cases: [Route, Route, 'forward' | 'back'][] = [
+  [{ name: 'today' }, { name: 'history' }, 'forward'],
+  [{ name: 'settings' }, { name: 'meds' }, 'back'],
+  [{ name: 'settings' }, { name: 'medNew' }, 'forward'],
+  [{ name: 'medEdit', id: 'a' }, { name: 'meds' }, 'back'],
+  // Back to a tab further right is still a way out.
+  [{ name: 'missed' }, { name: 'settings' }, 'back'],
+  [{ name: 'medNew' }, { name: 'reminders' }, 'forward'],
+]
+
+describe('directionOf', () => {
+  it.each(cases)('%o to %o goes %s', (from, to, way) => {
+    expect(directionOf(from, to)).toBe(way)
+  })
+})

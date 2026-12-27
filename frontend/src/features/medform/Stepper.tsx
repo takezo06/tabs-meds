@@ -1,7 +1,8 @@
-import { useId, type JSX } from 'react'
+import { useId, useRef, type JSX } from 'react'
 import { copy } from '../../copy'
 import { Button } from '../../ui/Button'
 import { IconAlert } from '../../ui/icons'
+import { useEnterOnChange } from '../../ui/useEnterOnChange'
 import './medform.css'
 
 /**
@@ -29,6 +30,14 @@ export function Stepper({
 }): JSX.Element {
   const labelId = useId()
   const errorId = useId()
+  // The words come from the side of the button pressed: up from below for more, down from above for less.
+  const words = useRef<HTMLSpanElement>(null)
+  const direction = useRef(1)
+  useEnterOnChange(words, valueText, () => ({ y: 10 * direction.current }))
+  const press = (way: 1 | -1, act: () => void) => () => {
+    direction.current = way
+    act()
+  }
   return (
     <div
       role="group"
@@ -41,16 +50,18 @@ export function Stepper({
         {label}
       </span>
       <div className="medform-stepper">
-        <Button variant="secondary" onPress={onLess}>
+        <Button variant="secondary" onPress={press(-1, onLess)}>
           <span className="medform-stepper-sign" aria-hidden="true">
             {copy.meds.minusSign}
           </span>
           <span className="visually-hidden">{lessLabel}</span>
         </Button>
         <output className="medform-stepper-value" aria-live="polite">
-          {valueText}
+          <span ref={words} className="medform-stepper-words">
+            {valueText}
+          </span>
         </output>
-        <Button variant="secondary" onPress={onMore}>
+        <Button variant="secondary" onPress={press(1, onMore)}>
           <span className="medform-stepper-sign" aria-hidden="true">
             {copy.meds.plusSign}
           </span>

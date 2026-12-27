@@ -1,4 +1,4 @@
-import { useId, type JSX } from 'react'
+import { useId, useRef, type JSX } from 'react'
 import { copy } from '../../copy'
 import { formatAmount, formatTime, lookLabel } from '../../text/format'
 import type { Dose } from '../../domain/types'
@@ -7,6 +7,7 @@ import { IconCheck } from '../../ui/icons'
 import { MedIcon } from '../../ui/MedIcon'
 import { SkeletonBlock } from '../../ui/Skeleton'
 import { StatusChip } from '../../ui/StatusChip'
+import { useEnterOnChange } from '../../ui/useEnterOnChange'
 import type { DoseActions } from './actions'
 import { pressKey, useNextActions } from './nextActions'
 import { usePressGuard } from './pressGuard'
@@ -30,6 +31,13 @@ export function NextCard({
 }): JSX.Element {
   const titleId = useId()
   const { doses } = group
+  // The next slot rises into the card, from the list of doses under it; an earlier one (Undo) comes back
+  // down from above. The card and its buttons stay put.
+  const title = useRef<HTMLHeadingElement>(null)
+  const meds = useRef<HTMLUListElement>(null)
+  const enter = (before: number, after: number) => ({ y: after > before ? 16 : -16 })
+  useEnterOnChange(title, group.slotAt, enter)
+  useEnterOnChange(meds, group.slotAt, enter)
   const several = doses.length > 1
   // Take (or Take all) and Snooze, with their guards: shared with the command menu (nextActions.ts).
   const { take, snooze } = useNextActions(group, actions)
@@ -43,12 +51,12 @@ export function NextCard({
   return (
     <section className="next-card" aria-labelledby={titleId}>
       <div className="next-head">
-        <h2 id={titleId} className="next-title">
+        <h2 ref={title} id={titleId} className="next-title">
           {copy.today.next(time(group.slotAt))}
         </h2>
         {due ? <StatusChip status="due" /> : null}
       </div>
-      <ul className="next-meds">
+      <ul ref={meds} className="next-meds">
         {doses.map((dose) => (
           <li key={dose.med.id} className="next-med">
             <MedIcon look={dose.med.look} label={lookLabel(dose.med.look, dose.med.unit)} size={48} />

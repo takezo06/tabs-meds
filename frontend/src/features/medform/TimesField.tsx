@@ -6,6 +6,7 @@ import { formatLocalTime, hourCycleOf } from '../../text/format'
 import { Button } from '../../ui/Button'
 import { IconAlert } from '../../ui/icons'
 import { TimeInput } from '../../ui/TimeInput'
+import { useChangeCount } from '../../ui/useChangeCount'
 import { newTimeEntry, nextRoundHour, sameEntries, tidyTimes, type TimeEntry } from './draft'
 import './medform.css'
 
@@ -32,6 +33,7 @@ export function TimesField({
   // The time just added takes focus when it first shows; kept here, so a step shown
   // again never pulls focus back to it.
   const [added, setAdded] = useState<string | null>(null)
+  const live = useChangeCount(times.length) > 0 // a time added from here on settles in (medform.css)
   const hasEmpty = times.some((entry) => entry.value === null)
   const listError = errorMessage && !hasEmpty ? errorMessage : undefined
 
@@ -72,7 +74,7 @@ export function TimesField({
         {copy.meds.times}
       </span>
       {times.length > 0 ? (
-        <ul className="medform-times">
+        <ul className="medform-times" data-live={live || undefined}>
           {times.map((entry, index) => (
             <li key={entry.id} className="medform-time">
               <TimeInput

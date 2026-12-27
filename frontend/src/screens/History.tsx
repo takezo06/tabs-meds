@@ -176,7 +176,8 @@ export function HistoryScreen(): JSX.Element {
   const showSkeleton = useDelayed(searching)
 
   return (
-    <div className="history" ref={root}>
+    // After Show earlier, the days it adds settle in (history.css).
+    <div className="history" ref={root} data-live={wantBelow !== null || undefined}>
       <Page title={copy.history.title} busy={searching}>
         {searching ? (
           showSkeleton ? (
