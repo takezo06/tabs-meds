@@ -170,7 +170,7 @@ All text and essential icons must meet WCAG AA contrast (4.5:1 for body text, 3:
 
 ### Logo and icon
 
-**Decided:** the app icon is the main logo: the white and light blue capsule on the teal tile, its halves split by a check-shaped seam. It is used for the app, the browser tab and the README. Files: `frontend/public/icon.svg`, `icon-maskable.svg` (Android) and `apple-touch-icon.png` (iPhone). Artwork rules: [design/GUIDELINES.md](./design/GUIDELINES.md) "Logo".
+**Decided:** the app icon is the main logo: a white pill with a teal check, on the teal tile. It is used for the app, the browser tab and the README. Files: `frontend/public/icon.svg`, `icon-maskable.svg` (Android) and `apple-touch-icon.png` (iPhone). It replaces the tilted capsule in the brand kit.
 
 Icon requirements:
 

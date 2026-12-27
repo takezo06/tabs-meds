@@ -4,7 +4,7 @@ import { defineConfig, loadEnv } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { checkApiBase } from './src/build/apiBaseGuard.ts'
 
-// Theme color is the brand primary (BRAND.md). The icons in public/ are the brand kit's app icon.
+// Theme color is the brand primary (BRAND.md). The icon in public/ is the logo.
 export default defineConfig(({ mode, command }) => {
   // The production build must know the Worker's address (.env.production, or VITE_API_BASE=… on
   // the command line); without it reminders silently read as unsupported. Fail the build instead.
