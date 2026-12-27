@@ -607,14 +607,23 @@ describe('Today: taps, Undo and the notifier', () => {
 })
 
 describe('Today: the list and the log sheet', () => {
-  it('a row names the med, amount, time and status; Taken shows the time it was taken', async () => {
+  it('a row names the med, amount, time and status; a dose taken on time shows only when it was taken', async () => {
     await db.meds.bulkAdd([metformin])
     await db.doseLogs.add(makeLog({ medId: metformin.id, slotAt: at('08:00'), at: at('08:02') }))
     renderToday(at('13:05'))
 
-    const taken = await screen.findByRole('button', { name: new RegExp(`^Metformin 1 tablet · ${time(at('08:00'))}`) })
-    expect(taken).toHaveTextContent(text(`${copy.status.taken} ${time(at('08:02'))}`))
+    const taken = await screen.findByRole('button', { name: /^Metformin 1 tablet Taken/ })
+    expect(text(taken.textContent ?? '')).toBe(text(`Metformin 1 tablet ${copy.status.taken} ${time(at('08:02'))}`))
     expect(row(new RegExp(`Metformin 1 tablet · ${time(at('21:00'))}`))).toHaveTextContent(copy.status.later)
+  })
+
+  it('a dose taken over an hour late shows both times', async () => {
+    await db.meds.bulkAdd([metformin])
+    await db.doseLogs.add(makeLog({ medId: metformin.id, slotAt: at('08:00'), at: at('11:40') }))
+    renderToday(at('13:05'))
+
+    const taken = await screen.findByRole('button', { name: /^Metformin 1 tablet .* Taken/ })
+    expect(text(taken.textContent ?? '')).toBe(text(`Metformin 1 tablet · ${time(at('08:00'))} ${copy.status.taken} ${time(at('11:40'))}`))
   })
 
   it('a missed row opens the log sheet; Taken at 9:15 logs that time and the chip says so; Undo', async () => {

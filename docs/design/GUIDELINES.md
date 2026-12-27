@@ -76,9 +76,9 @@ Today                                 (34 / 800)
 │ [        Take        ] [Snooze 10 min]│
 └───────────────────────────────────────┘
 
-All doses today
-[icon] Metformin   1 tablet · 8:00 AM   (✓ Taken 8:02)
-[icon] Vitamin D   1 capsule · 8:00 AM  (✓ Taken 8:03)
+All doses
+[icon] Metformin   1 tablet             (✓ Taken 8:02)
+[icon] Vitamin D   1 capsule            (✓ Taken 8:03)
 [icon] Metformin   1 tablet · 9:00 PM   (◷ Later)
 
 [ Today ] [ Meds ] [ History ] [ Settings ]   bottom nav, icon + word

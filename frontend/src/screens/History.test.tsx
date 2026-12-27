@@ -175,7 +175,7 @@ describe('History: the past days', () => {
     const yesterday = screen.getByRole('region', { name: day('2026-12-04') })
     expect(within(yesterday).getByText(copy.history.progress(1, 2))).toBeInTheDocument()
     expect(within(yesterday).getAllByRole('button').map((button) => text(button.textContent ?? ''))).toEqual([
-      text(`Metformin 1 tablet · ${time(at('08:00'))} Taken ${time(at('08:02'))}`),
+      text(`Metformin 1 tablet Taken ${time(at('08:02'))}`),
       text(`Metformin 1 tablet · ${time(at('21:00'))} Missed`),
     ])
     expect(within(screen.getByRole('region', { name: day('2026-12-03') })).getByText(copy.history.progress(0, 2))).toBeInTheDocument()

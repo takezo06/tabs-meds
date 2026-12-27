@@ -77,7 +77,7 @@ test('a day of 24 doses keeps the progress on screen with text at 200% (G)', asy
 test('the log sheet meets the UI Definition of Done', async ({ page }) => {
   await openToday(page, '13:05', { meds: MEDS, doseLogs: MORNING })
 
-  await page.getByRole('button', { name: /^Metformin 1 tablet .* Taken/ }).click()
+  await page.getByRole('button', { name: /^Metformin 1 tablet.* Taken/ }).click()
   const sheet = page.getByRole('dialog')
   await expect(sheet.getByRole('button', { name: copy.today.clear })).toBeVisible()
 
@@ -89,7 +89,7 @@ test('Close pressed while the log sheet still rises: it turns back and goes, the
 }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await openToday(page, '13:05', { meds: MEDS, doseLogs: MORNING })
-  const row = page.getByRole('button', { name: /^Metformin 1 tablet .* Taken/ })
+  const row = page.getByRole('button', { name: /^Metformin 1 tablet.* Taken/ })
   await row.focus()
   const sheet = page.getByRole('dialog')
 
@@ -128,8 +128,8 @@ test('a log sheet opened while the last one still leaves takes focus, closes on 
 }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await openToday(page, '13:05', { meds: MEDS, doseLogs: MORNING })
-  const metformin = page.getByRole('button', { name: /^Metformin 1 tablet .* Taken/ })
-  const vitaminD = page.getByRole('button', { name: /^Vitamin D 1 capsule .* Taken/ })
+  const metformin = page.getByRole('button', { name: /^Metformin 1 tablet.* Taken/ })
+  const vitaminD = page.getByRole('button', { name: /^Vitamin D 1 capsule.* Taken/ })
   const sheets = page.getByRole('dialog')
   const focusIn = (sheet: Locator) => sheet.evaluate((dialog) => dialog.contains(document.activeElement))
 

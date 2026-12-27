@@ -110,7 +110,7 @@ describe('Person', () => {
     show()
     await screen.findByRole('region', { name: copy.format.today })
     expect(headings().slice(0, 2)).toEqual([copy.format.today, copy.format.yesterday])
-    expect(within(today()).getByText(clock(at('08:00')))).toBeInTheDocument()
+    expect(within(today()).queryByText(clock(at('08:00')))).not.toBeInTheDocument() // taken on time: only when it was taken
     expect(within(today()).getByText(clock(at('08:02')))).toBeInTheDocument()
     expect(within(today()).getByText(p.progress(1, 2))).toBeInTheDocument()
     expect(within(today()).getByText(p.notLogged)).toBeInTheDocument()

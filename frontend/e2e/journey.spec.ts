@@ -173,7 +173,7 @@ test('phase 1: add two meds, take, undo, reload, offline, the missed screen, his
   await expect(heading(page)).toHaveText(copy.today.title)
   await expect(progress(page, 1, 4)).toBeVisible()
   const metforminMorning = page.getByRole('button', {
-    name: new RegExp(`^Metformin ${METFORMIN_AMOUNT} · ${timeIn(at('08:00'))} ${copy.status.taken} ${timeIn(takenAt)}`),
+    name: new RegExp(`^Metformin ${METFORMIN_AMOUNT} ${copy.status.taken} ${timeIn(takenAt)}`),
   })
   await expect(metforminMorning).toBeVisible()
 
@@ -214,12 +214,12 @@ test('phase 1: add two meds, take, undo, reload, offline, the missed screen, his
   const yesterday = page.getByRole('region', { name: formatFullDate(DAY_ONE, DAY_TWO) })
   await expect(yesterday).toBeVisible()
   await expect(yesterday.getByText(copy.history.progress(2, 4))).toBeVisible()
-  const row = (name: string, amount: string, slot: string, status: string) =>
-    yesterday.getByRole('button', { name: new RegExp(`^${name} ${amount} · ${timeIn(at(slot))} ${status}`) })
-  await expect(row('Metformin', METFORMIN_AMOUNT, '08:00', copy.status.taken)).toBeVisible()
-  await expect(row('Amoxicillin', AMOXICILLIN_AMOUNT, '14:00', copy.status.taken)).toBeVisible()
-  await expect(row('Metformin', METFORMIN_AMOUNT, '21:00', copy.status.missed)).toBeVisible()
-  await expect(row('Amoxicillin', AMOXICILLIN_AMOUNT, '22:00', copy.status.missed)).toBeVisible()
+  const row = (words: string) => yesterday.getByRole('button', { name: new RegExp(`^${words}`) })
+  // Taken near its time: only when it was taken. Missed: when it was due.
+  await expect(row(`Metformin ${METFORMIN_AMOUNT} ${copy.status.taken} ${timeIn(takenAt)}`)).toBeVisible()
+  await expect(row(`Amoxicillin ${AMOXICILLIN_AMOUNT} ${copy.status.taken} ${timeIn(afternoonTakenAt)}`)).toBeVisible()
+  await expect(row(`Metformin ${METFORMIN_AMOUNT} · ${timeIn(at('21:00'))} ${copy.status.missed}`)).toBeVisible()
+  await expect(row(`Amoxicillin ${AMOXICILLIN_AMOUNT} · ${timeIn(at('22:00'))} ${copy.status.missed}`)).toBeVisible()
   await expectA11yBothThemes(page)
 
   // Export, CSV file: the download, its name, the BOM and the header, and both meds.

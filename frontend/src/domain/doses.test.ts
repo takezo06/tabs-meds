@@ -8,6 +8,7 @@ import {
   missedToReview,
   nextGroup,
   sameSchedule,
+  showsSlotTime,
   statusOf,
   todayDate,
 } from './doses'
@@ -41,6 +42,31 @@ function summary(doses: Dose[]): { med: string; slotAt: number; status: DoseStat
 function doseAt(med: Med, iso: string, status: DoseStatus): Dose {
   return { med, slotAt: at(iso), status }
 }
+
+describe('showsSlotTime', () => {
+  const taken = (slot: string, takenAt: string): Dose => {
+    const med = makeMed()
+    return { ...doseAt(med, slot, 'taken'), log: makeLog({ medId: med.id, slotAt: at(slot), at: at(takenAt) }) }
+  }
+
+  it.each([
+    ['on time', '2026-12-05T08:02:00+08:00', false],
+    ['exactly 60 minutes late', '2026-12-05T09:00:00+08:00', false],
+    ['more than 60 minutes late', '2026-12-05T09:01:00+08:00', true],
+    ['exactly 60 minutes early', '2026-12-05T07:00:00+08:00', false],
+    ['more than 60 minutes early', '2026-12-05T06:59:00+08:00', true],
+  ])('a dose taken %s', (_when, takenAt, shows) => {
+    expect(showsSlotTime(taken('2026-12-05T08:00:00+08:00', takenAt), TZ)).toBe(shows)
+  })
+
+  it('shows for a dose taken past midnight, on another date than its own', () => {
+    expect(showsSlotTime(taken('2026-12-05T23:50:00+08:00', '2026-12-06T00:10:00+08:00'), TZ)).toBe(true)
+  })
+
+  it.each(['due', 'later', 'missed', 'skipped'] as const)('always shows for a %s dose', (status) => {
+    expect(showsSlotTime(doseAt(makeMed(), '2026-12-05T08:00:00+08:00', status), TZ)).toBe(true)
+  })
+})
 
 describe('statusOf', () => {
   const slot = at('2026-12-05T08:00+08:00')

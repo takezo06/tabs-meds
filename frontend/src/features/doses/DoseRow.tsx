@@ -1,5 +1,6 @@
 import { memo, type JSX } from 'react'
 import { useSetting } from '../../data/settings'
+import { showsSlotTime } from '../../domain/doses'
 import { formatAmount, formatTime } from '../../text/format'
 import type { Dose } from '../../domain/types'
 import { Button } from '../../ui/Button'
@@ -9,9 +10,10 @@ import { StatusChip } from '../../ui/StatusChip'
 import './doses.css'
 
 /**
- * One dose in a list (Today's "All doses today", History's days): the med's icon, its name, the
- * amount and the time of the dose, and its status chip. A Taken chip says when it was taken (R18);
- * the others say only the word, the time being on the row already. The whole row is one button,
+ * One dose in a list (Today's "All doses", History's days): the med's icon, its name, the
+ * amount and the time of the dose, and its status chip. A Taken chip says when it was taken (R18),
+ * and the time of the dose then shows only when it differs enough to matter (showsSlotTime); the
+ * other chips say only the word, the time being on the row already. The whole row is one button,
  * named by all of that, which opens the log sheet. Under large text the chip drops below the name.
  * Memoised: `onPress` gets the dose, so a screen can pass one stable function and a row renders again only when its own dose changes.
  */
@@ -34,7 +36,8 @@ export const DoseRow = memo(function DoseRow({
           <span className="dose-row-text">
             <span className="dose-row-name" translate="no">{dose.med.name}</span>{' '}
             <span className="dose-row-meta">
-              {formatAmount(dose.med.amount, dose.med.unit)} · {formatTime(dose.slotAt, tz, timeFormat)}
+              {formatAmount(dose.med.amount, dose.med.unit)}
+              {showsSlotTime(dose, tz) ? ` · ${formatTime(dose.slotAt, tz, timeFormat)}` : null}
             </span>
           </span>
         </span>{' '}

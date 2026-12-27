@@ -96,6 +96,17 @@ export function todayDate(now: number, tz: string): LocalDate {
 }
 
 /**
+ * Whether a dose's row says when the dose was due. A Taken dose already says when it was taken, and two
+ * nearly equal times only crowd the row: it says both when they are more than an hour apart, early or
+ * late, or fall on different dates. A dose in any other state always says when it was due.
+ */
+export function showsSlotTime(dose: Dose, tz: string): boolean {
+  if (dose.status !== 'taken' || dose.log === undefined) return true
+  const { at } = dose.log
+  return Math.abs(at - dose.slotAt) > DUE_WINDOW_MS || todayDate(at, tz) !== todayDate(dose.slotAt, tz)
+}
+
+/**
  * The doses for the Next card: the earliest slot with a dose Due now, or else the earliest slot
  * with a dose for Later, and every dose at that slot that is Due now or Later (meds taken at the
  * same minute share one card). Null when no dose is either.

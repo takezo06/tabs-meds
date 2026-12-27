@@ -51,7 +51,7 @@ A medication reminder whose core promise is **certainty**: every screen answers 
 **Today** (matches the kit):
 1. Date and "Today", then "2 of 4 taken".
 2. Next-dose card: "Next · 1:00 PM, after lunch", med icon, name, amount, big **Take**, secondary **Snooze 10 min**. No Skip on the card.
-3. "All doses today": rows in time order with a status chip (icon + word). Tapping a row fixes the log.
+3. "All doses": rows in time order with a status chip (icon + word). A Taken row shows only the time it was taken; it adds the scheduled time when the two are more than 60 min apart or on different dates. Tapping a row fixes the log.
 4. **As needed** section at the bottom: **Log a dose**, "Last taken 2:15 PM". Never counted, never missed.
 5. "All done for today. Ingat!" when finished.
 6. Course ending: "Last day of Amoxicillin." When finished, a small, light acknowledgement (not grand), then the med moves to **Finished** in Meds (restart in one tap).
