@@ -1,5 +1,5 @@
 /* The Meds list (Task D2): Add a med, then a section per kind of med, each a list
-   card (ui.css) like Today's "All doses today". Tokens only, rem only. */
+   card (ui.css) like Today's "All doses". Tokens only, rem only. */
 
 .meds-add {
   display: flex;

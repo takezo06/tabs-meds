@@ -205,7 +205,7 @@
   text-wrap: pretty;
 }
 
-/* "All doses today" and "As needed". */
+/* "All doses" and "As needed". */
 .today-section {
   margin-bottom: var(--section-gap);
 }

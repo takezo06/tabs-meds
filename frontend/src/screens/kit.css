@@ -36,7 +36,7 @@
   text-wrap: pretty;
 }
 
-/* Like the kit's "All doses today": small, bold, quiet. */
+/* Like the kit's "All doses": small, bold, quiet. */
 .kit-panel h3 {
   margin: var(--section-gap) 0 var(--heading-gap);
   color: var(--color-text-muted);

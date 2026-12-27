@@ -115,7 +115,7 @@ export const copy = {
     next: (time: string) => `Next\u00a0· ${time}`, // no line starts with the dot
     take: 'Take',
     snooze: 'Snooze 10\u00a0min', // "10 min" stays on one line
-    allDoses: 'All doses today',
+    allDoses: 'All doses',
     asNeeded: 'As needed',
     logDose: 'Log a dose',
     lastTaken: (time: string) => `Last taken ${time}`,
