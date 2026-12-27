@@ -1,7 +1,7 @@
 // R7: the med form's date fields may import @internationalized/date (React Aria's date value).
 import { parseDate } from '@internationalized/date'
 import { useContext, useEffect, useEffectEvent, useState, type JSX } from 'react'
-import { DateField, DateFieldStateContext, DateInput, DateSegment, FieldError, Label, Text } from 'react-aria-components'
+import { DateField, DateFieldStateContext, DateInput, DateSegment, FieldError, Label } from 'react-aria-components'
 import type { LocalDate } from '../../domain/types'
 import { IconAlert } from '../../ui/icons'
 import './medform.css'
@@ -20,7 +20,6 @@ export function DateInputField({
   initial,
   placeholder,
   onChange,
-  description,
   errorMessage,
   autoFocus,
 }: {
@@ -28,7 +27,6 @@ export function DateInputField({
   initial: LocalDate | null
   placeholder: LocalDate
   onChange: (date: LocalDate | null) => void
-  description?: string
   errorMessage?: string
   autoFocus?: boolean
 }): JSX.Element {
@@ -46,11 +44,6 @@ export function DateInputField({
     >
       <Label className="field-label">{label}</Label>
       <DateInput className="time-input">{(segment) => <DateSegment segment={segment} className="time-segment" />}</DateInput>
-      {description ? (
-        <Text slot="description" className="field-description">
-          {description}
-        </Text>
-      ) : null}
       <FieldError className="field-error">
         <IconAlert />
         {errorMessage}

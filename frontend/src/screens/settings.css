@@ -30,16 +30,10 @@
   margin: 0;
 }
 
-/* Theme, then Time format with its sample time. */
+/* Theme, then Time format. */
 .settings-fields {
   display: grid;
   gap: var(--space-5);
-}
-.settings-example {
-  margin: var(--space-2) 0 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-small);
-  font-variant-numeric: tabular-nums; /* the sample time */
 }
 
 /* Save and Restore fill the width, one under the other. */
