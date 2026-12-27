@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type JSX } from 'react'
+import { useEffect, useId, useRef, useState, type JSX, type ReactNode, type Ref } from 'react'
 import { deviceTimeZone, useNow } from '../clock'
 import { copy } from '../copy'
 import { restartMed, useMeds } from '../data/meds'
@@ -16,6 +16,7 @@ import { MedIcon } from '../ui/MedIcon'
 import { Page } from '../ui/Page'
 import { SkeletonBlock, SkeletonGroup } from '../ui/Skeleton'
 import { useToast } from '../ui/Toast'
+import { useChangeCount } from '../ui/useChangeCount'
 import { useDelayed } from '../ui/useDelayed'
 import './meds.css'
 
@@ -79,14 +80,24 @@ export function MedsScreen(): JSX.Element {
           <MedsSkeleton />
         ) : null
       ) : (
-        <div ref={list}>
+        <MedLists meds={meds} listRef={list}>
           <div className="meds-add">{add}</div>
           <MedSection heading={t.active} meds={scheduled} onRestarted={setRestarted} />
           <MedSection heading={t.asNeeded} meds={asNeeded} onRestarted={setRestarted} />
           <MedSection heading={t.finished} meds={finished} onRestarted={setRestarted} />
-        </div>
+        </MedLists>
       )}
     </Page>
+  )
+}
+
+/** The loaded list. Once it changes on screen (a Restart, an Undo), a row that appears settles in (meds.css). */
+function MedLists({ meds, listRef, children }: { meds: Med[]; listRef: Ref<HTMLDivElement>; children: ReactNode }): JSX.Element {
+  const live = useChangeCount(meds.map((med) => `${med.id}:${med.status}`).join('|')) > 0
+  return (
+    <div ref={listRef} data-live={live || undefined}>
+      {children}
+    </div>
   )
 }
 

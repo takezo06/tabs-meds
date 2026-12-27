@@ -34,7 +34,7 @@ a, button, input, select, textarea, label { touch-action: manipulation; }
   margin: 0 auto;
   padding: var(--space-5) var(--space-4) var(--page-bottom);
 }
-.app h1 { font-size: var(--text-2xl); font-weight: 800; margin: 0 0 var(--space-3); text-wrap: balance; }
+.app h1 { font-size: var(--text-2xl); font-weight: 800; line-height: 1.2; letter-spacing: var(--tracking-display); margin: 0 0 var(--space-3); text-wrap: balance; }
 /* Body text breaks without a lone last word. Headings and short titles balance their lines
    (set on each); :where() keeps this at the lowest specificity, so a title that is a <p>
    (.banner-title, .all-done-title) is not pulled back to pretty. */
@@ -44,7 +44,11 @@ a, button, input, select, textarea, label { touch-action: manipulation; }
   position: fixed; inset: auto 0 0 0;
   container: tabbar / inline-size;
   view-transition-name: tabbar; /* held still while the screen cross-fades (below) */
-  background: var(--color-surface);
+  /* Glass: the page scrolls on, blurred, under it. Nearly solid, so the labels keep their contrast
+     over anything (tokens.css), and solid where less transparency or more contrast is asked for. */
+  background: var(--color-bar);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
   border-top: 1px solid var(--color-border);
   /* index.html sets viewport-fit=cover: keep the tabs clear of a notch or rounded corner. */
   padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
@@ -53,30 +57,38 @@ a, button, input, select, textarea, label { touch-action: manipulation; }
 /* Four equal tabs in a row. When they no longer fit, two rows of two (never 3 + 1):
    18em is four of the longest label ("Settings", about 4.35em with its padding) and
    follows the bar's own text size; 288px is four pills with their padding. */
-.tabbar-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.tabbar-tabs { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @container tabbar (width < 18em) or (width < 288px) {
   .tabbar-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tabbar-tabs > .tabbar-pill { width: 50%; height: 50%; transform: translate(calc(var(--column-of-2) * 100%), calc(var(--row-of-2) * 100%)); }
 }
 /* Five while signed in (People). When they no longer fit, three and two: 22.5em and 360px are
    five of the measures above. At very large text three don't fit either, so two in a row. */
 .tabbar-tabs[data-tabs='5'] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.tabbar-tabs[data-tabs='5'] > .tabbar-pill { width: 20%; height: 100%; transform: translateX(calc(var(--tab) * 100%)); }
 @container tabbar (width < 22.5em) or (width < 360px) {
   .tabbar-tabs[data-tabs='5'] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tabbar-tabs[data-tabs='5'] > .tabbar-pill { width: calc(100% / 3); height: 50%; transform: translate(calc(var(--column-of-3) * 100%), calc(var(--row-of-3) * 100%)); }
 }
 @container tabbar (width < 13.5em) {
   .tabbar-tabs[data-tabs='5'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tabbar-tabs[data-tabs='5'] > .tabbar-pill { width: 50%; height: calc(100% / 3); transform: translate(calc(var(--column-of-2) * 100%), calc(var(--row-of-2) * 100%)); }
 }
-.tabbar a {
-  min-height: calc(var(--target-min) + 16px);
+.tabbar a, .tabbar-pill {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1);
   padding: var(--space-1);
+}
+.tabbar a {
+  position: relative; /* over the pill */
+  min-height: calc(var(--target-min) + 16px);
+  -webkit-tap-highlight-color: transparent;
   color: var(--color-text-muted); text-decoration: none;
   font-weight: 700;
 }
 /* The ring sits inside the tab, so the screen's edge never cuts it off. */
 .tabbar a:focus-visible { outline-offset: -3px; }
 .tabbar a[aria-current='page'] { color: var(--color-primary); }
-/* Each icon sits in a pill box; the current tab's pill is filled, a cue that doesn't rely on
+/* Each icon sits in a pill box; the current tab's is filled, a cue that doesn't rely on
    color alone. Icon and pill keep their size in px, like a phone's own navigation bar under
    large text: only the labels grow. */
 .tabbar-icon {
@@ -84,21 +96,54 @@ a, button, input, select, textarea, label { touch-action: manipulation; }
   width: 64px; height: 32px; border-radius: 16px;
 }
 .tabbar a[aria-current='page'] .tabbar-icon {
-  background: var(--color-primary); color: var(--color-on-primary);
+  color: var(--color-on-primary);
   /* Unseen normally; in forced-colors mode, where backgrounds drop out, it outlines the pill. */
   border: 2px solid transparent;
 }
 .tabbar svg { width: 24px; height: 24px; }
+/* The filled pill is one element that glides from tab to tab. It is as large as a tab and laid out
+   like one (the pill, then an empty line for the label), so its place is a whole number of tabs: no
+   measuring. A transition: tapping another tab on the way turns it from where it is. */
+.tabbar-pill {
+  --tab: 0; --column-of-2: 0; --row-of-2: 0; --column-of-3: 0; --row-of-3: 0; /* set by TabBar.tsx */
+  position: absolute; inset: 0 auto auto 0;
+  width: 25%; height: 100%;
+  transform: translateX(calc(var(--tab) * 100%));
+  pointer-events: none;
+}
+.tabbar-pill::before { content: ''; flex: none; width: 64px; height: 32px; border-radius: 16px; background: var(--color-primary); }
+.tabbar-pill::after { content: '\200b'; }
+@media (prefers-reduced-motion: no-preference) {
+  .tabbar-pill { transition: transform var(--dur-glide) var(--ease-glide); }
+  .tabbar-icon { transition: transform var(--dur-press-out) var(--ease-spring), color var(--dur-fade) linear; }
+  /* The icon turns light as the pill arrives under it, not before. */
+  .tabbar a[aria-current='page'] .tabbar-icon { transition-delay: 0ms, 110ms; }
+  .tabbar a:active .tabbar-icon { transform: scale(0.88); transition-duration: var(--dur-press-in); }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .tabbar { background: var(--color-surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
 @media (hover: hover) {
   .tabbar a:not([aria-current='page']):hover { color: var(--color-text); }
 }
 
-/* Screen changes cross-fade (router.tsx, viewTransition.ts): the whole transition
-   takes 200 ms, every part of it (Chromium's own default is 250 ms); with reduced motion
-   no transition starts at all. A touch during one ends it (viewTransition.ts). */
+/* Screen changes cross-fade and shift a little (router.tsx, viewTransition.ts): a screen
+   further in, or a tab to the right, comes from the right; going back, it all goes the other
+   way. The old screen moves less than the new, so the new one seems to lie over it. The whole
+   transition takes 200 ms, every part of it (Chromium's own default is 250 ms); with reduced
+   motion no transition starts at all. A touch during one ends it (viewTransition.ts). */
+:root { --screen-from: 0px; --screen-to: 0px; }
+:root[data-nav='forward'] { --screen-from: 36px; --screen-to: -14px; }
+:root[data-nav='back'] { --screen-from: -36px; --screen-to: 14px; }
+/* What shows at the edge a screen has moved away from. */
+::view-transition { background: var(--color-bg); }
+@keyframes screen-in { from { opacity: 0; transform: translateX(var(--screen-from)); } }
+@keyframes screen-out { to { opacity: 0; transform: translateX(var(--screen-to)); } }
 @media (prefers-reduced-motion: no-preference) {
-  ::view-transition-group(*) { animation-duration: 200ms; }
-  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 200ms; }
+  ::view-transition-group(*) { animation-duration: var(--dur-screen); }
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--dur-screen); animation-timing-function: var(--ease-out); }
+  :root:is([data-nav='forward'], [data-nav='back'])::view-transition-old(root) { animation-name: screen-out; animation-fill-mode: both; }
+  :root:is([data-nav='forward'], [data-nav='back'])::view-transition-new(root) { animation-name: screen-in; animation-fill-mode: both; }
 }
 /* The tab bar and a showing toast (.toast-host, ui.css) are captured on their own and,
    when both screens have them, drawn as they are, never faded. One that only one screen
@@ -106,5 +151,11 @@ a, button, input, select, textarea, label { touch-action: manipulation; }
    browser's fade. (Chromium drops a :not(:only-child) rule here, hence two rules.) */
 ::view-transition-old(tabbar), ::view-transition-new(tabbar),
 ::view-transition-old(toast), ::view-transition-new(toast) { animation: none; }
+/* The new bar is live (its pill glides), and see-through: the old one must not show under it. */
+::view-transition-old(tabbar) { opacity: 0; }
+::view-transition-old(tabbar):only-child { opacity: 1; }
 ::view-transition-old(tabbar):only-child, ::view-transition-new(tabbar):only-child,
 ::view-transition-old(toast):only-child, ::view-transition-new(toast):only-child { animation: revert; }
+/* A change of theme fades everything, the bar and the toast too (ui/theme.ts). */
+:root[data-nav='theme']::view-transition-old(tabbar), :root[data-nav='theme']::view-transition-new(tabbar),
+:root[data-nav='theme']::view-transition-old(toast), :root[data-nav='theme']::view-transition-new(toast) { animation: revert; opacity: revert; }

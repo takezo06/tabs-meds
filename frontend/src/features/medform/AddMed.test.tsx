@@ -88,11 +88,12 @@ describe('Add a med', () => {
     expect(screen.getByRole('link', { name: copy.nav.today })).toHaveAttribute('href', '/today')
   })
 
+  // 200 presses take about a second alone, but can pass the usual 5 s when every core is busy.
   it('stops the amount at 100', async () => {
     renderAddMed()
     for (let i = 0; i < 200; i++) pressKey(button(t.more))
     expect(amountText()).toHaveTextContent('100 tablets')
-  }, 20_000) // 200 presses: about 1 s alone, past the usual 5 s when the machine is busy
+  }, 20_000)
 
   it('steps the amount in halves, never below ½, and the preview follows the unit', async () => {
     renderAddMed()

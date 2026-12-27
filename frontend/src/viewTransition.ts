@@ -1,5 +1,11 @@
 import { flushSync } from 'react-dom'
 
+/** What a transition is for, on <html> as data-nav while it runs: index.css moves each its own way. */
+export type TransitionKind = 'forward' | 'back' | 'theme'
+
+/** Counts the transitions started, so an old one that ends late leaves the newest one's data-nav alone. */
+let running = 0
+
 /**
  * Runs `update`, a change of screen, as a view transition: the browser captures the old
  * screen, runs the update, and cross-fades to the new one (index.css). The update runs
@@ -20,7 +26,7 @@ import { flushSync } from 'react-dom'
  * (200 ms at most) is dropped, never sent anywhere else: its press went to <html>, so
  * its click does too.
  */
-export function runViewTransition(update: () => void, opts: { skip?: boolean } = {}): void {
+export function runViewTransition(update: () => void, opts: { skip?: boolean; kind?: TransitionKind } = {}): void {
   if (
     opts.skip ||
     typeof document.startViewTransition !== 'function' ||
@@ -29,10 +35,18 @@ export function runViewTransition(update: () => void, opts: { skip?: boolean } =
     update()
     return
   }
+  const root = document.documentElement
+  if (opts.kind === undefined) delete root.dataset.nav
+  else root.dataset.nav = opts.kind
+  running += 1
+  const own = running
   const transition = document.startViewTransition(() => flushSync(update))
   transition.ready.catch(() => {})
   const skip = () => transition.skipTransition()
   document.addEventListener('pointerdown', skip, { capture: true })
-  const stop = () => document.removeEventListener('pointerdown', skip, { capture: true })
+  const stop = () => {
+    document.removeEventListener('pointerdown', skip, { capture: true })
+    if (running === own) delete root.dataset.nav // a newer transition has set its own
+  }
   transition.finished.then(stop, stop)
 }

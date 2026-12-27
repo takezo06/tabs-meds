@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { useAccount } from './account/store'
 import { copy } from './copy'
 import { Link, useRoute, type Route } from './router'
@@ -69,6 +69,17 @@ const TABS = [
   },
 ] as const satisfies readonly { route: Route; label: string; icon: ReactNode }[]
 
+/** The pill's place among the tabs: in one row, in rows of two and in rows of three (index.css picks one). */
+function pillPlace(tab: number): CSSProperties {
+  return {
+    '--tab': tab,
+    '--column-of-2': tab % 2,
+    '--row-of-2': Math.floor(tab / 2),
+    '--column-of-3': tab % 3,
+    '--row-of-3': Math.floor(tab / 3),
+  } as CSSProperties
+}
+
 /**
  * The bottom tab bar, on the tab screens only. It publishes its height as
  * --tabbar-height on <html> (0px on screens without it): main's bottom room, focus
@@ -81,6 +92,8 @@ export function TabBar() {
   const tabs = TABS.filter((tab) => signedIn || tab.route.name !== 'people')
   // By every tab, so the bar stays put on People while the account is still being read.
   const shown = TABS.some((tab) => tab.route.name === route.name)
+  // -1 in that moment on People: its tab isn't there yet, so neither is the pill.
+  const current = tabs.findIndex((tab) => tab.route.name === route.name)
   const bar = useRef<HTMLElement>(null)
 
   useLayoutEffect(() => {
@@ -104,9 +117,11 @@ export function TabBar() {
     <nav ref={bar} className="tabbar" aria-label={copy.nav.label}>
       {/* The grid lives inside the bar, so it can follow the bar's own width and text size (index.css). */}
       <div className="tabbar-tabs" data-tabs={tabs.length}>
+        {/* The current tab's filled pill, one for the whole bar: it glides to the next tab. */}
+        {current !== -1 && <span className="tabbar-pill" aria-hidden="true" style={pillPlace(current)} />}
         {tabs.map((tab) => (
           <Link key={tab.route.name} to={tab.route}>
-            {/* On the current tab the icon sits in a filled pill: a cue beyond color. */}
+            {/* On the current tab the pill behind the icon is filled: a cue beyond color. */}
             <span className="tabbar-icon">
               <svg
                 viewBox="0 0 24 24"

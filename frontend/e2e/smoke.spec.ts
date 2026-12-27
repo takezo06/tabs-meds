@@ -64,6 +64,10 @@ function readTabs(page: Page) {
       const box = link.getBoundingClientRect()
       const pill = link.querySelector('.tabbar-icon')
       const pillBox = pill?.getBoundingClientRect()
+      // One filled pill for the whole bar, as large as a tab, lies over the current tab (it glides there).
+      const fill = link.closest('nav')!.querySelector('.tabbar-pill')!
+      const fillBox = fill.getBoundingClientRect()
+      const filled = Math.abs(fillBox.left - box.left) < 1 && Math.abs(fillBox.top - box.top) < 1
       const icon = link.querySelector('svg')!
       const iconBox = icon.getBoundingClientRect()
       const label = document.createRange()
@@ -78,7 +82,7 @@ function readTabs(page: Page) {
         labelFits: labelBox.left >= box.left - 0.5 && labelBox.right <= box.right + 0.5,
         label: getComputedStyle(link).color,
         bar: getComputedStyle(link.closest('nav')!).backgroundColor,
-        pill: pill && pillBox ? { background: getComputedStyle(pill).backgroundColor, width: pillBox.width, height: pillBox.height } : null,
+        pill: pill && pillBox ? { background: filled ? getComputedStyle(fill, '::before').backgroundColor : 'transparent', width: pillBox.width, height: pillBox.height } : null,
         icon: { color: getComputedStyle(icon).color, width: iconBox.width, height: iconBox.height },
       }
     }),
@@ -132,7 +136,7 @@ test('the current tab has a pill; only the labels grow with the text, in 4 colum
 
   await setTextSize(page, '100%')
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Meds' }).click()
-  expect((await readTabs(page)).map((tab) => !isTransparent(tab.pill!.background))).toEqual([false, true, false, false])
+  await expect.poll(async () => (await readTabs(page)).map((tab) => !isTransparent(tab.pill!.background))).toEqual([false, true, false, false])
 })
 
 test('the e2e build serves the UI kit page at /__kit, without the tab bar', async ({ page }) => {

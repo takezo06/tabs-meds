@@ -13,6 +13,7 @@ import { IconCheck, IconSkip } from '../ui/icons'
 import { MedIcon } from '../ui/MedIcon'
 import { Page } from '../ui/Page'
 import { StatusChip } from '../ui/StatusChip'
+import { useEnterOnChange } from '../ui/useEnterOnChange'
 import './missed.css'
 import { doseKey } from '../domain/doses'
 
@@ -104,6 +105,9 @@ export function MissedScreen(): JSX.Element {
       root.current?.querySelector<HTMLElement>('h1')?.focus()
     }
   }, [currentKey])
+
+  // It comes from the right, as a next step does; the first one and the end of the list don't move.
+  useEnterOnChange(root, currentKey, (before, after) => (before === null || after === null ? null : { x: 28 }))
 
   // Item 4 (P1): after a navigation here (the redirect from Today), focus must land on a heading
   // that already names the dose: one that first read the loading title would be announced as that.

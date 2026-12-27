@@ -249,14 +249,19 @@ Plan and per-task decisions: [PLAN-ux.md](./PLAN-ux.md). The owner's 20 details 
 ### 9.2 Motion rules
 
 - Under `prefers-reduced-motion: reduce` nothing moves: the screen cross-fade, the sheets' slide and the toast's rise are off, and the delight animations (9.6) become a 150 ms fade. No animation blocks input or delays a write, a toast or a navigation.
-- Only `transform` and `opacity` animate, plus the stroke of a small check. Durations and easings are tokens in `styles/tokens.css` (`--dur-*`, `--ease-out`, `--ease-spring`, a damped spring by `linear()`), in ms, so they last as long at 30, 60 or 120 Hz.
+- Only `transform` and `opacity` animate, plus the stroke of a small check. Durations and easings are tokens in `styles/tokens.css` (`--dur-*`, `--ease-out`, `--ease-spring`, a damped spring by `linear()`, and `--ease-glide`, one that never overshoots, for things that travel), in ms, so they last as long at 30, 60 or 120 Hz.
 - **Screen cross-fade:** 200 ms, by the View Transitions API, on a change of screen (not on a query-only change such as the Report range, and not when the browser already shows its own back/forward transition). The tab bar and a showing toast stay still when they are on both screens. Without the API, or under reduced motion, the screen changes at once.
+- **Direction:** the cross-fade also shifts a little, by where the screens are (`directionOf`, `router.tsx`): further in, or a tab to the right, comes from the right; out, or left, the other way. The browser's Back follows the same rule. A change of theme cross-fades everything in place (`fadeToTheme`).
+- **Tab bar:** the filled pill is one element that glides to the new tab and turns mid-way if another is tapped. With five tabs (signed in) it follows them into rows of three or two. The bar is glass (88% surface over a blur), solid under `prefers-reduced-transparency` or `prefers-contrast: more`.
+- **Content that takes another's place** (`ui/useEnterOnChange.ts`): the next slot rises into the Next card and Undo brings the last one back down; form steps and missed doses come from the right, Back from the left; a stepper's words come from the side of the button pressed. The element is moved, never remounted, so focus, live regions and press guards are untouched.
+- **Rows and fields that appear** in a list already on screen (a time, a schedule field, Show earlier, Restart) settle in 10 px (`[data-live]` and `@starting-style`, `ui.css`). What is there on first render never moves.
 - **A tap during the fade:** a touch tap skips the fade and reaches the new screen. A mouse click inside the 200 ms is dropped, never sent to the wrong control (Chromium sends presses made during a transition to the page snapshot, so a click can't be redirected safely).
-- **Toast:** rises with a 200 ms CSS transition (opacity and transform), not keyframes, so it can reverse mid-way.
+- **Toast:** rises with a 200 ms CSS transition (opacity and transform), not keyframes, so it can reverse mid-way. Closed, it empties at once and leaves an inert picture that sinks and fades in 180 ms.
 - **Skeletons:** a screen that is still loading shows its title at once, and gray placeholder rows only after 300 ms. On Today, Meds and History only. They use the loaded layout's own boxes, so nothing jumps; the region is `aria-busy` and the placeholders are `aria-hidden`.
 - **Sheets:**
   - Drag from the handle or the title; the content and the Close button never start a drag.
   - A sheet closes when let go past one third of its height, or on a downward flick of 500 px/s or more. Otherwise it springs back, from the speed it was let go at.
+  - The scrim follows the sheet: the page lights up as the sheet is pulled down.
   - The Close button, Esc and tapping outside still work. A sheet reopened while it is leaving takes focus and Esc like a fresh one.
   - Under reduced motion the sheet opens and closes instantly.
 - **Type and numbers:** tabular numerals on every time, date, count and amount; balanced lines on headings and short titles; `text-wrap: pretty` on paragraphs.

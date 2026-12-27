@@ -27,6 +27,7 @@ import { Button } from '../ui/Button'
 import { haptic } from '../ui/haptics'
 import { Page } from '../ui/Page'
 import { useToast } from '../ui/Toast'
+import { useEnterOnChange } from '../ui/useEnterOnChange'
 import '../features/medform/medform.css'
 
 // Every screen gives its <h1> tabIndex={-1} (Page does): App moves focus there after a
@@ -103,6 +104,9 @@ function AddMed(): JSX.Element {
     window.scrollTo(0, 0)
     page.current?.querySelector<HTMLElement>('h1')?.focus()
   }, [step])
+
+  // The next step comes from the right, the one before from the left, as screens do.
+  useEnterOnChange(page, step, (before, after) => ({ x: after > before ? 28 : -28 }))
 
   // After a press that found errors: focus the first field with one, in screen order.
   useEffect(() => {

@@ -156,3 +156,33 @@ test('adding someone meets the UI Definition of Done', async ({ page }) => {
   await expect(page.getByRole('button', { name: p.askToCare('dee') })).toBeVisible()
   await expectScreenDoD(page)
 })
+
+for (const { layout, width, text, perRow } of [
+  { layout: 'one row of five', width: 412, text: '100%', perRow: 5 },
+  { layout: 'three and two', width: 320, text: '100%', perRow: 3 },
+  { layout: 'rows of two, at 200% text', width: 320, text: '200%', perRow: 2 },
+]) {
+  test(`with five tabs the pill lands on the current one: ${layout}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 })
+    await signedIn(page)
+    await page.evaluate((size) => document.documentElement.style.setProperty('font-size', size), text)
+    const tabs = page.getByRole('navigation', { name: copy.nav.label }).getByRole('link')
+    await expect(tabs).toHaveCount(5)
+    const tops = await tabs.evaluateAll((links) => links.map((link) => Math.round(link.getBoundingClientRect().top)))
+    expect(tops.filter((top) => top === tops[0])).toHaveLength(perRow)
+
+    // Settings first and People after it, so the pill travels both ways and between rows.
+    for (const name of [copy.nav.settings, copy.nav.people, copy.nav.today, copy.nav.history, copy.nav.meds]) {
+      await tabs.filter({ hasText: name }).click()
+      await expect(tabs.filter({ hasText: name })).toHaveAttribute('aria-current', 'page')
+      // How far the drawn pill's box is from the current tab's, on its worst side.
+      const off = () =>
+        page.evaluate(() => {
+          const pill = document.querySelector('.tabbar-pill')!.getBoundingClientRect()
+          const link = document.querySelector('.tabbar a[aria-current="page"]')!.getBoundingClientRect()
+          return Math.max(...(['left', 'top', 'width', 'height'] as const).map((side) => Math.abs(pill[side] - link[side])))
+        })
+      await expect.poll(off, `the pill on ${name}`).toBeLessThan(1)
+    }
+  })
+}

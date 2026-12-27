@@ -7,6 +7,7 @@ import {
   useIsPresent,
   useMotionValue,
   useReducedMotion,
+  useTransform,
   type PanInfo,
   type Transition,
 } from 'motion/react'
@@ -124,6 +125,14 @@ function SheetPanel({
   const y = useMotionValue(0)
   const sheet = useRef<HTMLDivElement>(null)
 
+  // The page lights up again as the sheet is pulled away from it, and dims as it is let back:
+  // the scrim answers the finger too, not only the release. y is px in a drag, a % on its way in or out.
+  const dim = useTransform(y, (value: number | string) => {
+    const height = sheet.current?.offsetHeight ?? 0
+    const down = String(value).endsWith('%') ? parseFloat(String(value)) / 100 : height > 0 ? Number.parseFloat(String(value)) / height : 0
+    return 1 - 0.7 * Math.min(1, Math.max(0, down))
+  })
+
   const close = () => {
     if (isPresent) onClose()
   }
@@ -160,13 +169,14 @@ function SheetPanel({
       isDismissable
       restoreFocus={restoreTo}
     >
-      <m.div
-        className="sheet-scrim"
-        aria-hidden="true"
-        initial={still ? false : { opacity: 0 }}
-        animate={{ opacity: 1, transition: FADE_IN }}
-        exit={still ? undefined : { opacity: 0, transition: FADE_OUT }}
-      />
+      <m.div className="sheet-dim" aria-hidden="true" style={{ opacity: dim }}>
+        <m.div
+          className="sheet-scrim"
+          initial={still ? false : { opacity: 0 }}
+          animate={{ opacity: 1, transition: FADE_IN }}
+          exit={still ? undefined : { opacity: 0, transition: FADE_OUT }}
+        />
+      </m.div>
       <MotionModal
         ref={sheet}
         className="sheet"

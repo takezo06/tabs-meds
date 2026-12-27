@@ -284,6 +284,8 @@ test.describe('while the search is still loading', () => {
     const search = menu(page).getByRole('searchbox', { name: c.search })
     await expect(search).toBeFocused()
     await expect(menu(page).getByRole('menu')).toHaveCount(0) // still loading
+    // Measured at rest: the menu comes in a touch smaller, for 180 ms.
+    await page.locator('.command-modal').evaluate((modal) => Promise.all(modal.getAnimations().map((animation) => animation.finished)))
     const waitingBox = (await search.boundingBox())!
     await expectA11yBothThemes(page)
     await page.keyboard.type('his')

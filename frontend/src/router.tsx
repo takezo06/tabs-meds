@@ -2,7 +2,7 @@
 import { isUsername, normalizeUsername } from '@tabs-meds/shared'
 import { useMemo, useSyncExternalStore, type JSX, type MouseEvent, type ReactNode } from 'react'
 import { accountsEnabled } from './account/enabled'
-import { runViewTransition } from './viewTransition'
+import { runViewTransition, type TransitionKind } from './viewTransition'
 
 // A small hand-written router on the History API (spec "Routing": no router library).
 
@@ -130,6 +130,23 @@ export function pathOf(route: Route): string {
   }
 }
 
+/** The tab screens, left to right as in the tab bar; every other screen lies one level further in. */
+const TAB_ORDER: readonly Route['name'][] = ['today', 'meds', 'history', 'people', 'settings']
+
+/**
+ * Which way a change of screen moves: forward to a screen further in or a tab further right,
+ * back the other way. By where the screens are, not by the history entry, so Back always
+ * leaves the way the screen came in, also after a reload or a replaced entry.
+ */
+export function directionOf(from: Route, to: Route): TransitionKind {
+  const [a, b] = [from, to].map((route) => TAB_ORDER.indexOf(route.name))
+  if (b === -1) return 'forward'
+  return a === -1 || b < a ? 'back' : 'forward'
+}
+
+/** The route last shown: when popstate fires, the address has already changed. */
+let shownRoute: Route | null = null
+
 /** Components showing the current route; told after every navigate() and on the browser's back and forward. */
 const listeners = new Set<() => void>()
 
@@ -144,11 +161,15 @@ function notify(): void {
  */
 function onPopState(event: PopStateEvent): void {
   const animated = 'hasUAVisualTransition' in event && event.hasUAVisualTransition === true
-  runViewTransition(notify, { skip: animated })
+  const to = parsePath(location.pathname)
+  const kind = shownRoute === null ? undefined : directionOf(shownRoute, to)
+  shownRoute = to
+  runViewTransition(notify, { skip: animated, kind })
 }
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
+  shownRoute ??= parsePath(location.pathname)
   window.addEventListener('popstate', onPopState) // adding it again does nothing: one handler for all listeners
   return () => {
     listeners.delete(listener)
@@ -185,10 +206,12 @@ export function isAt(route: Route): boolean {
  */
 export function navigate(route: Route, opts: { replace?: boolean; search?: string } = {}): void {
   const samePage = isAt(route)
+  const kind = directionOf(parsePath(location.pathname), route)
   const url = pathOf(route) + (opts.search ?? '')
   if (opts.replace) history.replaceState(null, '', url)
   else history.pushState(null, '', url)
-  runViewTransition(notify, { skip: samePage })
+  shownRoute = route
+  runViewTransition(notify, { skip: samePage, kind })
 }
 
 /**
