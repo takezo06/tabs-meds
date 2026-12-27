@@ -65,7 +65,7 @@ export interface Settings {
   lastTimeZone: string | null // phase 2
   accountOffered: boolean // the account offer has been shown on this device: never again
   sessionToEnd: string | null // a signed-out session the server has not heard about yet (account/tick.ts)
-  celebratedOn: LocalDate | null // the last day Today played its "All done" seal on this device (PLAN-delight.md)
+  celebratedOn: LocalDate | null // the last day Today played its "All done" seal on this device (DESIGN.md 9.6)
 }
 
 export const DEFAULT_SETTINGS: Settings = {

@@ -1,4 +1,4 @@
-/* The shared UI kit (Track B) on top of styles/tokens.css: icons, Button, StatusChip,
+/* The shared UI kit on top of styles/tokens.css: icons, Button, StatusChip,
    MedIcon, Page, Sheet, Toast, Banner, ChoiceGroup and TimeInput. Each is styled once,
    here; screens and features keep their own styles next to them. */
 
@@ -787,7 +787,7 @@
   color: var(--color-on-primary);
 }
 
-/* Micro-interactions (docs/PLAN-delight.md). Only transform and opacity move, plus the stroke
+/* Micro-interactions (docs/DESIGN.md 9.6). Only transform and opacity move, plus the stroke
    of a small check (its path has pathLength 1). An element animates when it gets data-enter
    after a change (ui/useChangeCount.ts), never on first render. With reduced motion it
    fades in instead, its check already drawn. Nothing here blocks input. */

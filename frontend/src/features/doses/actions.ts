@@ -119,7 +119,7 @@ export function useDoseActions(day: DoseData) {
 
   /** Logs each dose, finishes a course whose last dose of the day this was, and toasts once with one Undo. */
   async function logAll(doses: Dose[], action: 'taken' | 'skipped', at: number, message: string): Promise<Map<string, Pending>> {
-    // The first dose ever taken gets its own line and mark (PLAN-delight.md). A failed read means not first.
+    // The first dose ever taken gets its own line and mark (DESIGN.md 9.6). A failed read means not first.
     const firstTaken = action === 'taken' && !(await hasTakenLog().catch(() => true))
     const undos: Undo[] = []
     const finished: { name: string; undo: Undo }[] = []

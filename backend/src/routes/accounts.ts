@@ -11,7 +11,7 @@ import { apiError } from '../http/errors'
 import { requireSession } from '../http/session'
 import type { SessionEnv } from '../http/session'
 
-// Accounts and sign-in (plans/accounts/contract.md, sections 2 and 5). The server gets keys derived
+// Accounts and sign-in (docs/ACCOUNTS.md, sections 2 and 5). The server gets keys derived
 // on the phone, never a password or recovery code, and keeps only their SHA-256.
 
 export const accounts = new Hono<{ Bindings: Env }>()

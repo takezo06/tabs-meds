@@ -37,7 +37,7 @@ Needs iOS 16.4 or later. Open the live app in Safari, tap Share, then **Add to H
   ```
 
 - **Branches:** `main` is production. Work happens on a branch (for example `features/...` or `fix/...`) and lands through a pull request. The owner merges.
-- **CI** (`.github/workflows/ci.yml`, GitHub Actions on Node 22, no secrets, no deploy): runs on pushes to `main`, `a2a-autonomous` and `m1-frontend`, on every pull request, and on demand. Two jobs:
+- **CI** (`.github/workflows/ci.yml`, GitHub Actions on Node 22, no secrets, no deploy): runs on pushes to `main`, on every pull request, and on demand. Two jobs:
   - `check`: lint, typecheck, unit tests for all workspaces, production build, and a Worker bundle check (`npm run check:bundle -w backend`).
   - `e2e`: installs Chromium and runs the Playwright tests (`npm run test:e2e`); on failure it uploads the Playwright report.
 - **Issues:** report bugs and ideas in [GitHub Issues](https://github.com/takezo06/tabs-meds/issues). Please do not put real medication details in an issue.
@@ -49,8 +49,8 @@ Needs iOS 16.4 or later. Open the live app in Safari, tap Share, then **Add to H
 | [`frontend/`](frontend/) | The app people use (React, Vite, React Aria Components, Dexie, PWA). See [frontend/README.md](frontend/README.md) |
 | [`backend/`](backend/) | Cloudflare Worker (Hono, D1, cron every minute, VAPID web push). See [backend/README.md](backend/README.md) |
 | [`shared/`](shared/) | Pure TypeScript used by both: schedule logic and API types |
-| [`scripts/`](scripts/) | `check-live.mjs`: read-only smoke check of the deployed site and Worker |
-| [`docs/`](docs/) | Brand, design decisions and plans (see below) |
+| [`scripts/`](scripts/) | `check-live.mjs`: read-only smoke check of the deployed site and Worker; `e2e-accounts.mjs`: the two-person test against the real Worker |
+| [`docs/`](docs/) | Brand, design decisions and the accounts spec (see below) |
 | [`.github/workflows/`](.github/workflows/) | CI |
 
 ## Requirements
@@ -90,9 +90,7 @@ Free tier only: the app on Cloudflare Pages, the API on a Worker. Steps are in [
 
 - [docs/BRAND.md](docs/BRAND.md): name, voice, visual brand
 - [docs/DESIGN.md](docs/DESIGN.md): decisions, API and privacy model, UX details
-- [docs/PLAN.md](docs/PLAN.md): push backend plan and checklist
-- [docs/PLAN-frontend.md](docs/PLAN-frontend.md): frontend plan
-- [docs/PLAN-ux.md](docs/PLAN-ux.md): UX pass plan
+- [docs/ACCOUNTS.md](docs/ACCOUNTS.md): accounts spec (encryption, sync, API, database)
 - [docs/design/GUIDELINES.md](docs/design/GUIDELINES.md): final visual design
 
 ## License

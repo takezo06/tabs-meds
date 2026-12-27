@@ -3,7 +3,7 @@ import { expect, type Page } from '@playwright/test'
 import type { DoseLog, Med, Settings, Snooze } from '../src/domain/types'
 
 // Shared e2e helpers: start a screen from known data, and check the UI Definition
-// of Done, step 3 (docs/PLAN-frontend.md, Global Constraints) on whatever is on screen.
+// of Done on whatever is on screen.
 
 const DB_NAME = 'tabs-meds'
 /** Dexie stores its version times ten: db.version(3) is IndexedDB version 30. */
@@ -86,7 +86,7 @@ export async function inBothThemes(page: Page, check: (colorScheme: 'light' | 'd
         .poll(background, { message: `the dark theme never applied: the page background stayed ${lightBackground}`, timeout: 2_000 })
         .not.toBe(lightBackground)
     }
-    // A chip or mark still fading in (150 ms, PLAN-delight.md) is checked as it settles, not mid-fade.
+    // A chip or mark still fading in (150 ms, DESIGN.md 9.6) is checked as it settles, not mid-fade.
     await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished.then(() => undefined, () => undefined))))
     await check(colorScheme)
   }

@@ -1,6 +1,6 @@
-# Accounts contract (frozen)
+# Accounts, sync and caretakers
 
-Every builder reads this file and its own order in `orders/`. Nothing else is required reading, except the files the order names. The lead writes everything marked **lead** before any builder starts, so every import below already exists and typechecks. Builders replace the bodies of their own stubs. A builder who thinks the contract is wrong stops and reports; it never edits a file it does not own.
+The spec the code follows: product rules, encryption, sync pieces, shared types, HTTP API and database.
 
 ## 1. Product rules (settled with the owner)
 
@@ -71,14 +71,14 @@ A piece is one encrypted JSON document. Two kinds:
 - `meds`: `{"v":1,"timeZone":"Asia/Manila","meds":[Med,...]}`. Exactly one per account.
 - `day-YYYY-MM-DD`: `{"v":1,"logs":[DoseLog,...],"snoozes":[Snooze,...]}`. The date is the **UTC** date of `slotAt`, so travel never moves an entry to another piece.
 
-An emptied day keeps its piece with empty lists. Pieces are never deleted one by one. Rules the review added (order 8):
+An emptied day keeps its piece with empty lists. Pieces are never deleted one by one. Also:
 
 - Days go up before `meds`. The doses of a deleted med stay in their day pieces, encrypted, and nothing shows them: another device may be bringing that med back, and without its doses a taken one would read as due.
 - A device gives its time zone once, and again only after it has moved. Two phones in two zones would otherwise overwrite each other for ever.
 - An alert report carries `seq`, how far the device had pulled. The server refuses one that is behind.
 - A keyring whose `current` epoch is lower than the stored one is refused, whatever version the server gives it.
 
-`frontend/src/sync/pieces.ts` (**lead**) holds the codec:
+`frontend/src/sync/pieces.ts` holds the codec:
 
 ```ts
 export const MEDS_PIECE = 'meds'
@@ -95,7 +95,7 @@ export function decodeDay(json: string): DayPiece | null
 export class NewerPieceError extends Error {}
 ```
 
-## 4. Shared types: `shared/src/accounts.ts` (**lead**)
+## 4. Shared types: `shared/src/accounts.ts`
 
 ```ts
 export const ACCOUNT_LIMITS = {
@@ -197,7 +197,7 @@ JSON in and out. `Authorization: Bearer <session token>` everywhere except the t
 
 Another account's id is always 404, never 403, so responses never reveal what exists.
 
-## 6. Database: `backend/migrations/0002_accounts.sql` (**lead**)
+## 6. Database: `backend/migrations/0002_accounts.sql`
 
 ```sql
 CREATE TABLE accounts (
@@ -266,151 +266,3 @@ CREATE TABLE alert_inbox (
 ) WITHOUT ROWID;
 ```
 
-## 7. What the lead writes before the swarm starts
-
-Backend: the migration; `Env` gains `AUTH_LIMITER` and `SEARCH_LIMITER` (10 per 60 s each); `wrangler.toml` gains both and the cron `*/5 * * * *`; `app.ts` mounts every route file and applies the 256 KB limit to `/v1/sync/pieces` only; `cron/scheduled.ts` sends `*/5 * * * *` to `runAlerts` and adds sessions unseen for 180 days to the purge; `apiError` accepts 409; `http/session.ts` (`requireSession`, sets `c.var.account = { id, username }` and `c.var.sessionHash`, refreshes `last_seen_at` at most once an hour); `test/helpers/account.ts`:
-
-```ts
-export async function makeAccount(username?: string): Promise<{ id: string; username: string; token: string; publicKey: string }>
-export async function makeLink(ownerId: string, caretakerId: string, o?: Partial<{ status: 'pending' | 'active'; startedBy: 'owner' | 'caretaker'; alerts: boolean; sealedKeyring: string | null }>): Promise<string>
-export function api(path: string, o?: { token?: string; method?: string; body?: unknown }): Promise<Response>   // unique IP each call
-```
-
-They insert rows straight into D1, so agents 2, 3 and 7 never need each other's routes.
-
-Frontend, finished: `sync/pieces.ts`; `account/api.ts` (one typed function per route above, named below, on an exported `request` in `sync/api.ts` whose failures also carry `code?: string`); `account/store.ts`; `account/tick.ts`; Dexie version 3; routes `people`, `person` (`/people/:linkId`), `add` (`/add/:username`), `account` (`/account`, `/account/signin`, `/account/recover`); the People tab; the Settings sections; `App.tsx` mounting `<AccountOffer />`; `main.tsx` and `sw.ts` calling the tick; every word in `copy.ts` (sections `account`, `people`, `alerts`); `e2e/helpers.ts` at database version 30; the dependency `uqr` (MIT, no dependencies, QR as SVG, imported lazily).
-
-Frontend, stubs that builders fill: every file listed under "Owns" in the orders, exporting the signatures below with `throw new Error('stub')` or `return null` bodies.
-
-```ts
-// account/store.ts (lead, finished; the types live there)
-export interface AccountRow {
-  key: 'me'; accountId: string; username: string; token: string
-  accountKey: string; publicKey: string; privateKey: string
-  keyring: Keyring; keyringVersion: number
-  cursor: string; lastSyncAt: number | null
-  state: 'ok' | 'signedOut' | 'updateNeeded'      // signedOut: the server ended this session; meds stay
-  deviceLinked: string | null                      // the push deviceId last sent to PUT /v1/session/device
-  alertsSent: string | null                        // the last alert snapshot sent; null when no caretaker link has alerts on
-  seen?: number                                    // the server's seq up to which this device has everything
-  zoneClaimed?: string                             // the time zone this device last gave the meds piece
-}
-export interface Keyring { v: 1; current: number; keys: Record<string, string> }
-/** base: encodePiece of what was last agreed, null before the first time (version 0). pending: a put sent whose answer is not known yet. */
-export interface SyncPieceRow { id: string; version: number; base: string | null; pending?: string }
-export interface ContactRow { accountId: string; publicKey: string; nickname?: string }
-export const accountsEnabled: () => boolean                 // apiBase() !== ''
-export function getAccount(): Promise<AccountRow | undefined>
-export function patchAccount(patch: Partial<AccountRow>): Promise<void>       // no-op when signed out
-export function useAccount(): AccountRow | null | undefined                   // undefined while loading, null when none
-export function clearAccount(): Promise<void>                                 // account, syncPieces, links, contacts; never meds
-
-// db/db.ts version 3 adds
-//   account: 'key', syncPieces: 'id', links: 'linkId', contacts: 'accountId'
-// account/returnTo.ts (lead, finished): someone who opens a personal link signed out comes back to it after signing in
-export function personToAdd(): { username: string; fingerprint?: string } | null
-export function openAccount(mode: 'create' | 'signin' | 'recover', person?: { username; fingerprint? } | null): void   // every link or button to an account screen
-export function leaveAccount(): void                                          // after success: the person, else Settings
-
-// text/ago.ts (lead, finished)
-export function formatAgo(at: number, now: number): string                   // 'just now', '5 min ago', '2 hours ago'
-
-// Settings gains accountOffered: boolean (default false) and sessionToEnd: string | null (default null)
-
-// account/api.ts (lead, finished): all return Promise<ApiResult<T>> and take (…, f?: FetchFn) last
-createAccount(body) signIn(body) recover(body) getVault(token) setPassword(token, body) setRecovery(token, body)
-endSession(token) deleteAccount(token)
-pull(token, cursor) putPieces(token, body)
-searchPerson(token, username) listLinks(token) createLink(token, body) acceptLink(token, id, body)
-setLinkAlerts(token, id, alerts) removeCaretaker(token, id, body) deleteLink(token, id)
-personPieces(token, linkId, { from, to, meds })
-putAlerts(token, body) putSessionDevice(token, body) takeAlerts(token)
-
-// account/tick.ts (lead, finished): each step isolated, one run at a time across tabs and the worker (Web Lock)
-// Steps: end `settings.sessionToEnd` if set (cleared on 2xx or 401), syncNow, refreshLinks, linkDevice, and reportAlerts ONLY when syncNow returned 'ok'.
-export async function runAccountTick(now: number): Promise<void>
-export function startAccountTick(): () => void                    // start, online, visible, every 60 s while visible, 2 s after a change to meds, doseLogs or snoozes. Once at page start it sets state 'updateNeeded' back to 'ok': the page may be the new version
-
-// crypto/index.ts (agent 1)
-export function deriveFromPassword(username: string, password: string): Promise<{ authKey: string; wrapKey: string }>
-export function newRecoveryCode(): string                                    // 'K7QXM-2RT9V-…'
-export function normalizeRecoveryCode(text: string): string | null           // accepts spaces, lowercase, O→0, I and L→1
-export function deriveFromRecovery(username: string, code: string): Promise<{ authKey: string; wrapKey: string }>
-export function newSecret(): string
-export function newIdentity(): Promise<{ publicKey: string; privateKey: string }>
-export function seal(key: string, context: string, text: string, epoch?: number): Promise<Sealed>
-export function open(key: string, context: string, sealed: Sealed): Promise<string>   // throws OpenError
-export function epochOf(sealed: Sealed): number
-export function linkKey(myPrivateKey: string, theirPublicKey: string): Promise<string>
-export function fingerprint(publicKey: string): Promise<string>
-export function safetyCode(a: string, b: string): Promise<string>            // same either way round, '12345 67890 …' 6 groups
-export class OpenError extends Error {}
-export const contexts: { password(u): string; recovery(u): string; privateKey(u): string; keyring(u): string; grant(owner, caretaker): string; piece(owner, pieceId, version): string }
-
-// account/keyring.ts (agent 1)
-export function newKeyring(): Keyring
-export function sealPiece(account: AccountRow, pieceId: string, version: number, json: string): Promise<Sealed>   // current epoch; version = baseVersion + 1
-export function openPiece(ownerId: string, keyring: Keyring, piece: Piece): Promise<string>   // MissingKeyError when the keyring lacks its epoch, else OpenError
-export class MissingKeyError extends Error {}
-export function refreshKeyring(): Promise<AccountRow | null>                // GET vault, open, store
-export function grantFor(account: AccountRow, caretaker: { accountId: string; publicKey: string }, keyring?: Keyring): Promise<Sealed>
-export function openGrant(account: AccountRow, person: { accountId: string; publicKey: string; sealedKeyring: Sealed }): Promise<Keyring>
-export function nextKeyring(keyring: Keyring): Keyring
-
-// sync/accountSync.ts (agent 4)
-export type SyncResult = 'ok' | 'none' | 'signedOut' | 'offline' | 'updateNeeded' | 'failed'
-export function syncNow(now: number): Promise<SyncResult>                   // 'none' when no account
-
-// account/session.ts (agent 5)
-export type AuthFailure = 'taken' | 'wrong' | 'offline' | 'busy' | 'failed'
-export interface SignUpDraft { username: string; code: string }              // agent 5 adds the fields it needs
-export function prepareSignUp(username: string, password: string): Promise<SignUpDraft>   // makes keys and the code, sends nothing
-export function finishSignUp(draft: SignUpDraft, now: number): Promise<{ ok: true } | { ok: false; reason: AuthFailure }>
-export function signInWith(username: string, password: string, now: number): Promise<{ ok: true } | { ok: false; reason: AuthFailure }>
-export function recoverWith(username: string, code: string, newPassword: string, now: number): Promise<{ ok: true } | { ok: false; reason: AuthFailure }>
-export function changePassword(newPassword: string): Promise<{ ok: true } | { ok: false; reason: AuthFailure }>
-export function replaceRecoveryCode(): Promise<{ ok: true; code: string } | { ok: false; reason: AuthFailure }>
-export function signOut(): Promise<void>                                    // always works offline
-export function deleteMyAccount(): Promise<{ ok: true } | { ok: false; reason: AuthFailure }>
-
-// people/links.ts (agent 6)
-export type LinkFailure = 'notFound' | 'already' | 'limit' | 'keyMismatch' | 'offline' | 'busy' | 'failed'
-export function refreshLinks(): Promise<void>                               // writes db.links and pins contacts
-export function useLinks(): LinkView[] | undefined
-export function findPerson(username: string, expectedFingerprint?: string): Promise<{ ok: true; person: SearchResponse } | { ok: false; reason: LinkFailure }>
-export function askToCareFor(person: SearchResponse): Promise<LinkOutcome>
-export function askToBeMyCaretaker(person: SearchResponse): Promise<LinkOutcome>
-export function acceptRequest(link: LinkView): Promise<LinkOutcome>
-export function endLink(link: LinkView): Promise<LinkOutcome>               // cancel, decline, stop caring, or remove with a new key
-export function setAlerts(link: LinkView, on: boolean): Promise<LinkOutcome>
-export type LinkOutcome = { ok: true } | { ok: false; reason: LinkFailure }
-
-// account/alertState.ts (agent 7)
-export function linkDevice(): Promise<void>
-export function reportAlerts(now: number): Promise<void>
-// push/alerts.ts (agent 7)
-export interface AlertNote { title: string; body: string; tag: string; url: `/people/${string}` }
-export function takeAlertNotes(now: number): Promise<AlertNote[]>
-
-// Components mounted by the lead
-features/account/AccountOffer.tsx      export function AccountOffer(): JSX.Element | null     (agent 5)
-features/account/AccountSetting.tsx    export function AccountSetting(): JSX.Element | null   (agent 5)
-screens/Account.tsx                    export function AccountScreen({ mode }: { mode: 'create' | 'signin' | 'recover' }): JSX.Element  (agent 5)
-screens/People.tsx                     export function PeopleScreen(): JSX.Element             (agent 6)
-screens/Person.tsx                     export function PersonScreen({ linkId }: { linkId: string }): JSX.Element  (agent 6)
-screens/AddPerson.tsx                  export function AddPersonScreen({ username }: { username: string }): JSX.Element  (agent 6)
-```
-
-`frontend/src/test/account.ts` (**lead**): `seedAccount(overrides?)` writes a signed-in row, `makeLinkView(overrides?)`, `fakeCrypto` and `fakeKeyring`, drop-ins for `crypto/` and `account/keyring.ts` that seal as readable text, and `textOf(sealed)` to read it. **Agents 4 to 7 mock both in their tests**, as the comment at the top of that file shows: the real ones are being written at the same time. A test that needs accounts on calls `vi.stubEnv('VITE_API_BASE', 'https://api.test')`; the default test and e2e builds have no server. An e2e spec sets `localStorage['tabs-e2e-api-base']` in `page.addInitScript`, as `e2e/reminders.spec.ts` does, and mocks the API with `page.route`. The `seed` helper marks the offer as already shown unless told otherwise.
-
-## 8. Rules for every builder
-
-- Work in the shared worktree on `features/accounts`; the lead turns each order into its own branch and pull request. Edit only the files under "Owns". Never run `git commit`, `git stash`, `git checkout`, `npm install`, a build, or e2e. The lead does those.
-- Test first, then code. Run only your own test files: `npx vitest run <files>` in the package you work in. Before reporting, run `npx tsc -b` (frontend) or `npx tsc --noEmit -p .` (backend, shared) and fix errors **in your files**; ignore errors in files you don't own, others are mid-edit. Frontend: `npx oxlint <your files>`.
-- Seven agents share this machine: run only your own test files, one run at a time, never the whole suite and never watch mode.
-- TypeScript strict, no `any`, no new dependency. Match the comment style of the neighbouring files: say why, not what.
-- Time comes from arguments, `useNow()` or `nowForEvent()`. Never `Date.now()` in a component.
-- Never log a username, med, id, key, token or body. Log `errorKind(error)` only.
-- Every word shown comes from `copy.ts`. A missing string is a contract problem: report it.
-- Code the service worker runs (`crypto/`, `account/*.ts`, `sync/*`, `people/links.ts`, `push/*`) uses no DOM and no React outside hooks named `use…`.
-- **Report** in this shape and nothing else, at most 150 words: files changed; tests run and their result; anything in your order not done; contract problems.

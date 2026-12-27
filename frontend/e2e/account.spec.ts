@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../src/copy'
 import { expectScreenDoD, seed } from './helpers'
 
-// The account screens (order 5), with the real crypto and a stand-in API that keeps the one account
+// The account screens, with the real crypto and a stand-in API that keeps the one account
 // it was sent. Friday, 11 December 2026 at 7:00 AM in Manila: before the med's first dose of the day.
 
 const NOW = Date.parse('2026-12-11T07:00:00+08:00')

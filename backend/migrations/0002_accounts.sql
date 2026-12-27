@@ -1,4 +1,4 @@
--- Accounts, encrypted sync, caretaker links and alerts (plans/accounts/contract.md, section 6).
+-- Accounts, encrypted sync, caretaker links and alerts (docs/ACCOUNTS.md, section 6).
 -- Every sealed or wrapped column was encrypted on a phone: the server can't open any of them.
 
 CREATE TABLE accounts (

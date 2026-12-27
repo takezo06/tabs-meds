@@ -1,12 +1,10 @@
 /**
  * Every word the app shows. Voice: docs/BRAND.md "Voice and tone". No em dashes.
  *
- * One section per owner. Add keys only inside your own section, at its end; read
- * any section freely. Lines that take values are functions. Copy that is still
- * open (onboarding, permission, install guide, course end) is marked // DRAFT.
+ * One section per part of the app. Lines that take values are functions. Copy that is
+ * still open (onboarding, permission, install guide, course end) is marked // DRAFT.
  */
 export const copy = {
-  // owner: Track B
   common: {
     undo: 'Undo',
     close: 'Close',
@@ -28,7 +26,6 @@ export const copy = {
     screenErrorReload: 'Reload',
   },
 
-  // owner: lead
   nav: {
     label: 'Main',
     today: 'Today',
@@ -38,7 +35,6 @@ export const copy = {
     settings: 'Settings',
   },
 
-  // owner: lead
   status: {
     taken: 'Taken',
     due: 'Due now',
@@ -47,7 +43,6 @@ export const copy = {
     skipped: 'Skipped',
   },
 
-  // owner: Track A
   format: {
     today: 'Today',
     yesterday: 'Yesterday',
@@ -114,7 +109,6 @@ export const copy = {
     },
   },
 
-  // owner: Track E
   today: {
     title: 'Today',
     progress: (taken: number, total: number) => `${taken} of ${total} taken`,
@@ -129,7 +123,7 @@ export const copy = {
     ingat: 'Ingat!',
     lastDay: (name: string) => `Last day of ${name}.`,
     logged: (time: string) => `Got it. Logged at ${time}.`,
-    firstLogged: (time: string) => `Got it. Logged at ${time}. Your first dose.`, // the first dose ever taken (PLAN-delight.md)
+    firstLogged: (time: string) => `Got it. Logged at ${time}. Your first dose.`, // the first dose ever taken (DESIGN.md 9.6)
     timeFor: (name: string, amount: string) => `Time for ${name}, ${amount}.`,
     empty: 'No meds yet. Add your first one, it takes a minute.',
     addFirst: 'Add your first med',
@@ -157,7 +151,6 @@ export const copy = {
     writeFailed: "That didn't save. Please try again.", // DRAFT
   },
 
-  // owner: Track E
   missed: {
     title: 'Missed dose', // DRAFT
     youMissed: (time: string) => `You missed your ${time} dose.`,
@@ -173,7 +166,6 @@ export const copy = {
     backToToday: 'Back to Today', // DRAFT
   },
 
-  // owner: Track D
   meds: {
     title: 'Meds',
     editTitle: 'Edit med', // DRAFT
@@ -253,7 +245,7 @@ export const copy = {
     skip: 'Skip', // DRAFT
     save: 'Save', // DRAFT
     added: (name: string) => `${name} added.`, // DRAFT
-    welcome: (name: string) => `${name} added. You're set.`, // the first med (PLAN-delight.md)
+    welcome: (name: string) => `${name} added. You're set.`, // the first med (DESIGN.md 9.6)
     saveFailed: "That didn't save. Please try again.", // DRAFT: any write in this section that fails (R85)
     // Shown next to the field, in words, when Next or Save is pressed.
     errors: {
@@ -296,7 +288,6 @@ export const copy = {
     noLookEdit: 'No look yet. Pick a shape or a color.', // DRAFT: the edit page's preview, which has no Skip
   },
 
-  // owner: Track F2
   history: {
     title: 'History',
     reportTitle: 'Tabs Meds report',
@@ -329,7 +320,6 @@ export const copy = {
     csvHint: 'For a spreadsheet app.', // DRAFT
   },
 
-  // owner: Track F1
   settings: {
     title: 'Settings',
     remindersHeading: 'Reminders',
@@ -383,7 +373,6 @@ export const copy = {
     deletedSignedIn: 'All data deleted from this device. Your online backup is still there.',
   },
 
-  // owner: Track I
   reminders: {
     title: 'Reminders', // DRAFT
     ask: (time: string, name: string) => `Want a reminder at ${time} for ${name}?`, // DRAFT
@@ -423,7 +412,6 @@ export const copy = {
     saveFailed: "That didn't save. Please try again.", // DRAFT: hiding the line failed (R85)
   },
 
-  // owner: Track H
   push: {
     checkMeds: 'Time to check your meds.',
     // The notification the service worker shows. One dose: "Time for Metformin, 1 tablet."
@@ -436,7 +424,6 @@ export const copy = {
     snooze: 'Snooze 10 min',
   },
 
-  // owner: UX pass (command menu and keyboard shortcuts)
   commands: {
     // The command menu (Ctrl+K, or ⌘K on a Mac): a search over screens and the next dose's actions.
     title: 'Command menu',
@@ -458,7 +445,6 @@ export const copy = {
     loadFailed: "Couldn't open the menu. Check your connection.", // DRAFT
   },
 
-  // owner: accounts, order 5 (plans/accounts)
   account: {
     heading: 'Account',
     // The offer, once, on Today.
@@ -565,7 +551,6 @@ export const copy = {
     ],
   },
 
-  // owner: accounts, order 6 (plans/accounts)
   people: {
     title: 'People',
     // The search on top: the exact username, never a guess while typing.
@@ -678,7 +663,6 @@ export const copy = {
     },
   },
 
-  // owner: accounts, order 7 (plans/accounts)
   alerts: {
     // The notification a caretaker gets. Never "missed": the phone may be offline.
     notLogged: (name: string, time: string) => `${name} hasn't logged the ${time} dose yet.`,

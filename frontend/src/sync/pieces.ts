@@ -3,7 +3,7 @@ import { clampEnd, isRecord, readDoseLog, readList, readMed, readSnooze } from '
 import type { DoseLog, Med, Snooze } from '../domain/types'
 
 // The plain text of the encrypted pieces: one for the meds, one per UTC day of logs and snoozes
-// (plans/accounts/contract.md, section 3). Two devices with the same rows write the same text, so
+// (docs/ACCOUNTS.md, section 3). Two devices with the same rows write the same text, so
 // "did anything change" is a comparison of strings. Pure; the service worker runs it.
 
 export const MEDS_PIECE = 'meds'
