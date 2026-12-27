@@ -224,17 +224,19 @@ Plan and per-task decisions: [PLAN-ux.md](./PLAN-ux.md). The owner's 20 details 
 - **Touch:** sheets follow the finger and close on a swipe. A dragged sheet is never the only way to close it.
 - **Any device with a keyboard:** Ctrl+K (⌘K on a Mac) and the shortcuts in 9.4 work. They are not tied to a pointer type.
 - **Fine pointer only** (`(hover: hover) and (pointer: fine)`, a mouse or trackpad): shortcut hints in the command menu, and the "Keyboard shortcuts" section in Settings with an "Open command menu" button. A phone shows neither.
-- **Chromium only:** `corner-shape: squircle` on cards, controls and the sheet's top corners (radii unchanged). Other browsers show plain rounded corners.
+- **Chromium only:** `corner-shape: squircle` on cards, controls and the sheet's top corners (a squircle cuts less off a corner, so the radii grow by half there, `tokens.css`). Other browsers show plain rounded corners.
 
 ### 9.2 Motion rules
 
 - Under `prefers-reduced-motion: reduce` nothing moves: the screen cross-fade, the sheets' slide and the toast's rise are off, and the delight animations (9.6) become a 150 ms fade. No animation blocks input or delays a write, a toast or a navigation.
 - Only `transform` and `opacity` animate, plus the stroke of a small check. Durations and easings are tokens in `styles/tokens.css` (`--dur-*`, `--ease-out`, `--ease-spring`, a damped spring by `linear()`, and `--ease-glide`, one that never overshoots, for things that travel), in ms, so they last as long at 30, 60 or 120 Hz.
 - **Screen cross-fade:** 200 ms, by the View Transitions API, on a change of screen (not on a query-only change such as the Report range, and not when the browser already shows its own back/forward transition). The tab bar and a showing toast stay still when they are on both screens. Without the API, or under reduced motion, the screen changes at once.
-- **Direction:** the cross-fade also shifts a little, by where the screens are (`directionOf`, `router.tsx`): further in, or a tab to the right, comes from the right; out, or left, the other way. The browser's Back follows the same rule. A change of theme cross-fades everything in place (`fadeToTheme`).
-- **Tab bar:** the filled pill is one element that glides to the new tab and turns mid-way if another is tapped. The bar is glass (88% surface over a blur), solid under `prefers-reduced-transparency` or `prefers-contrast: more`.
+- **Direction:** the cross-fade also shifts a little, by where the screens are (`directionOf`, `router.tsx`): further in comes from the right, out the other way. Between tabs nothing shifts, it is a plain fade. The browser's Back follows the same rule. A change of theme cross-fades everything in place (`fadeToTheme`).
+- **Opening:** when a screen opens without sliding (first load, a change of tab), its blocks rise 12 px and fade in, 30 ms apart, the fifth and the rest together, done in 350 ms (`ui/useOpening.ts`, `.page-blocks`). Decided once, on mount; what appears later never rises, and nothing waits for it.
+- **Tab bar:** a capsule that floats over the page. The filled pill is one element that glides to the new tab and turns mid-way if another is tapped. The bar is glass (88% surface over a blur), solid under `prefers-reduced-transparency` or `prefers-contrast: more`.
 - **Content that takes another's place** (`ui/useEnterOnChange.ts`): the next slot rises into the Next card and Undo brings the last one back down; form steps and missed doses come from the right, Back from the left; a stepper's words come from the side of the button pressed. The element is moved, never remounted, so focus, live regions and press guards are untouched.
-- **Rows and fields that appear** in a list already on screen (a time, a schedule field, Show earlier, Restart) settle in 10 px (`[data-live]` and `@starting-style`, `ui.css`). What is there on first render never moves.
+- **Choice cards:** the selection's fill and edge glide from the old card to the new one, under the words (`ui/useGlide.ts`).
+- **Rows and fields that appear** in a list already on screen (a time, a schedule field, Show earlier, Restart) settle in 10 px (`[data-live]` and `@starting-style`, `ui.css`). What is there on first render never moves by this rule; only the opening moves it.
 - **A tap during the fade:** a touch tap skips the fade and reaches the new screen. A mouse click inside the 200 ms is dropped, never sent to the wrong control (Chromium sends presses made during a transition to the page snapshot, so a click can't be redirected safely).
 - **Toast:** rises with a 200 ms CSS transition (opacity and transform), not keyframes, so it can reverse mid-way. Closed, it empties at once and leaves an inert picture that sinks and fades in 180 ms.
 - **Skeletons:** a screen that is still loading shows its title at once, and gray placeholder rows only after 300 ms. On Today, Meds and History only. They use the loaded layout's own boxes, so nothing jumps; the region is `aria-busy` and the placeholders are `aria-hidden`.
@@ -294,9 +296,17 @@ The frontend rule is no new runtime libraries. The owner allowed one exception (
 Agreed with the owner on 2026-12-17 ([PLAN-delight.md](./PLAN-delight.md)). Calm, never loud: no confetti, particles, streaks, counters or sound.
 
 - **A change, not a mount.** A chip or a mark animates when its state changes (`ui/useChangeCount.ts`), never on first render or on a revisit.
-- **Take:** the Taken chip pops in, its check draws itself and one soft ring goes out in the chip's own color; a 10 ms vibration where the phone has one. **Snooze:** the chip slides in and its clock nudges. **Skip** and **Undo:** a neutral 4 px settle, nothing sad.
-- **Press:** every button scales to 0.97 while pressed and springs back. A newly chosen card's check pops in and draws.
+- **Take:** the Taken chip pops in, its check draws itself and one soft ring goes out in the chip's own color; a 10 ms vibration where the phone has one. On the Next card the big button shows a check for 500 ms (`features/doses/takeConfirm.ts`): only once the write is done, never over a dose just undone, and gone before the button takes presses again. **Snooze:** the chip slides in and its clock nudges. **Skip** and **Undo:** a neutral 4 px settle, nothing sad.
+- **Press:** every button scales to 0.97 while pressed and springs back; a row of a list card becomes a rounded tile and sinks to 0.98. A newly chosen card's check pops in and draws.
 - **The seal:** the first time in a day that every scheduled dose is taken or skipped, with at least one taken, the Taken chips pulse top to bottom, then All done rises, its check draws and one ring goes out, with a soft double vibration. Once a day per device (`celebratedOn`); not after a reload, not after Undo and Take again, not for a day of skips.
 - **Firsts:** the first med saved says "{name} added. You're set." and the first dose ever taken "Got it. Logged at {time}. Your first dose.", each with a check mark that draws itself. Today with no meds shows a line drawing that draws itself once.
 - **Speed:** a dose row renders again only when its own dose changes (`DoseRow` is memoised), so opening a sheet or taking a dose doesn't redraw every row.
 
+### 9.7 Space, corners and depth
+
+Agreed with the owner on 2026-12-28. The numbers are tokens by role in `styles/tokens.css`; a layout takes a role, never a number of its own.
+
+- **Space:** 20 px at the page's sides and inside cards, 16 px inside rows, 32 px between sections, 12 px under a section's heading. No looser: a day's doses must stay visible at a glance.
+- **Corners:** sheets 32 px, cards 24, controls 16. An inner corner is the outer one less the padding between them.
+- **Lists:** rows of one kind share one `.list-card` with a thin divider that starts at the words.
+- **Depth:** cards have no outline, they are white on a slightly gray page. Only what matters most is raised (the Next card, the reminder), and only what floats has the deeper shadow (tab bar, toast, menu). Outlines come back under `prefers-contrast: more` and in forced colors.
