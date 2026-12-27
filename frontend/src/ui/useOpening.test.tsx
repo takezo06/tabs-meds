@@ -1,9 +1,9 @@
 import { act, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runViewTransition } from '../viewTransition'
+import { OPEN_MS } from './motion'
 import { Page } from './Page'
 import { SKELETON_DELAY_MS } from './useDelayed'
-import { OPEN_MS } from './useOpening'
 
 const show = (busy?: boolean) => <Page title="Today" busy={busy}>{null}</Page>
 const opening = (container: HTMLElement) => container.querySelector('.page')!.hasAttribute('data-opening')

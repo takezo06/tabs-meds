@@ -10,7 +10,8 @@ import { inAppNotifier } from '../../notify/notifier'
 import { TodayScreen } from '../../screens/Today'
 import { makeLog, makeMed, makeSnooze, resetDb } from '../../test/db'
 import { ToastProvider } from '../../ui/Toast'
-import { pressClock } from './pressGuard'
+import { CONFIRM_MS } from '../../ui/motion'
+import { pressClock, SETTLE_MS } from './pressGuard'
 import { InAppReminder } from './InAppReminder'
 
 /**
@@ -423,6 +424,10 @@ describe("Today: Take's check, once the dose is saved", () => {
     expect(take()).toHaveAccessibleName(`${copy.today.take} Amlodipine`)
     await waitFor(() => expect(check()).toBeNull())
     expect(take()).toBeInTheDocument()
+  })
+
+  it('is gone before the button takes presses again', () => {
+    expect(CONFIRM_MS).toBeLessThan(SETTLE_MS)
   })
 
   it('goes at once on Undo, so it never covers a dose still to take', async () => {

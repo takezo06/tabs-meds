@@ -127,7 +127,7 @@
   padding-inline: var(--space-3); /* full width: its words need the room at large text, not the sides */
 }
 /* "Taken", for a moment after a take that was saved (takeConfirm.ts): a check over the big button's
-   label, in the button's own colors. It is gone after CONFIRM_MS, and takes no press. */
+   label, in the button's own colors. It is gone after --dur-confirm, and takes no press. */
 .next-taken {
   position: absolute;
   inset: -2px; /* over the button's border too */
@@ -215,10 +215,10 @@
   font-weight: 700;
   text-wrap: balance;
 }
-/* List cards (ui.css): the divider starts at the words, after the 40 px icon and its gap. */
+/* List cards (ui.css): the divider starts at the words. */
 .dose-list,
 .as-needed-list {
-  --row-inset: calc(var(--row-pad) + 40px + var(--space-3));
+  --row-inset: var(--row-words);
 }
 
 /* The loading skeleton (ui/Skeleton.tsx) stands in for words that wrap. Its blocks have a width
@@ -256,12 +256,10 @@
   overflow-wrap: break-word;
 }
 /* The first and last rows follow the card's corners, so the focus ring, drawn inside the row, does too. */
-.dose-list > :first-child > .button,
 .dose-list > :first-child > .dose-row > .button {
   border-start-start-radius: calc(var(--radius-card) - 1px);
   border-start-end-radius: calc(var(--radius-card) - 1px);
 }
-.dose-list > :last-child > .button,
 .dose-list > :last-child > .dose-row > .button {
   border-end-start-radius: calc(var(--radius-card) - 1px);
   border-end-end-radius: calc(var(--radius-card) - 1px);
@@ -363,7 +361,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .next-taken {
-    animation: taken-out 500ms linear both; /* CONFIRM_MS */
+    animation: taken-out var(--dur-confirm) linear both;
   }
   .next-taken .icon {
     animation: pop-in var(--dur-pop) var(--ease-spring) both;

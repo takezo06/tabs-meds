@@ -16,9 +16,6 @@
 .settings-line {
   margin: 0 0 var(--space-3);
 }
-.settings-line:empty {
-  margin: 0;
-}
 
 /* One group of words and their action on a card (Reminders), its words in line with
    the list cards' rows. */
@@ -83,12 +80,6 @@
     text-decoration: underline;
     text-underline-offset: 0.2em;
   }
-}
-/* Inside the row: the card clips what is outside it. */
-.settings-link:focus-visible {
-  outline-offset: -3px;
-  border-radius: var(--radius-card);
-  corner-shape: squircle;
 }
 
 /* Keyboard shortcuts (a computer only): what each does, then its keys, on one line while they fit. */

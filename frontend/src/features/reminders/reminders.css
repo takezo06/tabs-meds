@@ -71,7 +71,7 @@
 }
 
 /* One link style for Turn on, Show me how and Back to Today: at least 48 px tall, in the
-   primary color and underlined, as Settings' links. */
+   primary color and underlined. */
 .reminders-link {
   display: inline-flex;
   align-items: center;

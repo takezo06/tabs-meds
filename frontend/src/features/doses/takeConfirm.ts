@@ -1,9 +1,7 @@
 import { useState, useSyncExternalStore } from 'react'
 import type { Dose } from '../../domain/types'
+import { CONFIRM_MS } from '../../ui/motion'
 import { pressKey } from './pressGuard'
-
-/** How long, in ms, the Next card's big button shows the check of a take (doses.css, .next-taken). */
-export const CONFIRM_MS = 500
 
 /** A Take or Take all that was saved: which doses, and a number of its own, so a second one starts afresh. */
 type Confirmed = { id: number; keys: ReadonlySet<string> }

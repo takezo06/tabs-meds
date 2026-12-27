@@ -92,7 +92,7 @@
   padding: var(--row-pad);
 }
 .kit-dose + .kit-dose {
-  --row-inset: calc(var(--row-pad) + 40px + var(--space-3)); /* where the name starts, after the icon */
+  --row-inset: var(--row-words);
 }
 .kit-dose-body {
   display: flex;

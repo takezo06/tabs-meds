@@ -103,7 +103,7 @@
 
 /* List card: rows of one kind on one card, a thin divider between them. Its children are the rows
    (li); each brings its own padding (--row-pad). The divider starts at the words: a list whose rows
-   start with a picture sets --row-inset to where its words do. The card clips its rows, so a row's
+   start with a picture sets --row-inset to --row-words. The card clips its rows, so a row's
    pressed fill follows the corners and a focus ring is drawn inside the row. */
 .list-card {
   --row-inset: var(--row-pad);
@@ -128,8 +128,14 @@
   border-top: 1px solid var(--color-border);
   pointer-events: none;
 }
-/* A pressed row is a rounded tile of its own: the fill takes a control's corners and, where motion
-   is wanted (below), sinks with what is on it. */
+/* A row that is a link: its focus ring sits inside, as the card clips what is outside it. */
+.list-card a:focus-visible {
+  outline-offset: -3px;
+  border-radius: var(--radius-card);
+  corner-shape: squircle;
+}
+/* A pressed row is a rounded tile of its own: the fill takes a control's corners (a dose list's ends keep
+   the card's, doses.css) and, where motion is wanted (below), sinks with what is on it. */
 .list-card .button[data-pressed],
 .list-card a:active {
   border-radius: var(--radius-control);
@@ -637,7 +643,7 @@
   background: var(--color-primary-soft);
 }
 .choice-field::before,
-.choice-field[data-chosen]::after {
+.choice-field[data-selected]::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -648,7 +654,7 @@
   background: var(--color-surface);
   pointer-events: none;
 }
-.choice-field[data-chosen]::after {
+.choice-field[data-selected]::after {
   z-index: 1;
   border-width: 2px;
   border-color: var(--color-primary);
@@ -657,15 +663,12 @@
 .choice-field > .choice {
   position: relative;
   z-index: 2;
+  box-shadow: none;
+  background: transparent;
 }
 .choice-field > .choice:not([data-hovered], [data-pressed]),
 .choice-field > .choice[data-selected] {
   border-color: transparent;
-  box-shadow: none;
-  background: transparent;
-}
-.choice-field > .choice[data-hovered]:not([data-pressed]) {
-  background: transparent;
 }
 /* Forced colors draw every edge, the transparent ones too: the chosen card's is the marked one. */
 @media (forced-colors: active) {
@@ -816,12 +819,10 @@
   }
   /* Cards and links that take a tap give under the finger as buttons do; wide ones less. */
   .choice,
-  .meds-row,
   .page-back {
     transition: transform var(--dur-press-out) var(--ease-spring);
   }
   .choice[data-pressed],
-  .meds-row:active,
   .page-back:active {
     transform: scale(0.98);
     transition-duration: var(--dur-press-in);

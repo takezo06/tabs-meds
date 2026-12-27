@@ -21,9 +21,9 @@
   text-wrap: balance;
 }
 
-/* The divider starts at the words, after the 40 px picture. */
+/* The divider starts at the words. */
 .meds-list {
-  --row-inset: calc(var(--row-pad) + 40px + var(--space-3));
+  --row-inset: var(--row-words);
 }
 
 /* The loading skeleton's blocks have a width of their own: inside it the column is the grid's
@@ -63,12 +63,6 @@
     text-decoration: underline;
     text-underline-offset: 0.2em;
   }
-}
-/* Inside the row: the card clips what is outside it. */
-.meds-row:focus-visible {
-  outline-offset: -3px;
-  border-radius: var(--radius-card);
-  corner-shape: squircle;
 }
 
 .meds-row-text {

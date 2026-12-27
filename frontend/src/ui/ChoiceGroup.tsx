@@ -49,7 +49,7 @@ export function ChoiceGroup<T extends string>({
       <Label className="field-label">{label}</Label>
       <div ref={cards} className="choice-options" data-layout={layout}>
         {options.map((option) => (
-          <ChoiceOption key={option.value} {...option} isChosen={option.value === value} />
+          <ChoiceOption key={option.value} {...option} />
         ))}
       </div>
       <FieldError className="field-error">
@@ -60,11 +60,11 @@ export function ChoiceGroup<T extends string>({
   )
 }
 
-function ChoiceOption({ value, label, description, isChosen }: Choice<string> & { isChosen: boolean }): JSX.Element {
+function ChoiceOption({ value, label, description }: Choice<string>): JSX.Element {
   // The radio is named by its label alone; the description is read after it.
   const labelId = useId()
   return (
-    <RadioField value={value} className="choice-field" data-chosen={isChosen || undefined} aria-labelledby={labelId}>
+    <RadioField value={value} className="choice-field" aria-labelledby={labelId}>
       <RadioButton className="choice">
         {({ isSelected }) => (
           <>

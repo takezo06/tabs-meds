@@ -32,6 +32,7 @@
   --page-gutter: min(1.25rem, 6vw); /* the page's sides; large text on a phone needs the width more */
   --card-pad: 1.25rem; /* inside a card, a sheet or a banner */
   --row-pad: 1rem; /* inside a row of a list card */
+  --row-words: calc(var(--row-pad) + 40px + var(--space-3)); /* where a row's words start, after its 40 px picture (MedIcon) and the gap */
   --section-gap: 2rem; /* between a screen's sections */
   --heading-gap: 0.75rem; /* a section's heading and what is under it */
 
@@ -49,6 +50,7 @@
   --column-max: 34rem; /* the one phone-width column on every screen size: main, sheets, the toast, the command menu */
 
   /* Motion (DESIGN.md 9.2, PLAN-delight.md). In ms, so it lasts as long at any refresh rate.
+     What a script needs too is in ui/motion.ts; tokens.test.ts keeps the two in step.
      Only transform and opacity animate; everything sits behind prefers-reduced-motion. */
   --dur-press-in: 90ms;
   --dur-press-out: 160ms;
@@ -59,6 +61,7 @@
   --dur-nudge: 300ms;
   --dur-ripple: 360ms;
   --dur-draw: 600ms;
+  --dur-confirm: 500ms; /* the check of a saved Take, over the button */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-spring: var(--ease-out);
   --ease-glide: cubic-bezier(0.22, 1, 0.36, 1); /* things that travel: no overshoot */
@@ -102,7 +105,7 @@
   --color-surface: #ffffff;
   --color-bar: rgb(255 255 255 / 0.88); /* the tab bar's glass, over a blur of the page: surface, see-through */
   --color-surface-muted: #f3f4f6; /* med icon badges, disabled buttons, quiet fills */
-  --color-border: #e5e7eb; /* decorative dividers and card edges: 1.24 on surface, 1.11 on bg */
+  --color-border: #e5e7eb; /* decorative dividers and the tab bar's edge: 1.24 on surface, 1.11 on bg */
   --color-control-border: #7d8590; /* picked: edges of controls (secondary button): 3.73 on surface, 3.35 on bg, 3.39 on surface-muted */
   --color-scrim: rgb(11 22 32 / 0.55); /* behind a sheet */
   --shadow-raised: 0 1px 2px rgb(31 41 55 / 0.05), 0 8px 24px rgb(31 41 55 / 0.09); /* the Next card, the reminder */

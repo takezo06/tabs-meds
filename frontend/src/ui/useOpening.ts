@@ -1,9 +1,7 @@
 import { useEffect, useLayoutEffect, type RefObject } from 'react'
 import { opensByRising } from '../viewTransition'
+import { OPEN_MS } from './motion'
 import { SKELETON_DELAY_MS } from './useDelayed'
-
-/** The last block's delay and its rise: 4 x --stagger-open + --dur-open (tokens.css). */
-export const OPEN_MS = 350
 
 /**
  * Marks a screen as opening (data-opening on `page`), which lets its blocks rise in (index.css). Decided

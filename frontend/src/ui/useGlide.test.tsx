@@ -18,7 +18,7 @@ function Group({ value }: { value: string | null }) {
   return (
     <div ref={ref}>
       {OPTIONS.map((option) => (
-        <div key={option} className="choice-field" data-option={option} data-chosen={option === value || undefined} />
+        <div key={option} className="choice-field" data-option={option} data-selected={option === value || undefined} />
       ))}
     </div>
   )

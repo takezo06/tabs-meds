@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { CONFIRM_MS, EASE_GLIDE, FADE_MS, GLIDE_MS, OPEN_MS } from '../ui/motion'
 
 // tokens.css is the brand kit's system (docs/design/GUIDELINES.md). These tests keep
 // its promises: the kit's values, both themes complete, WCAG AA for every pair the UI
@@ -170,6 +171,16 @@ describe('tokens.css', () => {
       expect(value, name).toMatch(/^\d*\.?\d+rem$/)
       expect(parseFloat(value), name).toBeGreaterThanOrEqual(0.9375)
     }
+  })
+
+  it('gives scripts (ui/motion.ts) the motion it gives stylesheets', () => {
+    const ms = (name: string) => parseFloat(always.get(name) ?? '')
+
+    expect(always.get('--ease-glide')).toBe(EASE_GLIDE)
+    expect(ms('--dur-glide')).toBe(GLIDE_MS)
+    expect(ms('--dur-fade')).toBe(FADE_MS)
+    expect(4 * ms('--stagger-open') + ms('--dur-open')).toBe(OPEN_MS)
+    expect(ms('--dur-confirm')).toBe(CONFIRM_MS)
   })
 
   it('defines every var() that a stylesheet in src uses', () => {

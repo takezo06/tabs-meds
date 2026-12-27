@@ -1,9 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
-
-// --ease-glide and --dur-glide (tokens.css): fast off the mark, a long settle, no overshoot.
-const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)'
-const GLIDE_MS = 380
-const FADE_MS = 150
+import { EASE_GLIDE, FADE_MS, GLIDE_MS } from './motion'
 
 /** A box in the group, in px: its place and its size. */
 interface Box {
@@ -27,7 +23,7 @@ function boxOf(field: HTMLElement): Box {
 /**
  * Glides the selection of a choice group from the card chosen before to the new one each time
  * `value` changes, never on the first render. The selection is the ::after of the chosen card's
- * field ([data-chosen], ui.css), so it is right with no script at all: this only plays the way
+ * field ([data-selected], ui.css), so it is right with no script at all: this only plays the way
  * there. A change on the way turns it from where it is. A first choice, and any choice under
  * reduced motion, fades in.
  */
@@ -37,7 +33,7 @@ export function useGlide(cards: RefObject<HTMLElement | null>, value: string | n
   const running = useRef<{ animation: Animation; from: Box; to: Box } | null>(null)
 
   useLayoutEffect(() => {
-    const chosen = cards.current?.querySelector<HTMLElement>('.choice-field[data-chosen]') ?? null
+    const chosen = cards.current?.querySelector<HTMLElement>('.choice-field[data-selected]') ?? null
     const last = field.current
     field.current = chosen
     if (shown.current === value) return
@@ -61,7 +57,7 @@ export function useGlide(cards: RefObject<HTMLElement | null>, value: string | n
     const size = `scale(${present.width / to.width}, ${present.height / to.height})`
     const animation = chosen.animate(
       { transform: [`${move} ${size}`, 'translate(0px, 0px) scale(1, 1)'], transformOrigin: ['0 0', '0 0'] },
-      { duration: GLIDE_MS, easing: EASE, pseudoElement },
+      { duration: GLIDE_MS, easing: EASE_GLIDE, pseudoElement },
     )
     running.current = { animation, from: present, to }
   })
