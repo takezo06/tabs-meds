@@ -12,7 +12,6 @@ import { Button } from '../ui/Button'
 import { IconCheck, IconSkip } from '../ui/icons'
 import { MedIcon } from '../ui/MedIcon'
 import { Page } from '../ui/Page'
-import { StatusChip } from '../ui/StatusChip'
 import { useEnterOnChange } from '../ui/useEnterOnChange'
 import './missed.css'
 import { doseKey } from '../domain/doses'
@@ -38,7 +37,8 @@ const backToToday = () => navigate(TODAY, { replace: true })
 
 /**
  * The missed-dose screen (DESIGN.md §4, kit "Missed dose"): the doses missed in the last 24 hours,
- * one at a time, oldest first. Take it now, Skip this dose, or Review later. Leaving it any way
+ * one at a time, oldest first. Take it now, Skip this dose, or Review later, the one way out on the
+ * screen (no back link beside it). Leaving it any way
  * counts as Review later: the misses it listed are not asked about again; a dose that turns Missed
  * later is, even one that was Due now when the screen was left (R89).
  */
@@ -52,7 +52,7 @@ export function MissedScreen(): JSX.Element {
     listed.current = { missed: data.missed, earliestOpen: data.earliestOpen }
   })
 
-  // Leaving, by Review later, the back link, a finished list or the browser's back, stores the review.
+  // Leaving, by Review later, a finished list or the browser's back, stores the review.
   useEffect(
     () => () => {
       // Still on /missed: not a leave (StrictMode trying the cleanup in development).
@@ -80,21 +80,6 @@ export function MissedScreen(): JSX.Element {
   useEffect(() => {
     if (allAnswered && isAt(MISSED)) backToToday()
   }, [allAnswered])
-
-  // Page's back link goes to Today in place of this screen too (E). A plain click only: a new tab or
-  // window stays the browser's. Caught before the link's own handler, which then leaves it alone.
-  useEffect(() => {
-    const node = root.current
-    if (node === null) return
-    const onClick = (event: MouseEvent) => {
-      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-      if (!(event.target instanceof Element) || event.target.closest('.page-back') === null) return
-      event.preventDefault()
-      backToToday()
-    }
-    node.addEventListener('click', onClick, { capture: true })
-    return () => node.removeEventListener('click', onClick, { capture: true })
-  }, [])
 
   // The next dose takes the place of the one answered: its heading takes focus, so it is announced.
   const shownKey = useRef<string | null>(null)
@@ -127,7 +112,7 @@ export function MissedScreen(): JSX.Element {
   if (current === undefined) {
     return (
       <div className="missed" ref={root}>
-        <Page title={copy.missed.title} back={TODAY}>
+        <Page title={copy.missed.title}>
           {allAnswered ? null : (
             <div className="missed-empty">
               <p>{copy.missed.nothingToReview}</p>
@@ -152,12 +137,7 @@ export function MissedScreen(): JSX.Element {
       <Page
         title={copy.missed.youMissed(formatTime(current.slotAt, data.tz, data.timeFormat))}
         eyebrow={total > 1 ? copy.missed.position(position, total) : undefined}
-        back={TODAY}
       >
-        <p className="missed-status">
-          <StatusChip status="missed" />
-        </p>
-        <p className="missed-question">{copy.missed.question}</p>
         <div className="missed-med">
           <MedIcon look={med.look} label={lookLabel(med.look, med.unit)} size={48} />
           <div className="missed-med-text">

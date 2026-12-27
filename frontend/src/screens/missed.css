@@ -1,6 +1,6 @@
-/* The missed-dose screen, after the kit's "Missed dose" board: back link, the Missed
-   chip, the heading, the question, the med in a card, and the help line and answers at the foot,
-   in thumb reach. Built on ui.css; the card is a plain one, no shadow. */
+/* The missed-dose screen, after the kit's "Missed dose" board without its repeats: the
+   heading, the med in a card, and the help line and answers at the foot, in thumb
+   reach. Built on ui.css; the card is a plain one, no shadow. */
 
 /* A column that fills main (which fills the window), so the foot sits at the bottom when there
    is room. Under large text it simply follows the rest and the page scrolls. Where :has() is not
@@ -15,28 +15,13 @@
   flex: 1 0 auto;
   flex-direction: column;
 }
-/* The chip shows above the heading, as in the kit, but follows it in reading order (Page puts the
-   heading first): "You missed your 8:00 AM dose. 1 of 3. Missed." */
-.missed .page-back {
-  order: -2;
-  align-self: flex-start;
-}
-.missed-status {
-  order: -1;
-  align-self: flex-start;
-  margin: 0 0 var(--space-3);
-}
 /* The kit's large heading: 32 / 800. */
 .missed .page-title h1 {
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-5);
   font-size: 2rem;
   font-weight: 800;
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
-}
-
-.missed-question {
-  margin: 0 0 var(--space-5);
 }
 
 .missed-med {
