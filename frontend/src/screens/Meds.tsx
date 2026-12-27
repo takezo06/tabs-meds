@@ -95,14 +95,14 @@ export function MedsScreen(): JSX.Element {
 function MedLists({ meds, listRef, children }: { meds: Med[]; listRef: Ref<HTMLDivElement>; children: ReactNode }): JSX.Element {
   const live = useChangeCount(meds.map((med) => `${med.id}:${med.status}`).join('|')) > 0
   return (
-    <div ref={listRef} data-live={live || undefined}>
+    <div ref={listRef} className="page-blocks" data-live={live || undefined}>
       {children}
     </div>
   )
 }
 
 /**
- * The list while it loads, as a typical one: Add a med, then a section of three cards, in the
+ * The list while it loads, as a typical one: Add a med, then a section of three rows, in the
  * containers the loaded list uses, so nothing jumps when the meds arrive.
  */
 export function MedsSkeleton(): JSX.Element {
@@ -116,7 +116,7 @@ export function MedsSkeleton(): JSX.Element {
         <h2>
           <SkeletonBlock width="6rem" />
         </h2>
-        <div className="meds-list">
+        <div className="meds-list list-card">
           {Array.from({ length: 3 }, (_, index) => (
             <div key={index} className="meds-item">
               <div className="meds-row">
@@ -153,7 +153,7 @@ function MedSection({
   return (
     <section className="meds-section" aria-labelledby={id}>
       <h2 id={id}>{heading}</h2>
-      <ul className="meds-list">
+      <ul className="meds-list list-card">
         {meds.map((med) => (
           <li key={med.id} className="meds-item">
             <MedRow med={med} />

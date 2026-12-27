@@ -66,8 +66,8 @@
   margin: 0 0 var(--space-2);
   font-weight: 700;
 }
-.settings-section .reminders-allow {
-  margin-top: var(--space-2);
+.settings-card .reminders-allow {
+  margin-top: var(--space-4);
 }
 
 /* One link style for Turn on, Show me how and Back to Today: at least 48 px tall, in the
@@ -92,6 +92,11 @@
   background: var(--color-primary-soft);
 }
 
+/* On a Settings card the link's target reaches into the padding, so the words sit evenly in it. */
+.settings-card .reminders-link {
+  margin-block-end: calc(-1 * var(--space-3));
+}
+
 /* Today: "Reminders are off · Turn on", then Hide for a week. Calm: body text, no box, no warning
    color. It wraps under large text. */
 .reminders-off {
@@ -99,7 +104,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0 var(--space-2);
-  margin: 0 0 var(--space-3);
+  margin: 0 0 var(--space-4);
 }
 /* Right under the progress words it closes up a little, so the two read as the day's header. */
 .today-progress + .reminders-off {

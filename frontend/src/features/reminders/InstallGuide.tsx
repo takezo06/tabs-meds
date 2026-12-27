@@ -36,7 +36,7 @@ function IconShare(): JSX.Element {
  */
 export function InstallGuide({ onDone, leadRef }: { onDone: () => void; leadRef?: Ref<HTMLParagraphElement> }): JSX.Element {
   return (
-    <div className="reminders-view">
+    <div className="reminders-view page-blocks">
       <p className="reminders-lead" ref={leadRef} tabIndex={-1}>
         {r.installLead}
       </p>

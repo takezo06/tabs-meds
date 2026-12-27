@@ -199,7 +199,7 @@ function AddMed(): JSX.Element {
   return (
     <div ref={page}>
       <Page title={TITLES[step]} eyebrow={copy.meds.step(step, STEPS)} back={step === 1 ? { name: 'today' } : undefined}>
-        <form className="medform" noValidate onSubmit={onSubmit}>
+        <form className="medform page-blocks" noValidate onSubmit={onSubmit}>
           {step === 1 ? <NameStep draft={draft} onChange={change} errors={errors} nameRef={nameRef} /> : null}
           {step === 2 ? <ScheduleStep draft={draft} onChange={change} errors={errors} /> : null}
           {step === 3 ? <LookStep draft={draft} onChange={change} errorMessage={errors.look} /> : null}
@@ -478,7 +478,7 @@ function EditMed({ med }: { med: Med }): JSX.Element {
     <>
       <form
         ref={form}
-        className="medform"
+        className="medform page-blocks"
         noValidate
         onSubmit={(event) => {
           event.preventDefault()

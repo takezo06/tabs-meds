@@ -11,11 +11,12 @@ import './reminders.css'
  * the guide (/reminders shows it). On and not supported: nothing to do. Settings never calls
  * enable() itself. Nothing shows until the notifier has answered.
  */
-export function RemindersSetting(): JSX.Element {
+export function RemindersSetting(): JSX.Element | null {
   const state = useReminderState()
+  if (state === null) return null
   return (
-    <>
-      <p className="settings-line">{state === null ? null : copy.settings.reminderState[state]}</p>
+    <div className="settings-card">
+      <p className="settings-line">{copy.settings.reminderState[state]}</p>
       {state === 'off' ? (
         <Link to={{ name: 'reminders' }} className="reminders-link">
           {copy.reminders.turnOn}
@@ -27,6 +28,6 @@ export function RemindersSetting(): JSX.Element {
           {copy.reminders.showHow}
         </Link>
       ) : null}
-    </>
+    </div>
   )
 }

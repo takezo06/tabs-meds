@@ -1,5 +1,5 @@
-/* The Meds list (Task D2): Add a med, then a section per kind of med, each a list of
-   cards like Today's "All doses today". Tokens only, rem only. */
+/* The Meds list (Task D2): Add a med, then a section per kind of med, each a list
+   card (ui.css) like Today's "All doses today". Tokens only, rem only. */
 
 .meds-add {
   display: flex;
@@ -11,22 +11,19 @@
 }
 
 .meds-section {
-  margin-top: var(--space-6);
+  margin-top: var(--section-gap);
 }
 .meds-section h2 {
-  margin: 0 0 var(--space-3);
+  margin: 0 0 var(--heading-gap);
   font-size: var(--text-heading);
   font-weight: 700;
   line-height: 1.3;
   text-wrap: balance;
 }
 
+/* The divider starts at the words, after the 40 px picture. */
 .meds-list {
-  display: grid;
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  --row-inset: calc(var(--row-pad) + 40px + var(--space-3));
 }
 
 /* The loading skeleton's blocks have a width of their own: inside it the column is the grid's
@@ -35,35 +32,28 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-/* A card: the link to the med fills it; a finished med's Restart sits beside the
+/* A row: the link to the med fills it; a finished med's Restart sits beside the
    link, and under it once the text is too large for both on one line. */
 .meds-item {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2) var(--space-3);
-  padding: var(--space-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  corner-shape: squircle;
-  background: var(--color-surface);
 }
 .meds-item > .button {
   flex: 1 0 auto;
-  max-width: 100%;
+  max-width: calc(100% - 2 * var(--row-pad));
+  margin: var(--space-3) var(--row-pad);
 }
 
 .meds-row {
   display: flex;
-  flex: 1 1 14rem;
+  flex: 1 1 13.25rem; /* its padding, the picture, the gap and the words' 8rem */
   flex-wrap: wrap; /* at large text the picture goes above the words, which keep the width */
   align-items: center;
   gap: var(--space-3);
   min-width: 0;
   min-height: var(--target-min);
-  padding: var(--space-2);
-  border-radius: calc(var(--radius-card) - var(--space-2));
-  corner-shape: squircle;
+  padding: var(--row-pad);
   color: var(--color-text);
   text-decoration: none;
   -webkit-tap-highlight-color: transparent;
@@ -74,13 +64,16 @@
     text-underline-offset: 0.2em;
   }
 }
-.meds-row:active {
-  background: var(--color-primary-soft);
+/* Inside the row: the card clips what is outside it. */
+.meds-row:focus-visible {
+  outline-offset: -3px;
+  border-radius: var(--radius-card);
+  corner-shape: squircle;
 }
 
 .meds-row-text {
   display: grid;
-  flex: 1 1 10rem;
+  flex: 1 1 8rem;
   gap: var(--space-1);
   min-width: 0;
 }

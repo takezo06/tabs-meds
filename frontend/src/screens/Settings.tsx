@@ -142,7 +142,7 @@ function KeyboardShortcuts(): JSX.Element {
   const mac = isMacLike()
   return (
     <Section heading={k.shortcutsHeading}>
-      <dl className="settings-shortcuts">
+      <dl className="settings-shortcuts list-card">
         {SHORTCUT_ROWS.map(({ label, shortcut }) => (
           <div key={label} className="settings-shortcut">
             <dt>{label}</dt>
@@ -332,7 +332,7 @@ export function SettingsScreen(): JSX.Element {
 
       <Section heading={s.aboutHeading}>
         <p className="settings-line">{s.version(version)}</p>
-        <ul className="settings-links">
+        <ul className="settings-links list-card">
           <li>
             <OutLink href={SOURCE_URL}>{s.source}</OutLink>
           </li>
