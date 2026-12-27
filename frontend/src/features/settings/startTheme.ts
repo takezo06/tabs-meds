@@ -3,7 +3,7 @@ import { liveQuery } from 'dexie'
 import { getSetting } from '../../data/settings'
 import { withTimeout } from '../../lib/withTimeout'
 import type { Settings } from '../../domain/types'
-import { applyTheme } from '../../ui/theme'
+import { fadeToTheme } from '../../ui/theme'
 
 // The theme at start-up (main.tsx): read before the first render, then followed.
 
@@ -37,7 +37,7 @@ export interface ThemeSource {
 export function followStoredTheme(
   applied: Theme,
   watch: () => ThemeSource = () => liveQuery(() => getSetting('theme')),
-  apply: (theme: Theme) => void = applyTheme,
+  apply: (theme: Theme) => void = fadeToTheme,
 ): () => void {
   let current = applied
   let stopped = false

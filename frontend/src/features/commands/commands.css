@@ -1,5 +1,6 @@
 /* The command menu (CommandMenu.tsx): a panel near the top of a dimmed page, as wide as a
-   sheet at most, clear of the notch. It appears and goes at once: no motion to turn off. */
+   sheet at most, clear of the notch. It comes in quickly, a touch smaller at first, and goes at once: it is opened from the
+   keyboard, many times a day. With reduced motion it only fades. */
 
 .command-overlay {
   position: fixed;
@@ -30,6 +31,30 @@
   corner-shape: squircle;
   background: var(--color-surface);
   color: var(--color-text);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .command-overlay {
+    animation: fade-in var(--dur-fade) linear;
+  }
+  .command-modal {
+    transform-origin: top;
+    animation: command-in var(--dur-settle) var(--ease-out);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .command-overlay {
+    animation: fade-in var(--dur-fade) linear;
+  }
+}
+/* React Aria waits for a running animation before it takes the menu away: none is left to wait for. */
+.command-overlay[data-exiting],
+.command-overlay[data-exiting] .command-modal {
+  animation: none;
+}
+@keyframes command-in {
+  from {
+    transform: translateY(-6px) scale(0.98);
+  }
 }
 /* The search stays at the top; the list under it scrolls. */
 .command-dialog {

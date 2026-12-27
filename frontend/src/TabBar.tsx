@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { copy } from './copy'
 import { Link, useRoute, type Route } from './router'
 
@@ -62,7 +62,8 @@ const TABS = [
  */
 export function TabBar() {
   const route = useRoute()
-  const shown = TABS.some((tab) => tab.route.name === route.name)
+  const current = TABS.findIndex((tab) => tab.route.name === route.name)
+  const shown = current !== -1
   const bar = useRef<HTMLElement>(null)
 
   useLayoutEffect(() => {
@@ -86,9 +87,15 @@ export function TabBar() {
     <nav ref={bar} className="tabbar" aria-label={copy.nav.label}>
       {/* The grid lives inside the bar, so it can follow the bar's own width and text size (index.css). */}
       <div className="tabbar-tabs">
+        {/* The current tab's filled pill, one for the whole bar: it glides to the next tab. */}
+        <span
+          className="tabbar-pill"
+          aria-hidden="true"
+          style={{ '--tab': current, '--tab-column': current % 2, '--tab-row': Math.floor(current / 2) } as CSSProperties}
+        />
         {TABS.map((tab) => (
           <Link key={tab.route.name} to={tab.route}>
-            {/* On the current tab the icon sits in a filled pill: a cue beyond color. */}
+            {/* On the current tab the pill behind the icon is filled: a cue beyond color. */}
             <span className="tabbar-icon">
               <svg
                 viewBox="0 0 24 24"

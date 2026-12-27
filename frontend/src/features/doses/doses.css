@@ -26,8 +26,18 @@
   border-radius: var(--radius-pill);
   background: var(--color-control-border);
 }
-.progress-step[data-done] {
+/* A taken dose fills its segment from the left, and empties it the same way on Undo. */
+.progress-step::after {
+  content: '';
+  display: block;
+  height: 100%;
+  border-radius: inherit;
   background: var(--color-taken-icon);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.progress-step[data-done]::after {
+  transform: none;
 }
 .progress-words {
   margin: 0;
@@ -62,6 +72,7 @@
 }
 .next-title {
   margin: 0;
+  letter-spacing: var(--tracking-title);
   font-size: var(--text-heading);
   font-weight: 700;
   line-height: 1.25;
@@ -148,6 +159,7 @@
 }
 .all-done-title {
   font-size: var(--text-display);
+  letter-spacing: var(--tracking-display);
   font-weight: 800;
   line-height: 1.1;
   text-wrap: balance;
@@ -321,6 +333,13 @@
   color: var(--color-primary);
 }
 @media (prefers-reduced-motion: no-preference) {
+  .progress-step::after {
+    transition: transform var(--dur-glide) var(--ease-glide);
+  }
+  /* The reminder drops in from the top of the screen, where notifications come from. */
+  .reminder {
+    animation: reminder-in var(--dur-glide) var(--ease-glide) both;
+  }
   .dose-list[data-celebrate] .chip[data-status='taken'] {
     animation: seal-pulse 320ms var(--ease-out) calc(var(--i, 0) * 40ms) both;
   }
@@ -356,9 +375,16 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .reminder,
   .all-done[data-celebrate],
   .today-illustration {
     animation: fade-in var(--dur-fade) linear both;
+  }
+}
+@keyframes reminder-in {
+  from {
+    opacity: 0;
+    transform: translateY(-16px);
   }
 }
 @keyframes seal-pulse {

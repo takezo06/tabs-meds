@@ -7,8 +7,10 @@ import { todayDate } from '../../domain/doses'
 import type { Schedule } from '../../domain/types'
 import { Button } from '../../ui/Button'
 import { ChoiceGroup, type Choice } from '../../ui/ChoiceGroup'
-import { IconAlert, IconCheck } from '../../ui/icons'
+import { CheckMark } from '../../ui/CheckMark'
+import { IconAlert } from '../../ui/icons'
 import { TimeInput } from '../../ui/TimeInput'
+import { useChangeCount } from '../../ui/useChangeCount'
 import { DateInputField } from './DateInputField'
 import { type MedDraft } from './draft'
 import { MedTextField } from './NameStep'
@@ -49,9 +51,11 @@ export function ScheduleStep({
   const today = todayDate(now, deviceTimeZone())
   // Focus goes to a field just opened (start date), never to one shown again with the step.
   const [opened, setOpened] = useState(false)
+  // Once a choice here has changed which fields show, a field that appears settles in (medform.css).
+  const live = useChangeCount(`${draft.kind}|${draft.stopOnDate}|${draft.startShown}`) > 0
 
   return (
-    <div className="medform-fields">
+    <div className="medform-fields" data-live={live || undefined}>
       <ChoiceGroup
         label={copy.meds.howOften}
         value={draft.kind}
@@ -128,7 +132,7 @@ export function ScheduleStep({
       >
         {({ isSelected }) => (
           <>
-            <span className="choice-mark medform-check-mark">{isSelected ? <IconCheck /> : null}</span>
+            <CheckMark isSelected={isSelected} className="medform-check-mark" />
             <span className="choice-label">{copy.meds.stopOnDate}</span>
           </>
         )}
@@ -174,7 +178,7 @@ function WeekdaysField({
           <Checkbox key={day} value={String(day)} aria-label={copy.format.weekdays[day]} className="choice medform-day">
             {({ isSelected }) => (
               <>
-                <span className="choice-mark medform-check-mark">{isSelected ? <IconCheck /> : null}</span>
+                <CheckMark isSelected={isSelected} className="medform-check-mark" />
                 <span className="choice-label">{copy.format.weekdaysShort[day]}</span>
               </>
             )}

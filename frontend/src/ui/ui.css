@@ -264,13 +264,17 @@
 .sheet-overlay[data-exiting] {
   pointer-events: none;
 }
-/* The dimmed page: its own layer, so it fades while the sheet slides. A tap on it lands on
-   the overlay, outside the sheet, and closes it. */
+/* The dimmed page: its own layers, so it fades while the sheet slides. The outer one follows the
+   sheet's place, a drag included; the inner one fades in and out. A tap on it lands on the
+   overlay, outside the sheet, and closes it. */
+.sheet-dim,
 .sheet-scrim {
   position: absolute;
   inset: 0;
-  background: var(--color-scrim);
   pointer-events: none;
+}
+.sheet-scrim {
+  background: var(--color-scrim);
 }
 .sheet {
   position: relative; /* over the scrim */
@@ -339,6 +343,7 @@
   margin: 0;
   font-size: var(--text-heading);
   font-weight: 700;
+  letter-spacing: var(--tracking-title);
   line-height: 1.25;
   font-variant-numeric: tabular-nums; /* "Metformin, 8:00 AM" */
   text-wrap: balance;
@@ -394,7 +399,7 @@
   text-wrap: pretty;
   overflow-wrap: break-word;
 }
-.toast[data-open] {
+:is(.toast[data-open], .toast-leaving) {
   --color-primary: var(--color-toast-action); /* Undo, and the focus ring */
   --color-primary-hover: var(--color-toast-action-hover);
   --color-primary-pressed: var(--color-toast-action-pressed);
@@ -418,7 +423,7 @@
   color: var(--color-toast-text);
   pointer-events: auto;
 }
-.toast[data-open] .toast-message {
+:is(.toast[data-open], .toast-leaving) .toast-message {
   padding-block: var(--space-2);
 }
 /* Undo, then Close: they wrap together, under the words when they no longer fit
@@ -452,6 +457,14 @@
   }
 }
 
+/* A closed toast's picture (Toast.tsx), over the place the toast was in: it takes no room and no press. */
+.toast-host > .toast-leaving {
+  position: absolute;
+  inset-inline: calc(var(--space-4) + env(safe-area-inset-left)) calc(var(--space-4) + env(safe-area-inset-right));
+  bottom: var(--space-3);
+  pointer-events: none;
+}
+
 /* Banner: the in-app reminder. A card edged in primary like the Next card: the title
    (Heading 22 / 700) with Close beside it when it can be dismissed, an optional line,
    then the actions, which share a row while they fit. */
@@ -479,6 +492,7 @@
   margin: 0;
   font-size: var(--text-heading);
   font-weight: 700;
+  letter-spacing: var(--tracking-title);
   line-height: 1.25;
   font-variant-numeric: tabular-nums; /* "Time for your 8:00 AM meds" */
   text-wrap: balance;
@@ -711,6 +725,22 @@
     transition-duration: var(--dur-press-in);
     transition-timing-function: var(--ease-out);
   }
+  /* Cards and links that take a tap give under the finger as buttons do; wide ones less. */
+  .choice,
+  .meds-row,
+  .page-back {
+    transition: transform var(--dur-press-out) var(--ease-spring);
+  }
+  .choice[data-pressed],
+  .meds-row:active,
+  .page-back:active {
+    transform: scale(0.98);
+    transition-duration: var(--dur-press-in);
+    transition-timing-function: var(--ease-out);
+  }
+  .field-error {
+    animation: settle var(--dur-settle) var(--ease-out);
+  }
   .chip[data-enter] {
     animation: settle var(--dur-settle) var(--ease-out) both;
   }
@@ -796,5 +826,33 @@
 @keyframes fade-in {
   from {
     opacity: 0;
+  }
+}
+
+/* A row or a field that appears in a list already on screen: the list has data-live once something
+   in it has changed, so what is there on first render never moves. A transition from a starting
+   style, so nothing has to be cleaned up; a browser without @starting-style shows it at once. */
+[data-live] > .medform-time,
+.medform-fields[data-live] > *,
+[data-live] .meds-item,
+.history[data-live] .history-day {
+  transition:
+    opacity var(--dur-fade) linear,
+    transform var(--dur-glide) var(--ease-glide);
+  @starting-style {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-live] > .medform-time,
+  .medform-fields[data-live] > *,
+  [data-live] .meds-item,
+  .history[data-live] .history-day {
+    transition: opacity var(--dur-fade) linear;
+    @starting-style {
+      opacity: 0;
+      transform: none;
+    }
   }
 }

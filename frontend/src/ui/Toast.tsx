@@ -94,6 +94,34 @@ function revealFocus(host: HTMLElement, card: HTMLElement | null): void {
   if (covered && focused.matches(':focus-visible')) focused.scrollIntoView({ block: 'nearest' })
 }
 
+/**
+ * A closing toast's picture, left in its place to sink and fade the way it rose, while the real
+ * card empties at once: its live region, its room on the page and its buttons are never held up
+ * by the exit. The picture is out of reach (inert, hidden from screen readers) and goes by itself.
+ */
+function leavePicture(card: HTMLElement | null): void {
+  if (card === null || card.dataset.open === undefined || typeof card.animate !== 'function') return
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const picture = card.cloneNode(true) as HTMLElement
+  picture.className = 'toast-leaving'
+  picture.inert = true
+  picture.setAttribute('aria-hidden', 'true')
+  const words = picture.querySelector('[role="status"]')
+  for (const name of ['role', 'aria-live', 'aria-atomic']) words?.removeAttribute(name)
+  card.after(picture)
+  const { opacity, transform } = getComputedStyle(card) // closed while it still rises: down from there
+  picture
+    .animate(
+      [
+        { opacity, transform },
+        { opacity: 0, transform: 'translateY(0.75rem)' },
+      ],
+      { duration: 180, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' },
+    )
+    .finished.catch(() => {})
+    .then(() => picture.remove())
+}
+
 const ShowToast = createContext<((options: ToastOptions) => void) | null>(null)
 const Announce = createContext<(message: string) => void>(() => {})
 
@@ -146,7 +174,10 @@ export function ToastProvider({ children }: { children: ReactNode }): JSX.Elemen
       else if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
       setFocused(false)
     }
-    if (next === null) setHovered(false)
+    if (next === null) {
+      setHovered(false)
+      leavePicture(card.current)
+    }
     setToast(next)
     previous?.close()
   }, [])
