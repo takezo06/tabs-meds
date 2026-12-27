@@ -24,6 +24,7 @@ export function makeAccountRow(overrides: Partial<AccountRow> = {}): AccountRow 
     state: 'ok',
     deviceLinked: null,
     alertsSent: null,
+    seen: 0,
     ...overrides,
   }
 }

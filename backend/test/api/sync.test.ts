@@ -41,6 +41,15 @@ async function fill(accountId: string, count: number): Promise<void> {
   ])
 }
 
+it('a put and the next pull tell the same seq, and an empty put does not move it', async () => {
+  const me = await makeAccount()
+  const first = (await (await send(me.token, [put('meds')])).json()) as PutPiecesResponse
+  expect(first.seq).toBe(1)
+  expect((await pull(me.token)).seq).toBe(1)
+  const empty = (await (await send(me.token, [])).json()) as PutPiecesResponse
+  expect(empty).toEqual({ results: [], seq: 1 })
+})
+
 describe('PUT /v1/sync/pieces', () => {
   it('stores new pieces at version 1 and raises the version of a known one', async () => {
     const me = await makeAccount()
@@ -178,7 +187,7 @@ describe('GET /v1/sync', () => {
     expect(versions).not.toContain(`${day(110)}@1`)
     expect(new Set(seen.map((p) => p.id))).toEqual(new Set([...Array.from({ length: 120 }, (_, i) => day(i)), day(200)]))
 
-    expect(await pull(me.token, page.cursor)).toEqual({ pieces: [], cursor: page.cursor, more: false, keyringVersion: 1 })
+    expect(await pull(me.token, page.cursor)).toEqual({ pieces: [], cursor: page.cursor, more: false, keyringVersion: 1, seq: expect.any(Number) as number })
   })
 
   it('pages inside one seq by id', async () => {
@@ -192,7 +201,7 @@ describe('GET /v1/sync', () => {
 
   it('an empty account gives back the empty cursor', async () => {
     const me = await makeAccount()
-    expect(await pull(me.token)).toEqual({ pieces: [], cursor: '', more: false, keyringVersion: 1 })
+    expect(await pull(me.token)).toEqual({ pieces: [], cursor: '', more: false, keyringVersion: 1, seq: 0 })
     expect((await api('/v1/sync', { token: me.token })).status).toBe(200)
   })
 

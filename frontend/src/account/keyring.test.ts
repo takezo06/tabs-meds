@@ -122,6 +122,13 @@ describe('refreshKeyring', () => {
     expect(await getAccount()).toMatchObject({ keyring: stored, keyringVersion: 2 })
   })
 
+  it('refuses an older key under a newer version: a removed caretaker still holds it', async () => {
+    const next = nextKeyring(stored)
+    await patchAccount({ keyring: next, keyringVersion: 3 })
+    vi.mocked(getVault).mockResolvedValue({ ok: true, data: await vault(stored, 4) })
+    expect(await refreshKeyring()).toMatchObject({ keyring: next, keyringVersion: 3 })
+  })
+
   it('marks the account signed out on 401', async () => {
     vi.mocked(getVault).mockResolvedValue({ ok: false, kind: 'gone', status: 401 })
     expect(await refreshKeyring()).toBeNull()

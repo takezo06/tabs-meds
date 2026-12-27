@@ -58,7 +58,7 @@ async function watched(o: { slots?: AlertSlot[]; at?: number; rules?: TimeRule[]
 }
 
 const report = (person: Account, o: { slots?: AlertSlot[]; at?: number; rules?: TimeRule[] } = {}) =>
-  saveAlertState(env.DB, person.id, { timeZone: ZONE, rules: o.rules ?? EIGHT, slots: o.slots ?? [], nowMs: o.at ?? SLOT - HOUR })
+  saveAlertState(env.DB, person.id, { timeZone: ZONE, rules: o.rules ?? EIGHT, slots: o.slots ?? [], seq: 0, nowMs: o.at ?? SLOT - HOUR })
 
 async function run(at: number, status = 201): Promise<string[]> {
   const urls: string[] = []

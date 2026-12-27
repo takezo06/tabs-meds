@@ -2,13 +2,14 @@
 
 Cloudflare Worker for Tabs Meds push reminders (M2a, see `../docs/DESIGN.md` §6). Hono, D1 and Cron Triggers on the Workers **Free** plan.
 
-The server stores only push subscriptions, reminder times and time zones. It never sees med names or doses, and its logs carry counts and error class names only.
+Without an account the server stores only push subscriptions, reminder times and time zones. With one it also stores encrypted data it can't read (`../docs/DESIGN.md` §6.10). It never sees med names or doses, and its logs carry counts and error class names only.
 
 ## Layout
 
 - `src/app.ts`, `src/routes/`, `src/http/`: the API (`/v1/health`, `/v1/vapid-public-key`, `/v1/devices` registration, subscription, rules, snoozes, delete)
+- `src/routes/{accounts,sync,links,people,alerts}.ts`: accounts, encrypted sync, caretakers and alerts
 - `src/push/`: VAPID JWT signing (WebCrypto) and content-free pings
-- `src/cron/`: the minute sweep (`* * * * *`) and the daily purge (`0 3 * * *`)
+- `src/cron/`: the minute sweep (`* * * * *`), the caretaker alerts (`*/5 * * * *`) and the daily purge (`0 3 * * *`)
 - `src/db/`: D1 queries. `migrations/`: the schema
 - `scripts/generate-vapid.ts`: prints a VAPID key pair
 

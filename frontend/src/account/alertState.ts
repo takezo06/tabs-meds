@@ -5,7 +5,7 @@ import { currentPeriod, dosesOnDate } from '../domain/doses'
 import type { Dose, Med } from '../domain/types'
 import { decodeMeds, MEDS_PIECE } from '../sync/pieces'
 import { putAlerts, putSessionDevice } from './api'
-import { getAccount, patchAccount } from './store'
+import { getAccount, patchSession } from './store'
 
 // What a watched person's phone tells the server so that it can alert caretakers: times, and which
 // of them are logged. Never a med, a name or a count. No DOM APIs: the service worker runs it.
@@ -16,7 +16,7 @@ export async function linkDevice(): Promise<void> {
   const device = await getSetting('device')
   if (!account || device === null || device.deviceId === account.deviceLinked) return
   const result = await putSessionDevice(account.token, { deviceId: device.deviceId, deviceToken: device.token })
-  if (result.ok) await patchAccount({ deviceLinked: device.deviceId })
+  if (result.ok) await patchSession(account.token, { deviceLinked: device.deviceId })
 }
 
 /** Sends the report when it differs from the last one. Only for a device that has just synced. */
@@ -25,19 +25,23 @@ export async function reportAlerts(now: number): Promise<void> {
   if (!account) return
   const watched = (await db.links.toArray()).some((l) => l.role === 'caretaker' && l.status === 'active' && l.alerts)
   if (!watched) {
-    if (account.alertsSent !== null) await patchAccount({ alertsSent: null })
+    if (account.alertsSent !== null) await patchSession(account.token, { alertsSent: null })
     return
   }
+  // Read before the tables, so they hold at least that much. The server refuses a report from a
+  // device that is behind: it would call a dose logged elsewhere not logged.
+  const { seen } = account
+  if (seen === undefined) return
   const report = await buildReport(now)
   if (!report) return
   // The day is part of what was sent, so it goes again at least daily: the server forgets an account
   // whose alerts were off for a moment, which this phone may never have seen.
   const sent = JSON.stringify([new Date(now).toISOString().slice(0, 10), report])
   if (sent === account.alertsSent) return
-  if ((await putAlerts(account.token, report)).ok) await patchAccount({ alertsSent: sent })
+  if ((await putAlerts(account.token, { ...report, seq: seen })).ok) await patchSession(account.token, { alertsSent: sent })
 }
 
-async function buildReport(now: number): Promise<PutAlertsRequest | null> {
+async function buildReport(now: number): Promise<Omit<PutAlertsRequest, 'seq'> | null> {
   // The synced zone, not this device's: a laptop elsewhere must report the same slots as the phone.
   const base = (await db.syncPieces.get(MEDS_PIECE))?.base
   const timeZone = base ? decodeMeds(base)?.timeZone : undefined

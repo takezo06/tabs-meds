@@ -69,9 +69,10 @@ export interface SetPasswordRequest { authKey: string; wrappedKey: Sealed }
 export interface SetRecoveryRequest { recoveryAuthKey: string; recoveryWrappedKey: Sealed }
 
 export interface Piece { id: string; version: number; sealed: Sealed; updatedAt: number }
-export interface PullResponse { pieces: Piece[]; cursor: string; more: boolean; keyringVersion: number }
+/** `seq` goes up by one with every put that carries a piece: with `more` false, everything up to it has been pulled. */
+export interface PullResponse { pieces: Piece[]; cursor: string; more: boolean; keyringVersion: number; seq: number }
 export interface PutPiecesRequest { puts: { id: string; baseVersion: number; sealed: Sealed }[] }
-export interface PutPiecesResponse { results: ({ id: string; ok: true; version: number } | { id: string; ok: false })[] }
+export interface PutPiecesResponse { results: ({ id: string; ok: true; version: number } | { id: string; ok: false })[]; seq: number }
 
 export type LinkRole = 'caretaker' | 'person'   // what the OTHER one is to me
 export interface LinkView {
@@ -92,6 +93,7 @@ export interface RemoveCaretakerRequest {
 export interface PersonPiecesResponse { meds: Piece | null; days: Piece[]; lastSyncAt: number | null }
 
 export interface AlertSlot { slotAt: number; done: boolean; holdUntil?: number }
-export interface PutAlertsRequest { timeZone: string; rules: TimeRule[]; slots: AlertSlot[] }
+/** `seq`: how far the device had pulled. One that has not seen the newest doses is refused. */
+export interface PutAlertsRequest { timeZone: string; rules: TimeRule[]; slots: AlertSlot[]; seq: number }
 export interface SessionDeviceRequest { deviceId: string; deviceToken: string }
 export interface TakeAlertsResponse { alerts: { linkId: string; username: string; slotAt: number }[] }

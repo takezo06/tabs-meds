@@ -115,7 +115,9 @@ const WIPED_SETTINGS: (keyof Settings)[] = [...RESTORED_SETTINGS, 'missedReviewe
  * snapshots what it will change first, in memory, and returns an undo that puts
  * that snapshot back in one transaction, and deletes the setting rows that were
  * not there. The undo goes back to the snapshot whatever was written since, and
- * running it again does the same again.
+ * running it again does the same again. Signed in, it keeps the meds and logs that
+ * are new since: they may have come from another device, where taking them away
+ * would delete them too, and a dose taken there would read as due.
  */
 export async function replaceAllData(backup: BackupFile | null): Promise<() => Promise<void>> {
   const keys = backup === null ? WIPED_SETTINGS : RESTORED_SETTINGS
@@ -139,8 +141,23 @@ export async function replaceAllData(backup: BackupFile | null): Promise<() => P
       settings: (await db.settings.bulkGet(keys)).filter((row) => row !== undefined),
     }
     await write(keys, incoming)
-    return () => db.transaction('rw', db.meds, db.doseLogs, db.snoozes, db.settings, () => write(keys, before))
+    return () =>
+      db.transaction('rw', db.meds, db.doseLogs, db.snoozes, db.settings, db.account, async () => {
+        const signedIn = (await db.account.count()) > 0
+        await write(keys, signedIn ? await withNewer(before, incoming) : before)
+      })
   })
+}
+
+/** `before`, with the meds and logs that neither it nor `incoming` had. Runs in the caller's transaction. */
+async function withNewer(before: Contents, incoming: Contents): Promise<Contents> {
+  const known = new Set([before, incoming].flatMap((side) => [...side.meds, ...side.doseLogs]).map((row) => row.id))
+  const slotOf = (log: DoseLog) => `${log.medId}|${log.slotAt}`
+  const meds = [...before.meds, ...(await db.meds.toArray()).filter((med) => !known.has(med.id))]
+  const medIds = new Set(meds.map((med) => med.id))
+  const slots = new Set(before.doseLogs.map(slotOf)) // a slot takes one log
+  const logs = (await db.doseLogs.toArray()).filter((log) => !known.has(log.id) && medIds.has(log.medId) && !slots.has(slotOf(log)))
+  return { ...before, meds, doseLogs: [...before.doseLogs, ...logs] }
 }
 
 /**

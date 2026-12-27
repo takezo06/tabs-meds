@@ -63,14 +63,14 @@ async function serve({ logs = [] as DoseLog[], epoch = 1, lastSyncAt = NOW - 5 *
 }
 
 let link: LinkView
-const show = () =>
-  render(
-    <ToastProvider>
-      <NowProvider value={NOW}>
-        <PersonScreen linkId={link.linkId} />
-      </NowProvider>
-    </ToastProvider>,
-  )
+const page = (now: number) => (
+  <ToastProvider>
+    <NowProvider value={now}>
+      <PersonScreen linkId={link.linkId} />
+    </NowProvider>
+  </ToastProvider>
+)
+const show = () => render(page(NOW))
 
 const requests = () => vi.mocked(api.personPieces).mock.calls.map((call) => call[2])
 const headings = () => screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)
@@ -154,6 +154,27 @@ describe('Person', () => {
     show()
     expect(await screen.findByRole('region', { name: copy.format.today })).toBeInTheDocument()
     expect(api.listLinks).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([1, 3])('reads every day again when it was left open for %i days', async (days) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW })
+    await serve({ lastSyncAt: NOW })
+    const view = show()
+    await screen.findByRole('region', { name: copy.format.today })
+
+    const later = NOW + days * 86_400_000
+    vi.setSystemTime(later)
+    const logs = Array.from({ length: days + 1 }, (_, i) => addDays('2026-12-05', i)).flatMap((date) =>
+      ['08:00', '12:00'].map((time) => makeLog({ medId: 'med-1', slotAt: at(time, date), at: at(time, date) })),
+    )
+    await serve({ logs, lastSyncAt: later })
+    view.rerender(page(later))
+    act(() => void document.dispatchEvent(new Event('visibilitychange')))
+    await waitFor(() => expect(within(today()).queryByText(p.notLogged)).toBeNull())
+    for (const region of screen.getAllByRole('region').slice(0, days + 1)) {
+      expect(within(region).queryByText(p.notLogged)).toBeNull()
+    }
+    vi.useRealTimers()
   })
 
   it('clears their data when access has ended', async () => {

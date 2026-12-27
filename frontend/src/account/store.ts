@@ -30,6 +30,10 @@ export interface AccountRow {
   state: 'ok' | 'signedOut' | 'updateNeeded'
   deviceLinked: string | null // the push deviceId last sent to PUT /v1/session/device
   alertsSent: string | null // the last alert snapshot sent; null when no caretaker link has alerts on
+  /** The server's `seq` up to which this device has everything. Absent before the first full pull. */
+  seen?: number
+  /** The time zone this device last gave the meds piece, or found there as its own. It is not given again until the device moves. */
+  zoneClaimed?: string
 }
 
 /**
@@ -57,6 +61,11 @@ export function getAccount(): Promise<AccountRow | undefined> {
 /** Changes some fields. Does nothing when signed out. */
 export async function patchAccount(patch: Partial<AccountRow>): Promise<void> {
   await db.account.update('me', patch)
+}
+
+/** The same, only while it is still this session's: someone may have signed out or in while a request ran. */
+export async function patchSession(token: string, patch: Partial<AccountRow>): Promise<void> {
+  await db.account.where('key').equals('me').and((row) => row.token === token).modify(patch)
 }
 
 /** The account kept up to date: undefined while loading, null when there is none. */

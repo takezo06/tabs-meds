@@ -4,7 +4,7 @@ import { runAccountTick } from './account/tick'
 import { deviceTimeZone } from './clock'
 import { copy } from './copy'
 import { getSetting } from './data/settings'
-import { takeAlertNotes, type AlertNote } from './push/alerts'
+import { showInTurn, takeAlertNotes, type AlertNote } from './push/alerts'
 import { followTimeZone, noteData, renewSubscription, snoozeDoses, takeDoses, type NoteData } from './push/handlers'
 import { buildReminder, plainReminder, type ReminderNote } from './push/reminder'
 import { flushOutbox } from './sync/outbox'
@@ -109,13 +109,12 @@ async function keepInStep(now: number): Promise<void> {
  * itself says nothing, so both are looked for. With an alert to show and no dose of their own due,
  * the plain "check your meds" is left out; otherwise a reminder always shows (userVisibleOnly).
  */
-async function showNotes(now: number): Promise<void> {
-  let alerts: AlertNote[] = []
-  try {
-    alerts = await takeAlertNotes(now)
-  } catch (error) {
-    logFailure('push (alerts)', error)
-  }
+function showNotes(now: number): Promise<void> {
+  return showInTurn(takeAlertNotes(), showAlerts, (alerted) => showReminder(now, alerted))
+}
+
+/** Resolves to how many showed: one that fails does not hold up the rest. */
+async function showAlerts(alerts: AlertNote[]): Promise<number> {
   let shown = 0
   for (const alert of alerts) {
     try {
@@ -125,7 +124,7 @@ async function showNotes(now: number): Promise<void> {
       logFailure('push (showing an alert)', error)
     }
   }
-  await showReminder(now, shown > 0)
+  return shown
 }
 
 async function showAlert({ title, body, tag, url }: AlertNote): Promise<void> {

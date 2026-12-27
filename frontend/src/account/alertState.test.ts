@@ -10,7 +10,7 @@ import { makeLinkView, seedAccount } from '../test/account'
 import { makeLog, makeMed, makeSnooze, resetDb } from '../test/db'
 import { linkDevice, reportAlerts } from './alertState'
 import { putAlerts, putSessionDevice } from './api'
-import { getAccount } from './store'
+import { getAccount, patchAccount } from './store'
 
 vi.mock('./api', () => ({ putAlerts: vi.fn(), putSessionDevice: vi.fn() }))
 
@@ -48,7 +48,23 @@ describe('reportAlerts', () => {
       timeZone: 'Asia/Manila',
       rules: [{ kind: 'daily', times: ['08:00'], startDate: '2026-12-01' }],
       slots: [],
+      seq: 0,
     })
+  })
+
+  it('says nothing before the first full sync, and marks nothing sent for an account signed in meanwhile', async () => {
+    await watched()
+    await patchAccount({ seen: undefined })
+    await reportAlerts(SLOT + HOUR)
+    expect(putAlerts).not.toHaveBeenCalled()
+    await patchAccount({ seen: 4 })
+    vi.mocked(putAlerts).mockImplementation(async () => {
+      await seedAccount({ accountId: 'account-new', token: 'token-new' })
+      return { ok: true, data: null }
+    })
+    await reportAlerts(SLOT + HOUR)
+    expect(sent().seq).toBe(4)
+    expect((await getAccount())?.alertsSent).toBeNull()
   })
 
   it('never contains a med name, amount or note', async () => {

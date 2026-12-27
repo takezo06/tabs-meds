@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { hashToken } from '../../src/crypto/token'
 import { api, makeAccount, makeLink } from '../helpers/account'
 
-const report = { timeZone: 'Asia/Manila', rules: [{ kind: 'daily', times: ['08:00'], startDate: '2026-01-01' }], slots: [] }
+const report = { timeZone: 'Asia/Manila', rules: [{ kind: 'daily', times: ['08:00'], startDate: '2026-01-01' }], slots: [], seq: 0 }
 
 async function device(): Promise<{ deviceId: string; deviceToken: string }> {
   const deviceId = crypto.randomUUID()
@@ -37,6 +37,15 @@ describe('PUT /v1/alerts', () => {
     }
   })
 
+  it('refuses a report from a device that has not seen the newest doses', async () => {
+    const a = await makeAccount()
+    await env.DB.prepare('UPDATE accounts SET seq = 5 WHERE id = ?').bind(a.id).run()
+    const send = (seq: number) => api('/v1/alerts', { token: a.token, method: 'PUT', body: { ...report, seq } })
+    expect((await send(4)).status).toBe(409)
+    expect(await stored(a.id)).toBeNull()
+    expect((await send(5)).status).toBe(204)
+  })
+
   it('rejects what is not a report, and anyone signed out', async () => {
     const a = await makeAccount()
     const slot = { slotAt: 1, done: false }
@@ -46,6 +55,8 @@ describe('PUT /v1/alerts', () => {
       { ...report, slots: Array(61).fill(slot) },
       { ...report, slots: [{ ...slot, name: 'Metformin' }] },
       { ...report, extra: 1 },
+      { ...report, seq: -1 },
+      { ...report, seq: undefined },
     ]) {
       expect((await api('/v1/alerts', { token: a.token, method: 'PUT', body })).status).toBe(400)
     }

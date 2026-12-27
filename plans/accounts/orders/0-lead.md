@@ -25,15 +25,16 @@ While they run, the lead writes `scripts/e2e-accounts.mjs` and `frontend/e2e-liv
 
    | Order | Branch |
    |---|---|
-   | 1 | `accounts/1-encryption` |
-   | 2 | `accounts/2-server-accounts` |
-   | 3 | `accounts/3-server-sync-links` |
-   | 4 | `accounts/4-phone-sync` |
-   | 5 | `accounts/5-account-ui` |
-   | 6 | `accounts/6-people-ui` |
-   | 7 | `accounts/7-alerts` |
+   | 1 | `accounts-1-encryption` |
+   | 2 | `accounts-2-server` |
+   | 3 | `accounts-3-sync-links` |
+   | 4 | `accounts-4-phone-sync` |
+   | 5 | `accounts-5-account-ui` (on top of 1: its browser tests use the real encryption) |
+   | 6 | `accounts-6-people` (on top of 1, for the same reason) |
+   | 7 | `accounts-7-alerts` |
+   | 8 | `accounts-8-review` (all seven merged, then the review fixes, the live journey and the docs) |
 
-   Each pull request targets `features/accounts`, not `main`: alone, a task still leans on the others' stubs, so `main` never gets half of the feature. One last pull request takes `features/accounts` to `main`, with the live journey, the review fixes and the docs. The owner merges all of them. The lead tests everything joined in the shared worktree before that.
+   Each pull request targets `features/accounts`, not `main`: alone, a task still leans on the others' stubs, so `main` never gets half of the feature. One last pull request takes `features/accounts` to `main`. The owner merges all of them. The lead tests everything joined in the shared worktree before that.
 2. **Live journey**, against the real Worker on local D1 (`wrangler dev --test-scheduled`, throwaway VAPID keys, build mode `localworker`), two browser contexts, Ana and Ben:
    Ana adds Metformin → the offer shows once → creates an account → confirms the code → Ben signs up from Ana's personal link → asks to care for Ana → Ana is told what he will see and approves → Ben sees today and yesterday → Ana takes a dose → Ben sees Taken within 60 s → Load more fetches older days (assert one request, and none before the press) → Ana signs in on a second context that already has Vitamin D and both meds show in both → Ana removes Ben → Ben's next read is a 404 and his screen says so → Ana recovers with the code after signing out everywhere.
    Then read the local D1 file and assert that `Metformin` appears nowhere in it.

@@ -23,19 +23,23 @@ function isSlot(value: unknown): value is AlertSlot {
 }
 
 alerts.put('/', requireSession, async (c) => {
-  const body = await readJson<Record<string, unknown>>(c, ['timeZone', 'rules', 'slots'])
+  const body = await readJson<Record<string, unknown>>(c, ['timeZone', 'rules', 'slots', 'seq'])
   if (body instanceof Response) return body
 
   const timeZone = canonicalTimeZone(body.timeZone)
   if (!timeZone) return apiError(c, 400, 'invalid_body', 'The time zone is not a valid IANA time zone.')
   const validated = validateRules(body.rules)
   if (!validated.ok) return apiError(c, 400, 'invalid_rules', validated.message)
-  const { slots } = body
+  const { slots, seq } = body
   if (!Array.isArray(slots) || slots.length > ACCOUNT_LIMITS.maxAlertSlots || !slots.every(isSlot)) {
     return apiError(c, 400, 'invalid_body', 'slots is not valid.')
   }
+  if (typeof seq !== 'number' || !Number.isSafeInteger(seq) || seq < 0) {
+    return apiError(c, 400, 'invalid_body', 'seq must be a whole number from 0.')
+  }
 
-  await saveAlertState(c.env.DB, c.var.account.id, { timeZone, rules: validated.rules, slots, nowMs: Date.now() })
+  const saved = await saveAlertState(c.env.DB, c.var.account.id, { timeZone, rules: validated.rules, slots, seq, nowMs: Date.now() })
+  if (!saved) return apiError(c, 409, 'conflict', 'Another device has sent newer changes. Sync first.')
   return c.body(null, 204)
 })
 
