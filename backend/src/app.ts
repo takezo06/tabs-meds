@@ -26,16 +26,18 @@ app.use(
   }),
 )
 
-// The size check runs before any route reads or parses the body. Only the encrypted pieces may be large.
+// The size check runs before any route reads or parses the body. Only the encrypted pieces may be
+// large, and removing a caretaker: it carries the keyring, a key longer each time, once per person who stays.
 const smallBody = bodyLimit({
   maxSize: LIMITS.maxBodyBytes,
   onError: (c) => apiError(c, 413, 'invalid_body', 'The request body is too large (limit 16 KB).'),
 })
-const piecesBody = bodyLimit({
+const largeBody = bodyLimit({
   maxSize: ACCOUNT_LIMITS.maxSyncBodyBytes,
   onError: (c) => apiError(c, 413, 'invalid_body', 'The request body is too large (limit 256 KB).'),
 })
-app.use('*', (c, next) => (c.req.path === '/v1/sync/pieces' ? piecesBody(c, next) : smallBody(c, next)))
+const LARGE_PATHS = /^\/v1\/(?:sync\/pieces|links\/[^/]+\/remove)$/
+app.use('*', (c, next) => (LARGE_PATHS.test(c.req.path) ? largeBody(c, next) : smallBody(c, next)))
 
 app.get('/v1/health', (c) => c.json({ ok: true }))
 app.route('/v1/devices', devices)
