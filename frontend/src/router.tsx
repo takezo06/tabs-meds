@@ -1,5 +1,7 @@
 /* oxlint-disable react/only-export-components -- the router contract keeps Link beside the functions it uses; editing this file reloads the page in development, which suits its module state */
+import { isUsername, normalizeUsername } from '@tabs-meds/shared'
 import { useMemo, useSyncExternalStore, type JSX, type MouseEvent, type ReactNode } from 'react'
+import { accountsEnabled } from './account/enabled'
 import { runViewTransition, type TransitionKind } from './viewTransition'
 
 // A small hand-written router on the History API (spec "Routing": no router library).
@@ -14,6 +16,11 @@ export type Route =
   | { name: 'settings' }
   | { name: 'missed' }
   | { name: 'reminders' }
+  // Only in a build with a server (accountsEnabled): elsewhere these paths are Today.
+  | { name: 'people' }
+  | { name: 'person'; linkId: string }
+  | { name: 'add'; username: string } // a personal link, the key's fingerprint after its "#"
+  | { name: 'account'; mode: 'create' | 'signin' | 'recover' }
   | { name: 'kit' } // the UI kit page, in development and e2e builds only
 
 const TODAY: Route = { name: 'today' }
@@ -38,6 +45,10 @@ export function parsePath(pathname: string): Route {
     .split('/')
     .filter((segment) => segment !== '')
   if (more.length > 0) return TODAY
+  if (accountsEnabled()) {
+    const route = accountRoute(first, second)
+    if (route !== null) return route
+  }
   if (second === undefined) {
     switch (first) {
       case 'meds':
@@ -65,6 +76,26 @@ export function parsePath(pathname: string): Route {
   return TODAY
 }
 
+/** The route of a path that needs an account, or null when it is none of them. */
+function accountRoute(first: string | undefined, second: string | undefined): Route | null {
+  switch (first) {
+    case 'people': {
+      if (second === undefined) return { name: 'people' }
+      const linkId = decodeSegment(second)
+      return linkId === null ? null : { name: 'person', linkId }
+    }
+    case 'add': {
+      const username = normalizeUsername(decodeSegment(second ?? '') ?? '')
+      return isUsername(username) ? { name: 'add', username } : null
+    }
+    case 'account':
+      if (second === undefined) return { name: 'account', mode: 'create' }
+      return second === 'signin' || second === 'recover' ? { name: 'account', mode: second } : null
+    default:
+      return null
+  }
+}
+
 /** The path of a route. Med ids are UUIDs, so an edit path never reads as /meds/new. */
 export function pathOf(route: Route): string {
   switch (route.name) {
@@ -86,13 +117,21 @@ export function pathOf(route: Route): string {
       return '/missed'
     case 'reminders':
       return '/reminders'
+    case 'people':
+      return '/people'
+    case 'person':
+      return `/people/${encodeURIComponent(route.linkId)}`
+    case 'add':
+      return `/add/${encodeURIComponent(route.username)}`
+    case 'account':
+      return route.mode === 'create' ? '/account' : `/account/${route.mode}`
     case 'kit':
       return '/__kit'
   }
 }
 
 /** The tab screens; every other screen lies one level further in. */
-const TAB_SCREENS: readonly Route['name'][] = ['today', 'meds', 'history', 'settings']
+const TAB_SCREENS: readonly Route['name'][] = ['today', 'meds', 'history', 'people', 'settings']
 
 /**
  * Which way a change of screen moves: forward to a screen further in, back on the way out, and

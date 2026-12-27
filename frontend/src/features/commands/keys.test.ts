@@ -40,7 +40,7 @@ describe('ariaKeyshortcuts', () => {
 
 describe('SHORTCUTS', () => {
   it('has no shortcut for Take or Snooze (medication safety)', () => {
-    expect(Object.keys(SHORTCUTS).sort()).toEqual(['history', 'medNew', 'meds', 'menu', 'settings', 'today'])
+    expect(Object.keys(SHORTCUTS).sort()).toEqual(['history', 'medNew', 'meds', 'menu', 'people', 'settings', 'today'])
   })
 })
 

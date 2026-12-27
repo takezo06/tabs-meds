@@ -1,5 +1,6 @@
 import { expect, type BrowserContext, type Page } from '@playwright/test'
 import { copy } from '../src/copy'
+import { seed } from './helpers'
 
 // The push side of the e2e specs (Tasks I1 and P2): the test-only API base (R94), a stand-in for
 // the browser's push service (headless Chromium has none) and an API that answers for the server.
@@ -114,6 +115,7 @@ export async function backOnline(page: Page, context: BrowserContext): Promise<v
 /** Adds Metformin through the first run, daily at 10:00 AM, with no look. */
 export async function addFirstMed(page: Page) {
   const m = copy.meds
+  await seed(page, {}) // the account offer counts as shown: account.spec.ts is about that
   await page.getByRole('button', { name: copy.today.addFirst }).click()
   await page.getByRole('textbox', { name: m.name }).fill('Metformin')
   await page.getByRole('button', { name: m.next }).click()

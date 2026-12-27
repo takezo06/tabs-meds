@@ -6,6 +6,9 @@ const cases: [Route, Route, 'forward' | 'back' | 'tab'][] = [
   [{ name: 'settings' }, { name: 'meds' }, 'tab'],
   [{ name: 'settings' }, { name: 'medNew' }, 'forward'],
   [{ name: 'medEdit', id: 'a' }, { name: 'meds' }, 'back'],
+  [{ name: 'history' }, { name: 'people' }, 'tab'],
+  [{ name: 'people' }, { name: 'today' }, 'tab'],
+  [{ name: 'people' }, { name: 'person', linkId: 'a' }, 'forward'],
   [{ name: 'missed' }, { name: 'settings' }, 'back'],
   [{ name: 'medNew' }, { name: 'reminders' }, 'forward'],
 ]

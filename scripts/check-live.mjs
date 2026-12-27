@@ -64,7 +64,7 @@ function resolveApi(flag, envText) {
   return { api }
 }
 
-// ---- the five checks: each returns a short detail on success and throws an Error to fail ----
+// ---- the six checks: each returns a short detail on success and throws an Error to fail ----
 
 async function get(url, init = {}) {
   return fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) })
@@ -167,12 +167,20 @@ async function checkServiceWorker({ app }) {
   return 'JavaScript with a push listener'
 }
 
+/** 6. The Worker knows accounts (its newest version is deployed) and refuses one without a token. */
+async function checkAccounts({ api }) {
+  const res = await get(`${api}/v1/account`)
+  if (res.status !== 401) throw new Error(`${api}/v1/account without a token answered ${res.status}, not 401`)
+  return '401 without a token'
+}
+
 const CHECKS = [
   { name: 'app bundle has the API URL', run: checkBundle },
   { name: 'Worker health', run: checkHealth },
   { name: 'Worker VAPID key matches wrangler.toml', run: checkVapidKey },
   { name: 'CORS allows the app origin only', run: checkCors },
   { name: 'service worker handles push', run: checkServiceWorker },
+  { name: 'accounts are there and closed', run: checkAccounts },
 ]
 
 function describeError(error) {
@@ -250,6 +258,7 @@ async function startFake() {
     }
     if (req.url === '/v1/health') return send(res, b.healthStatus, 'application/json', JSON.stringify({ ok: b.healthOk }))
     if (req.url === '/v1/vapid-public-key') return send(res, 200, 'application/json', JSON.stringify({ key: b.key }))
+    if (req.url === '/v1/account') return send(res, b.accountStatus, 'application/json', '{}')
     return send(res, 404, 'application/json', '{}')
   })
   const [app, api] = await Promise.all([listen(appServer), listen(apiServer)])
@@ -263,6 +272,7 @@ async function startFake() {
     key: FAKE_KEY,
     echoApp: true,
     echoOthers: false,
+    accountStatus: 401,
     preflightStatus: 204,
     allowMethods: 'GET,POST,PUT,DELETE',
     allowHeaders: 'Authorization,Content-Type',
@@ -298,6 +308,8 @@ const FLIPS = [
   { what: 'allow-methods is missing', tweak: { allowMethods: null }, fails: [4] },
   { what: 'sw.js is the SPA fallback page', tweak: { sw: 'spa-fallback' }, fails: [5] },
   { what: 'sw.js has no push listener', tweak: { sw: 'none' }, fails: [5] },
+  { what: 'the Worker is from before accounts', tweak: { accountStatus: 404 }, fails: [6] },
+  { what: 'an account opens without a token', tweak: { accountStatus: 200 }, fails: [6] },
 ]
 
 const ENV_CASES = [
@@ -334,14 +346,14 @@ async function selfTest() {
   try {
     const ctx = { app: fake.app, api: fake.api, vapidKey: FAKE_KEY }
 
-    // A scenario runs all five checks and compares which ones failed with `fails`.
+    // A scenario runs every check and compares which ones failed with `fails`.
     const scenario = async (title, tweak, fails, context = ctx) => {
       fake.set(tweak)
       const results = await runChecks(context)
       const failed = results.filter((r) => !r.ok).map((r) => r.n)
       console.log(`${title}`)
       for (const r of results) if (!r.ok || fails.length === 0) console.log(line(r, '       '))
-      verdict(failed.join() === fails.join(), fails.length === 0 ? 'all five checks PASS' : `check ${fails.join(', ')} FAILs, the others PASS (failed: ${failed.join(', ') || 'none'})`)
+      verdict(failed.join() === fails.join(), fails.length === 0 ? 'all six checks PASS' : `check ${fails.join(', ')} FAILs, the others PASS (failed: ${failed.join(', ') || 'none'})`)
     }
 
     console.log('\nSelf-test: the checks against a local fake app and Worker')
@@ -349,7 +361,7 @@ async function selfTest() {
     for (const flip of FLIPS) await scenario(`Flip: ${flip.what}`, flip.tweak, flip.fails)
     await scenario('Variant: sw.js uses double quotes', { sw: 'double' }, [])
     await scenario('Variant: allow-headers in lower case with spaces, a 200 preflight', { allowHeaders: 'content-type, authorization, x-extra', preflightStatus: 200 }, [])
-    await scenario('Unreachable Worker (connection refused): FAILs, no crash', {}, [1, 2, 3, 4], { ...ctx, api: await deadUrl() })
+    await scenario('Unreachable Worker (connection refused): FAILs, no crash', {}, [1, 2, 3, 4, 6], { ...ctx, api: await deadUrl() })
   } finally {
     fake.close()
   }

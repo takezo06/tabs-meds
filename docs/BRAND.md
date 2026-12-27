@@ -25,8 +25,9 @@ Status: core brand direction decided (see "Decisions log"). Logo, exact final co
 | Language | English at launch. Light Taglish only in friendly, non-critical moments. Filipino in phase 2. |
 | Business model | Free forever, open source, supported by donations. No ads. |
 | Donations | Only in Settings, the About Us page and the website. Never in the daily flow. |
-| Account | Optional. Offered after the first med is added, to back up and sync across devices. |
-| Privacy | End-to-end encrypted. Only the user's devices can read their data. |
+| Account | Optional. Offered once, after the first med is added, to back up, sync across devices and let someone you trust check on your meds. Username and password, no email. |
+| Privacy | End-to-end encrypted. Only the user's devices, and the caretakers they approve, can read their data. |
+| Caretakers | One way, and the person being cared for always approves. They look only. Screen words: "Your caretakers" and "People you care for". |
 | Mascot | None. Personality comes from voice and the logo mark. |
 | Primary color | Blue-teal `#0E6E8C` (light), about `#5BB8D4` (dark). Still to be checked against the status colors. |
 | Typeface | Atkinson Hyperlegible Next, one family for everything |
@@ -48,7 +49,7 @@ The app does one thing well: it helps people take the right medicine at the righ
 - Older adults with weaker eyesight, less confident with phones, often on several meds.
 - Teens and young adults on short-term or ongoing meds.
 - People with low tech literacy or who use the phone in a second language.
-- Caregivers (adult children, parents, nurses). Dedicated caregiver features arrive in phase 2.
+- Caretakers (adult children, parents, nurses), who can check on someone's meds with that person's approval.
 
 The hero sets the tone. It does not lower the accessibility bar. Accessible by default, for everyone.
 
@@ -59,7 +60,7 @@ The hero sets the tone. It does not lower the accessibility bar. Accessible by d
 - Telling meds apart without reading long drug names.
 - Keeping going when there's no signal.
 - Not losing your meds and history when you change or lose your phone (optional account).
-- Letting someone else help without taking over (phase 2).
+- Letting someone else help without taking over.
 
 ## Brand personality
 
@@ -89,7 +90,8 @@ Write in plain words with short sentences. Say what to do, not how the user feel
 
 ### Words to avoid
 
-- "Keeping tabs on" someone. For caregiving it sounds like surveillance. Use "helping with" or "checking in on."
+- "Watcher," "follower," "friend" or "patient" for either side of a caretaker link. Use "caretaker" and "people you care for." ("Keeping tabs on" someone is fine, decided 2026-12-26.)
+- "Missed" in anything a caretaker is told. The phone may only be offline, so say "hasn't logged."
 - "Tabs" alone in public-facing or marketing contexts (it is drug slang for LSD or ecstasy). Use "Tabs Meds."
 
 ### Sample lines (tone reference, not final copy)
@@ -100,7 +102,7 @@ Write in plain words with short sentences. Say what to do, not how the user feel
 - Confirmation: "Got it. Logged at 8:02 AM." with an Undo button
 - Account offer (after first med): "Back up your meds so you don't lose them."
 - Trust line: "Only you can read your meds. Not even us."
-- Caregiver alert (phase 2): "Lola hasn't logged her 8 AM dose yet."
+- Caretaker alert: "Lola hasn't logged the 8:00 AM dose yet."
 
 ## Name
 
@@ -210,7 +212,7 @@ Icon requirements:
 ## Trust and safety
 
 - The app is a reminder tool, not a medical advisor. It never suggests changing a dose.
-- **Trust line:** "Only you can read your meds. Not even us."
+- **Trust line:** "Only you can read your meds. Not even us." Next to anything about caretakers, say that the people you approve can read them too.
 - **Second line:** "Open source. Free forever. Supported by donations."
 - Health data is end-to-end encrypted. Anything that ever sends data off the device must be opt-in and named clearly.
 - No ads, no dark patterns, no guilt-based nudges.
@@ -230,7 +232,7 @@ Icon requirements:
 - iPhone "Add to Home Screen" guide
 
 ### Phase 2
-- Caregiver mode: a family member can help and is alerted after a missed dose ("Lola hasn't logged her 8 AM dose yet."). Uses "helping with" language, never "keeping tabs on."
+- Caretakers (built): someone you approve can see your meds and history, and can be alerted when a dose hasn't been logged
 - Photo-based med identification
 - Refill reminders (for example "5 tablets left")
 - Simple history the user can export to show their doctor

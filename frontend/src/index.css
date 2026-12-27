@@ -81,7 +81,19 @@ a, button, input, select, textarea, label { touch-action: manipulation; }
 }
 @container tabbar (width < 18em) or (width < 288px) {
   .tabbar-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .tabbar-tabs > .tabbar-pill { width: 50%; height: 50%; transform: translate(calc(var(--tab-column) * 100%), calc(var(--tab-row) * 100%)); }
+  .tabbar-tabs > .tabbar-pill { width: 50%; height: 50%; transform: translate(calc(var(--column-of-2) * 100%), calc(var(--row-of-2) * 100%)); }
+}
+/* Five while signed in (People). When they no longer fit, three and two: 22.5em and 360px are
+   five of the measures above. At very large text three don't fit either, so two in a row. */
+.tabbar-tabs[data-tabs='5'] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.tabbar-tabs[data-tabs='5'] > .tabbar-pill { width: 20%; height: 100%; transform: translateX(calc(var(--tab) * 100%)); }
+@container tabbar (width < 22.5em) or (width < 360px) {
+  .tabbar-tabs[data-tabs='5'] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tabbar-tabs[data-tabs='5'] > .tabbar-pill { width: calc(100% / 3); height: 50%; transform: translate(calc(var(--column-of-3) * 100%), calc(var(--row-of-3) * 100%)); }
+}
+@container tabbar (width < 13.5em) {
+  .tabbar-tabs[data-tabs='5'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tabbar-tabs[data-tabs='5'] > .tabbar-pill { width: 50%; height: calc(100% / 3); transform: translate(calc(var(--column-of-2) * 100%), calc(var(--row-of-2) * 100%)); }
 }
 .tabbar a, .tabbar-pill {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1);
@@ -114,7 +126,7 @@ a, button, input, select, textarea, label { touch-action: manipulation; }
    like one (the pill, then an empty line for the label), so its place is a whole number of tabs: no
    measuring. A transition: tapping another tab on the way turns it from where it is. */
 .tabbar-pill {
-  --tab: 0; --tab-column: 0; --tab-row: 0; /* set by TabBar.tsx */
+  --tab: 0; --column-of-2: 0; --row-of-2: 0; --column-of-3: 0; --row-of-3: 0; /* set by TabBar.tsx */
   position: absolute; inset: 0 auto auto 0;
   width: 25%; height: 100%;
   transform: translateX(calc(var(--tab) * 100%));

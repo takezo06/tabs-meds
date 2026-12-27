@@ -6,13 +6,15 @@ import type { DoseLog, Med, Settings, Snooze } from '../src/domain/types'
 // of Done, step 3 (docs/PLAN-frontend.md, Global Constraints) on whatever is on screen.
 
 const DB_NAME = 'tabs-meds'
-/** Dexie stores its version times ten: db.version(2) is IndexedDB version 20. */
-const DB_VERSION = 20
+/** Dexie stores its version times ten: db.version(3) is IndexedDB version 30. */
+const DB_VERSION = 30
 
 /**
  * Writes rows straight into the app's database, then reloads so the app shows them.
  * The page must be on an app URL: the app opens its database at startup, and this
  * waits until it exists at the current version before writing, all in one transaction.
+ * The account offer counts as shown unless `settings` says otherwise, so it never covers a screen
+ * that is about something else.
  */
 export async function seed(
   page: Page,
@@ -26,7 +28,7 @@ export async function seed(
             (await indexedDB.databases()).some((db) => db.name === name && db.version === version),
           { name: DB_NAME, version: DB_VERSION },
         ),
-      { message: `the app's database "${DB_NAME}" at Dexie version 2` },
+      { message: `the app's database "${DB_NAME}" at Dexie version 3` },
     )
     .toBe(true)
 
@@ -56,7 +58,7 @@ export async function seed(
         db.close()
       }
     },
-    { name: DB_NAME, data },
+    { name: DB_NAME, data: { ...data, settings: { accountOffered: true, ...data.settings } } },
   )
   await page.reload()
 }

@@ -1,6 +1,16 @@
 import type { TimeRule } from './rules'
 
-export type ErrorCode = 'invalid_body' | 'invalid_rules' | 'unauthorized' | 'not_found' | 'rate_limited'
+export type ErrorCode =
+  | 'invalid_body'
+  | 'invalid_rules'
+  | 'unauthorized'
+  | 'not_found'
+  | 'rate_limited'
+  | 'username_taken'
+  | 'wrong_credentials'
+  | 'conflict'
+  | 'already_linked'
+  | 'limit'
 export interface ApiError { error: { code: ErrorCode; message: string } }
 
 export interface PushSubscriptionJSON { endpoint: string; keys: { p256dh: string; auth: string } }

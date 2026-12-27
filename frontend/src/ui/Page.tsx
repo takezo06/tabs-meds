@@ -29,6 +29,12 @@ function backLabel(route: Route): string {
       return copy.common.missed
     case 'reminders':
       return copy.common.reminders
+    case 'people':
+    case 'person':
+    case 'add':
+      return copy.nav.people
+    case 'account':
+      return copy.account.heading
     case 'kit':
       return copy.common.back // development only, and no screen links back to it
   }

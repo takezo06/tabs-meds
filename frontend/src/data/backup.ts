@@ -65,7 +65,7 @@ export async function makeBackup(now: number): Promise<BackupFile> {
 }
 
 /** The period, with an end before its start moved to its start. */
-function clampEnd(period: SchedulePeriod): SchedulePeriod {
+export function clampEnd(period: SchedulePeriod): SchedulePeriod {
   return period.to === undefined ? period : { ...period, to: Math.max(period.to, period.from) }
 }
 
@@ -115,7 +115,9 @@ const WIPED_SETTINGS: (keyof Settings)[] = [...RESTORED_SETTINGS, 'missedReviewe
  * snapshots what it will change first, in memory, and returns an undo that puts
  * that snapshot back in one transaction, and deletes the setting rows that were
  * not there. The undo goes back to the snapshot whatever was written since, and
- * running it again does the same again.
+ * running it again does the same again. Signed in, it keeps the meds and logs that
+ * are new since: they may have come from another device, where taking them away
+ * would delete them too, and a dose taken there would read as due.
  */
 export async function replaceAllData(backup: BackupFile | null): Promise<() => Promise<void>> {
   const keys = backup === null ? WIPED_SETTINGS : RESTORED_SETTINGS
@@ -139,8 +141,23 @@ export async function replaceAllData(backup: BackupFile | null): Promise<() => P
       settings: (await db.settings.bulkGet(keys)).filter((row) => row !== undefined),
     }
     await write(keys, incoming)
-    return () => db.transaction('rw', db.meds, db.doseLogs, db.snoozes, db.settings, () => write(keys, before))
+    return () =>
+      db.transaction('rw', db.meds, db.doseLogs, db.snoozes, db.settings, db.account, async () => {
+        const signedIn = (await db.account.count()) > 0
+        await write(keys, signedIn ? await withNewer(before, incoming) : before)
+      })
   })
+}
+
+/** `before`, with the meds and logs that neither it nor `incoming` had. Runs in the caller's transaction. */
+async function withNewer(before: Contents, incoming: Contents): Promise<Contents> {
+  const known = new Set([before, incoming].flatMap((side) => [...side.meds, ...side.doseLogs]).map((row) => row.id))
+  const slotOf = (log: DoseLog) => `${log.medId}|${log.slotAt}`
+  const meds = [...before.meds, ...(await db.meds.toArray()).filter((med) => !known.has(med.id))]
+  const medIds = new Set(meds.map((med) => med.id))
+  const slots = new Set(before.doseLogs.map(slotOf)) // a slot takes one log
+  const logs = (await db.doseLogs.toArray()).filter((log) => !known.has(log.id) && medIds.has(log.medId) && !slots.has(slotOf(log)))
+  return { ...before, meds, doseLogs: [...before.doseLogs, ...logs] }
 }
 
 /**
@@ -161,7 +178,7 @@ async function write(keys: (keyof Settings)[], contents: Contents): Promise<void
 // ---------------------------------------------------------------- reading a file
 // Each reader returns a clean copy of what it was given, or undefined when any
 // field is wrong. A field that is optional (absent is fine) must still be right
-// when it is there.
+// when it is there. The encrypted pieces (sync/pieces.ts) are read with the same ones.
 
 type Json = Record<string, unknown>
 
@@ -187,7 +204,7 @@ function readSettings(value: unknown): BackupFile['settings'] | undefined {
   return isOneOf(THEMES, theme) && isOneOf(TIME_FORMATS, timeFormat) ? { theme, timeFormat } : undefined
 }
 
-function readMed(value: unknown): Med | undefined {
+export function readMed(value: unknown): Med | undefined {
   if (!isRecord(value)) return undefined
   const { id, name, amount, unit, note, look, periods, status, createdAt } = value
   const clean = readList(periods, readPeriod)
@@ -268,14 +285,14 @@ function pickSchedule(value: unknown): Json | undefined {
   }
 }
 
-function readDoseLog(value: unknown): DoseLog | undefined {
+export function readDoseLog(value: unknown): DoseLog | undefined {
   if (!isRecord(value)) return undefined
   const { id, medId, slotAt, action, at } = value
   if (!isText(id) || !isText(medId) || !isNumber(slotAt) || !isOneOf(ACTIONS, action) || !isNumber(at)) return undefined
   return { id, medId, slotAt, action, at }
 }
 
-function readSnooze(value: unknown): Snooze | undefined {
+export function readSnooze(value: unknown): Snooze | undefined {
   if (!isRecord(value)) return undefined
   const { id, medId, slotAt, fireAt } = value
   if (!isText(id) || !isText(medId) || !isNumber(slotAt) || !isNumber(fireAt)) return undefined
@@ -302,7 +319,7 @@ function isConsistent(meds: Med[], doseLogs: DoseLog[], snoozes: Snooze[]): bool
 }
 
 /** Every item read, or undefined when `value` is not a list or any item is bad. */
-function readList<T>(value: unknown, read: (item: unknown) => T | undefined): T[] | undefined {
+export function readList<T>(value: unknown, read: (item: unknown) => T | undefined): T[] | undefined {
   if (!Array.isArray(value)) return undefined
   const items: T[] = []
   for (const item of value) {
@@ -313,7 +330,7 @@ function readList<T>(value: unknown, read: (item: unknown) => T | undefined): T[
   return items
 }
 
-function isRecord(value: unknown): value is Json {
+export function isRecord(value: unknown): value is Json {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 

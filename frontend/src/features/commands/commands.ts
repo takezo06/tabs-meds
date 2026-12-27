@@ -1,3 +1,4 @@
+import { useAccount } from '../../account/store'
 import { copy } from '../../copy'
 import { nextGroup } from '../../domain/doses'
 import { isAt, navigate, type Route } from '../../router'
@@ -27,17 +28,20 @@ export function goTo(route: Route): void {
   navigate(route, { replace: isAt(route) })
 }
 
-const GO: Command[] = [
+const GO_SIGNED_IN: Command[] = [
   { id: 'today', label: copy.nav.today, section: 'go', shortcut: SHORTCUTS.today, run: () => goTo({ name: 'today' }) },
   { id: 'meds', label: copy.nav.meds, section: 'go', shortcut: SHORTCUTS.meds, run: () => goTo({ name: 'meds' }) },
   { id: 'history', label: copy.nav.history, section: 'go', shortcut: SHORTCUTS.history, run: () => goTo({ name: 'history' }) },
+  { id: 'people', label: copy.nav.people, section: 'go', shortcut: SHORTCUTS.people, run: () => goTo({ name: 'people' }) },
   { id: 'settings', label: copy.nav.settings, section: 'go', shortcut: SHORTCUTS.settings, run: () => goTo({ name: 'settings' }) },
   { id: 'reminders', label: copy.common.reminders, section: 'go', run: () => goTo({ name: 'reminders' }) },
   { id: 'medNew', label: copy.common.medNew, section: 'go', shortcut: SHORTCUTS.medNew, run: () => goTo({ name: 'medNew' }) },
 ]
 
+const GO = GO_SIGNED_IN.filter(({ id }) => id !== 'people')
+
 /**
- * What the command menu offers. Go: every screen a tab or a button leads to. Do: exactly
+ * What the command menu offers. Go: every screen a tab or a button leads to (People only while signed in). Do: exactly
  * what the Next card shows right now (Take or Take all, and Snooze 10 min once due), with the
  * same labels, through the same actions and guards (doses/nextActions.ts); nothing while the
  * data loads or when there is no next dose. No shortcut for either (medication safety).
@@ -48,7 +52,8 @@ export function useCommands(): Command[] {
   const actions = useDoseActions(day)
   // fromFirstShow: Take and Snooze appear a moment after the menu opens; an Enter already on its way must not take them.
   const next = useNextActions(day.loading ? null : nextGroup(day.ahead), actions, { fromFirstShow: true })
-  if (next === null) return GO
+  const go = useAccount() ? GO_SIGNED_IN : GO
+  if (next === null) return go
   const doCommands: Command[] = [
     {
       id: 'take',
@@ -69,5 +74,5 @@ export function useCommands(): Command[] {
       isReady: next.snooze.isSettled,
     })
   }
-  return [...GO, ...doCommands]
+  return [...go, ...doCommands]
 }

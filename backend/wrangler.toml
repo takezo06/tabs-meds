@@ -10,7 +10,7 @@ VAPID_PUBLIC_KEY = "BJb3xezPoviioTGKynOQoe7_rwNdWB6UX2dFPfTcZLO6BosxFp0Vt4XZ-Xg3
 PUSH_BATCH_SIZE = "40"
 
 [triggers]
-crons = ["* * * * *", "0 3 * * *"]
+crons = ["* * * * *", "*/5 * * * *", "0 3 * * *"]
 
 [[d1_databases]]
 binding = "DB"
@@ -21,3 +21,13 @@ database_id = "70f5d902-ba52-48e7-9c86-74dcea59ce3f"
 name = "REGISTER_LIMITER"
 namespace_id = "1001"
 simple = { limit = 3, period = 60 }
+
+[[ratelimits]]
+name = "AUTH_LIMITER"
+namespace_id = "1002"
+simple = { limit = 10, period = 60 }
+
+[[ratelimits]]
+name = "SEARCH_LIMITER"
+namespace_id = "1003"
+simple = { limit = 10, period = 60 }
