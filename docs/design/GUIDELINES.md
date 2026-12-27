@@ -7,12 +7,12 @@ The kit has 8 pages: Brand overview, Logo, Color, Typography, Voice and tone, an
 
 ## Logo
 
-- One capsule. **The seam between its halves is the check mark.**
-- Grid: a 38 × 86 capsule on a 100 grid, tilted 30°. The seam is 7 units wide.
-- Two flat colors: dark top, light bottom. No gradients, shadows or outlines.
-- Lockups: primary, dark, one-color (print and stamps). "Tabs" lockup in-app only; public use says "Tabs Meds".
-- App icon checked at 96, 48 and 16 px, maskable (circle crop), and on a dark home screen.
-- The app icon is the main logo, the browser tab included. The kit shows the bare capsule at 16 px; the app uses the tile there too.
+**The app icon is the main logo, not the capsule in the kit** (the owner's decision; the kit's Logo page is out of date).
+
+- One white pill with a teal check, on a teal rounded tile (`#0E6E8C`). Source: `frontend/public/icon.svg`.
+- Flat colors. No gradients, shadows or outlines.
+- "Tabs" alone in-app only; public use says "Tabs Meds".
+- `icon-maskable.svg` keeps the pill inside the center 80%, for round icons on Android.
 - **Never add:** a second check, sparkles, a face, or text inside the icon.
 
 ## Color
