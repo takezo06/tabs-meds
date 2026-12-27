@@ -1,3 +1,5 @@
+<img src="frontend/public/icon.svg" width="96" height="96" alt="Tabs Meds logo">
+
 # Tabs Meds
 
 Took it? Tabs knows.

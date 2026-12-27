@@ -12,6 +12,7 @@ The kit has 8 pages: Brand overview, Logo, Color, Typography, Voice and tone, an
 - Two flat colors: dark top, light bottom. No gradients, shadows or outlines.
 - Lockups: primary, dark, one-color (print and stamps). "Tabs" lockup in-app only; public use says "Tabs Meds".
 - App icon checked at 96, 48 and 16 px, maskable (circle crop), and on a dark home screen.
+- The app icon is the main logo, the browser tab included. The kit shows the bare capsule at 16 px; the app uses the tile there too.
 - **Never add:** a second check, sparkles, a face, or text inside the icon.
 
 ## Color

@@ -1,12 +1,12 @@
 # Brand kit: Tabs Meds, a medication reminder PWA (working draft)
 
-Status: core brand direction decided (see "Decisions log"). Logo, exact final colors and final copy are still open. Anything marked "candidate" or "open" is a direction to explore, not a decision.
+Status: core brand direction decided (see "Decisions log"). Exact final colors and final copy are still open. Anything marked "candidate" or "open" is a direction to explore, not a decision.
 
 ## Notes for the AI agent reading this
 
 - Use this file to understand what the app should feel like and who it serves.
 - Treat everything in "Decisions log" as settled. Do not change those on your own.
-- For anything still open (logo, final hex values, final copy), use a neutral placeholder (for example `--color-primary`) or present two or three options and ask.
+- For anything still open (final hex values, final copy), use a neutral placeholder (for example `--color-primary`) or present two or three options and ask.
 - When something here conflicts with accessibility, accessibility wins.
 - If a request seems to go against the vision below, point it out before building it.
 
@@ -168,13 +168,9 @@ All text and essential icons must meet WCAG AA contrast (4.5:1 for body text, 3:
 
 **Decided: no mascot.** Personality comes from the voice and the logo mark. (A cat character is parked with Tabby; see "Parked ideas".)
 
-### Logo and icon (open)
+### Logo and icon
 
-Ideas to sketch, not decisions:
-
-- A capsule with a check mark formed where the halves meet. This fits the "know for sure" promise.
-- A capsule combined with a clock hand.
-- A small tab or tag shape with a pill inside.
+**Decided:** the app icon is the main logo: the white and light blue capsule on the teal tile, its halves split by a check-shaped seam. It is used for the app, the browser tab and the README. Files: `frontend/public/icon.svg`, `icon-maskable.svg` (Android) and `apple-touch-icon.png` (iPhone). Artwork rules: [design/GUIDELINES.md](./design/GUIDELINES.md) "Logo".
 
 Icon requirements:
 
@@ -252,7 +248,6 @@ An in-app assistant named Tabby, possibly with a cat avatar. Parked on 2026-12-0
 
 ## Open questions
 
-- Logo mark (start from the capsule-check direction).
 - Final hex values for the primary and status colors, checked together in light and dark.
 - IPOPHL trademark search for "TABS."
 - Register `tabsmeds.app` (and check social handles for "tabsmeds").
